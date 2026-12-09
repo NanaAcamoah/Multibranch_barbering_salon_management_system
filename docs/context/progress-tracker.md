@@ -1,0 +1,41 @@
+# Project progress tracker
+
+**Current phase:** Initial setup and requirements documentation  
+**Feature implementation:** Not started
+
+## Setup
+
+| Item                                                  | Status                                        |
+| ----------------------------------------------------- | --------------------------------------------- |
+| Local Next.js starter scaffold                        | Present                                       |
+| Git and GitHub repository setup                       | Pending verification                          |
+| Business requirements and proposed architecture       | Drafted                                       |
+| Application configuration for Clerk, Neon and Drizzle | Not started                                   |
+| Logo-based color palette and UI rules                 | Documented                                    |
+| UI foundation implementation and build planning       | Route groups and global theme tokens in place |
+
+## MVP implementation
+
+| Milestone                                                                                                              | Status      |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------- |
+| Authentication, Super Admin bootstrap and authorization                                                                | Not started |
+| Branch management and switching                                                                                        | Not started |
+| Worker self-enrollment and approval, plus direct worker and barber enrollment by the Super Admin                       | Not started |
+| Barber profiles and multi-branch assignments                                                                           | Not started |
+| Haircut recording, approval, corrections and aggregation                                                               | Not started |
+| Revenue, expenses and operational profit/loss                                                                          | Not started |
+| Barber deductions recorded by the Super Admin with required reasons, plus read access for each barber's own deductions | Not started |
+| Role-specific dashboards and reporting                                                                                 | Not started |
+| Audit logging, security verification and automated tests                                                               | Not started |
+| Production release                                                                                                     | Not started |
+
+## Documentation updates
+
+- Moved the App Router to `src/app/` and scaffolded `(auth)`, `(onboarding)` and `(dashboard)`.
+- Applied the shared color tokens and Inter. The stylesheet follows the system theme and supports root theme classes.
+- Bundled Inter 4.1 with its license and configured Next.js to load it locally.
+- Added direct worker and barber enrollment by the Super Admin alongside self-enrollment and approval.
+- Added barber deductions with required reasons to the MVP requirements, proposed architecture and acceptance criteria.
+- Confirmed that barbers can view their own deductions and that deductions are excluded from expense and profit reports.
+- The identity provisioning flow for directly enrolled workers remains open.
+- Documented light and dark color tokens based on the EDDGIMA logo and checked contrast for the specified token pairs.

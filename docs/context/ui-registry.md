@@ -1,0 +1,41 @@
+# UI Registry
+
+Component inventory for the Multi-Branch Barbering Management System. Maintain this file alongside `ui-rules.md` and `theme-and-design-tokens.md`. Check it before adding components.
+
+## Installed shadcn/ui Components
+
+No installations have been verified yet. Add a row only after checking the actual project files.
+
+| Component | File path | Installation date | Notes |
+| --------- | --------- | ----------------- | ----- |
+
+## Approved UI dependencies
+
+| Dependency                | Purpose                | Installation status                   |
+| ------------------------- | ---------------------- | ------------------------------------- |
+| shadcn/ui Sidebar         | Collapsible navigation | Not verified                          |
+| @tanstack/react-table     | Advanced tables        | Not verified                          |
+| Sonner                    | Toast notifications    | Not verified                          |
+| Inter via next/font/local | Primary font           | Inter 4.1 bundled in `src/app/fonts/` |
+
+## Reusable application patterns
+
+| Component   | Purpose                                             | Status  |
+| ----------- | --------------------------------------------------- | ------- |
+| AppSidebar  | Role-based collapsible navigation                   | Planned |
+| ThemeToggle | Light and dark mode selection                       | Planned |
+| DataTable   | Shared advanced table pattern                       | Planned |
+| PageHeader  | Shared page heading and actions                     | Planned |
+| StatusBadge | Consistent workflow statuses                        | Planned |
+| StatCard    | Dashboard metric on the shared neutral card surface | Planned |
+
+## Custom pattern exceptions
+
+Record the reason an existing primitive cannot satisfy a requirement before introducing a custom replacement. No exceptions recorded.
+
+## Maintenance
+
+- Use `bunx --bun shadcn@latest add <component>` for missing primitives.
+- Register actual installed components, paths and modifications.
+- Update this registry whenever a component or reusable pattern is added or removed.
+- Use the [shared theme tokens](theme-and-design-tokens.md) for button variants, card surfaces, sidebar selection and status badges.
