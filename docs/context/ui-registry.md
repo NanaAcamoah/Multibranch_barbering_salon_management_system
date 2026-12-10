@@ -37,6 +37,7 @@ Record the reason an existing primitive cannot satisfy a requirement before intr
 ## Maintenance
 
 - Follow the [local setup instructions](../../README.md#local-setup) to run the app and check UI changes.
+- Pull requests run lint, formatting, and build checks through the [PR Checks workflow](../../.github/workflows/pr-checks.yml).
 - Supply database-backed data to UI through the server. Database setup is documented in [library-docs.md](library-docs.md#neon-and-drizzle).
 - Use `bunx --bun shadcn@latest add <component>` for missing primitives.
 - Register actual installed components, paths and modifications.
