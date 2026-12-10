@@ -38,4 +38,5 @@ Record the reason an existing primitive cannot satisfy a requirement before intr
 - Use `bunx --bun shadcn@latest add <component>` for missing primitives.
 - Register actual installed components, paths and modifications.
 - Update this registry whenever a component or reusable pattern is added or removed.
+- Use the [Vercel React Best Practices skill](../../.agents/skills/vercel-react-best-practices/SKILL.md) when implementing or reviewing React and Next.js components.
 - Use the [shared theme tokens](theme-and-design-tokens.md) for button variants, card surfaces, sidebar selection and status badges.
