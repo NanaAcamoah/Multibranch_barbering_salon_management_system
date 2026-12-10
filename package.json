@@ -9,11 +9,16 @@
     "lint": "eslint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "NODE_ENV=development dotenvx run --strict --ignore=MISSING_ENV_FILE --convention=nextjs -- drizzle-kit migrate",
     "env:encrypt": "dotenvx encrypt --no-create --no-native --no-armor -f .env -fk .env.keys",
     "env:decrypt": "bun --no-env-file -e \"if (!(await Bun.file('.env.keys').exists())) { console.error('Missing .env.keys. Restore the matching private key file before decrypting.'); process.exit(1); }\" && dotenvx decrypt --no-native --no-armor -f .env -fk .env.keys"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.12.4",
+    "@dotenvx/dotenvx": "^2.38.2",
+    "@neondatabase/serverless": "^1.2.2",
+    "drizzle-orm": "^0.45.4",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
@@ -23,6 +28,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "prettier": "^3.10.2",

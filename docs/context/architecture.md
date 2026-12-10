@@ -177,14 +177,7 @@ Validate all inputs on the server using the proposed Zod library. Use parameteri
 
 ## 10. Environment and deployment
 
-Use Bun as the proposed package manager and commit its lockfile. Maintain separate development and production Clerk instances and Neon databases or branches. Document environment variables in `.env.example` without values for secrets:
-
-```dotenv
-NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
-CLERK_SECRET_KEY=
-CLERK_WEBHOOK_SIGNING_SECRET=
-DATABASE_URL=
-```
+Use Bun as the package manager and commit its lockfile. Maintain separate development and production Clerk instances and Neon databases or branches. Use the [environment template](../../.env.example) and [local setup instructions](../../README.md#local-setup).
 
 Vercel is the proposed host. Configure environment variables in the hosting platform, run reviewed migrations as a controlled release step, and smoke-test authentication, branch access and financial workflows. Configure database recovery according to the selected Neon plan and test restoration. Optional receipt uploads require a separate private object-storage solution; do not store large files directly in PostgreSQL by default.
 
