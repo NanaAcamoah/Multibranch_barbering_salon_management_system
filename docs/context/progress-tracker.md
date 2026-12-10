@@ -34,6 +34,7 @@
 
 ## Documentation updates
 
+- Added pull request checks for lint, formatting, and the production build on `development` and `main`.
 - Redesigned the home route as a responsive EDDGIMA staff portal with centered branding and sign-in introduction, a haircut photo visible from the `lg` breakpoint, and the existing Clerk controls. Browser verification is pending.
 - Added Bun commands to encrypt and decrypt the local `.env` file using Dotenvx. Next.js commands load the encrypted values in memory.
 - Moved the App Router to `src/app/` and scaffolded `(auth)`, `(onboarding)` and `(dashboard)`.
