@@ -11,12 +11,13 @@ No installations have been verified yet. Add a row only after checking the actua
 
 ## Approved UI dependencies
 
-| Dependency                | Purpose                | Installation status                   |
-| ------------------------- | ---------------------- | ------------------------------------- |
-| shadcn/ui Sidebar         | Collapsible navigation | Not verified                          |
-| @tanstack/react-table     | Advanced tables        | Not verified                          |
-| Sonner                    | Toast notifications    | Not verified                          |
-| Inter via next/font/local | Primary font           | Inter 4.1 bundled in `src/app/fonts/` |
+| Dependency                | Purpose                | Installation status                                                |
+| ------------------------- | ---------------------- | ------------------------------------------------------------------ |
+| shadcn/ui Sidebar         | Collapsible navigation | Not verified                                                       |
+| @tanstack/react-table     | Advanced tables        | Not verified                                                       |
+| Sonner                    | Toast notifications    | Not verified                                                       |
+| Inter via next/font/local | Primary font           | Inter 4.1 bundled in `src/app/fonts/`                              |
+| @clerk/nextjs             | Authentication UI      | Sign-in and sign-up dialogs and account menu in `src/app/page.tsx` |
 
 ## Reusable application patterns
 
