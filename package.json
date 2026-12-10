@@ -3,12 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
+    "dev": "NODE_ENV=development dotenvx run --strict --ignore=MISSING_ENV_FILE --convention=nextjs -- next dev",
+    "build": "NODE_ENV=production dotenvx run --strict --ignore=MISSING_ENV_FILE --convention=nextjs -- next build",
+    "start": "NODE_ENV=production dotenvx run --strict --ignore=MISSING_ENV_FILE --convention=nextjs -- next start",
     "lint": "eslint",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "env:encrypt": "dotenvx encrypt --no-create --no-native --no-armor -f .env -fk .env.keys",
+    "env:decrypt": "bun --no-env-file -e \"if (!(await Bun.file('.env.keys').exists())) { console.error('Missing .env.keys. Restore the matching private key file before decrypting.'); process.exit(1); }\" && dotenvx decrypt --no-native --no-armor -f .env -fk .env.keys"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.12.4",

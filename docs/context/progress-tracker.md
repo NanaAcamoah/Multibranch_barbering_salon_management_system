@@ -33,6 +33,7 @@
 
 ## Documentation updates
 
+- Added Bun commands to encrypt and decrypt the local `.env` file using Dotenvx. Next.js commands load the encrypted values in memory.
 - Moved the App Router to `src/app/` and scaffolded `(auth)`, `(onboarding)` and `(dashboard)`.
 - Applied the shared color tokens and Inter. The stylesheet follows the system theme and supports root theme classes.
 - Bundled Inter 4.1 with its license and configured Next.js to load it locally.
