@@ -1,0 +1,44 @@
+
+name: Branch Policy
+
+on:
+  pull_request_target:
+    branches:
+      - main
+      - development
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
+
+jobs:
+  validate-source-branch:
+    name: Validate Source Branch
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Validate branch policy
+        env:
+          SOURCE_BRANCH: ${{ github.head_ref }}
+          TARGET_BRANCH: ${{ github.base_ref }}
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          TARGET_REPO: ${{ github.repository }}
+        run: |
+          BRANCH_PATTERN='^(feat|fix|hotfix|refactor|docs|chore|test|style|perf)/[a-z0-9]+(-[a-z0-9]+)*$'
+
+          if [[ "$TARGET_BRANCH" == "main" ]]; then
+            if [[ "$SOURCE_BRANCH" != "development" || "$SOURCE_REPO" != "$TARGET_REPO" ]]; then
+              echo "::error::Only development can be merged into main."
+              exit 1
+            fi
+          fi
+
+          if [[ "$TARGET_BRANCH" == "development" ]]; then
+            if [[ ! "$SOURCE_BRANCH" =~ $BRANCH_PATTERN ]]; then
+              echo "::error::Invalid branch name: $SOURCE_BRANCH"
+              echo "Use an approved prefix and kebab-case."
+              echo "Example: feat/user-management"
+              exit 1
+            fi
+          fi
+
+          echo "Branch policy validated successfully."

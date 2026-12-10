@@ -35,6 +35,7 @@ Read in this exact order before any implementation:
 
 - `create-implementation-plan` — Read [the project skill](.github/skills/create-implementation-plan/SKILL.md) when asked to create an implementation plan.
 - `grill-me` — Read [the project skill](.github/skills/grill-me/SKILL.md) when explicitly invoked. It delegates to [grilling](.github/skills/grilling/SKILL.md).
+- `vercel-react-best-practices` — Read [the installed skill](.agents/skills/vercel-react-best-practices/SKILL.md) and its relevant rules when writing, reviewing, or refactoring React and Next.js code. Check framework APIs against the bundled Next.js documentation.
 
 ## Important Notes
 
