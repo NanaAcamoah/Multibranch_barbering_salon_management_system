@@ -9,3 +9,8 @@ bun.lockb
 package-lock.json
 next-env.d.ts
 .env*
+
+# Vendor-installed skills
+/.agents/skills/neon/
+/.agents/skills/neon-postgres/
+/.agents/skills/vercel-react-best-practices/

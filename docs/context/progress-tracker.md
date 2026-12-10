@@ -5,16 +5,17 @@
 
 ## Setup
 
-| Item                                            | Status                                                   |
-| ----------------------------------------------- | -------------------------------------------------------- |
-| Local Next.js starter scaffold                  | Present                                                  |
-| Git and GitHub repository setup                 | Pending verification                                     |
-| Business requirements and proposed architecture | Drafted                                                  |
-| Clerk development setup                         | Development keys verified and browser sign-in confirmed. |
-| Application configuration for Neon and Drizzle  | Not started                                              |
-| Logo-based color palette and UI rules           | Documented                                               |
-| UI foundation implementation and build planning | Route groups and global theme tokens in place            |
-| Vercel React Best Practices skill               | Installed for Codex and listed in `AGENTS.md`            |
+| Item                                            | Status                                                           |
+| ----------------------------------------------- | ---------------------------------------------------------------- |
+| Local Next.js starter scaffold                  | Starter content removed from the home route                      |
+| Git and GitHub repository setup                 | GitHub remote configured and branch policy workflow present.     |
+| Business requirements and proposed architecture | Drafted                                                          |
+| Clerk development setup                         | Development keys verified and browser sign-in confirmed.         |
+| Application configuration for Neon and Drizzle  | Pooled client and direct migration verified on Neon development. |
+| Logo-based color palette and UI rules           | Documented                                                       |
+| UI foundation implementation and build planning | Route groups and global theme tokens in place                    |
+| Vercel React Best Practices skill               | Installed for Codex and listed in `AGENTS.md`                    |
+| Local setup documentation and formatting checks | README, environment template, and formatting check in place.     |
 
 ## MVP implementation
 
@@ -33,6 +34,7 @@
 
 ## Documentation updates
 
+- Simplified the home route to the existing Clerk authentication controls.
 - Added Bun commands to encrypt and decrypt the local `.env` file using Dotenvx. Next.js commands load the encrypted values in memory.
 - Moved the App Router to `src/app/` and scaffolded `(auth)`, `(onboarding)` and `(dashboard)`.
 - Applied the shared color tokens and Inter. The stylesheet follows the system theme and supports root theme classes.

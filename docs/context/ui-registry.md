@@ -11,13 +11,13 @@ No installations have been verified yet. Add a row only after checking the actua
 
 ## Approved UI dependencies
 
-| Dependency                | Purpose                | Installation status                                                |
-| ------------------------- | ---------------------- | ------------------------------------------------------------------ |
-| shadcn/ui Sidebar         | Collapsible navigation | Not verified                                                       |
-| @tanstack/react-table     | Advanced tables        | Not verified                                                       |
-| Sonner                    | Toast notifications    | Not verified                                                       |
-| Inter via next/font/local | Primary font           | Inter 4.1 bundled in `src/app/fonts/`                              |
-| @clerk/nextjs             | Authentication UI      | Sign-in and sign-up dialogs and account menu in `src/app/page.tsx` |
+| Dependency                | Purpose                | Installation status                                                      |
+| ------------------------- | ---------------------- | ------------------------------------------------------------------------ |
+| shadcn/ui Sidebar         | Collapsible navigation | Not verified                                                             |
+| @tanstack/react-table     | Advanced tables        | Not verified                                                             |
+| Sonner                    | Toast notifications    | Not verified                                                             |
+| Inter via next/font/local | Primary font           | Inter 4.1 bundled in `src/app/fonts/`                                    |
+| @clerk/nextjs             | Authentication UI      | Sign-in and sign-up dialogs and account menu at `/` (`src/app/page.tsx`) |
 
 ## Reusable application patterns
 
@@ -36,6 +36,8 @@ Record the reason an existing primitive cannot satisfy a requirement before intr
 
 ## Maintenance
 
+- Follow the [local setup instructions](../../README.md#local-setup) to run the app and check UI changes.
+- Supply database-backed data to UI through the server. Database setup is documented in [library-docs.md](library-docs.md#neon-and-drizzle).
 - Use `bunx --bun shadcn@latest add <component>` for missing primitives.
 - Register actual installed components, paths and modifications.
 - Update this registry whenever a component or reusable pattern is added or removed.
