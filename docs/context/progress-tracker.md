@@ -13,6 +13,7 @@
 | Application configuration for Clerk, Neon and Drizzle | Not started                                   |
 | Logo-based color palette and UI rules                 | Documented                                    |
 | UI foundation implementation and build planning       | Route groups and global theme tokens in place |
+| Vercel React Best Practices skill                     | Installed for Codex and listed in `AGENTS.md` |
 
 ## MVP implementation
 
