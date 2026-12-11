@@ -8,6 +8,11 @@
 - In the Clerk dashboard, configure the `user.created` webhook with the deployed `/api/webhooks/clerk` URL. Set `CLERK_WEBHOOK_SIGNING_SECRET` to the endpoint’s signing secret in the corresponding environment. The staff portal also registers signed-in users when webhook delivery is delayed.
 - Render request-dependent authentication controls inside a Suspense boundary when Cache Components are enabled.
 
+## shadcn/ui
+
+- Use `bunx --bun shadcn@latest add <component>` with the Radix Nova configuration in `components.json`.
+- Keep the existing CSS variables and theme rules in `src/app/globals.css`. Use semantic tokens in generated components and register installed primitives in `ui-registry.md`.
+
 ## Dotenvx
 
 - Run `bun env:encrypt` to encrypt `.env` in place using `.env.keys` for local key storage.

@@ -1,5 +1,15 @@
 import { sql } from "drizzle-orm";
-import { check, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  check,
+  index,
+  jsonb,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 export const userRole = pgEnum("user_role", ["SUPER_ADMIN", "MANAGER", "BARBER", "CASHIER"]);
 
@@ -30,4 +40,49 @@ export const users = pgTable(
       .on(table.role)
       .where(sql`${table.role} = 'SUPER_ADMIN'`),
   ],
+);
+
+export const branchStatus = pgEnum("branch_status", ["ACTIVE", "INACTIVE"]);
+
+export const branches = pgTable(
+  "branches",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: text("name").notNull(),
+    code: text("code").notNull().unique("branches_code_unique"),
+    location: text("location").notNull(),
+    contactNumber: text("contact_number").notNull(),
+    description: text("description"),
+    status: branchStatus("status").default("ACTIVE").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    check(
+      "branches_required_details",
+      sql`btrim(${table.name}) <> '' AND btrim(${table.location}) <> '' AND btrim(${table.contactNumber}) <> ''`,
+    ),
+    check(
+      "branches_normalized_code",
+      sql`${table.code} <> '' AND ${table.code} = upper(btrim(${table.code}))`,
+    ),
+  ],
+);
+
+export const auditLogs = pgTable(
+  "audit_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    actorId: uuid("actor_id")
+      .notNull()
+      .references(() => users.id),
+    action: text("action").notNull(),
+    entityType: text("entity_type").notNull(),
+    entityId: uuid("entity_id").notNull(),
+    branchId: uuid("branch_id").references(() => branches.id),
+    previousValues: jsonb("previous_values").$type<Record<string, unknown>>(),
+    newValues: jsonb("new_values").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("audit_logs_branch_created_at_idx").on(table.branchId, table.createdAt)],
 );
