@@ -1,6 +1,7 @@
 import { Show, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs";
 import Image from "next/image";
 import { Suspense } from "react";
+import { SyncStaffAccount } from "./(onboarding)/sync-staff-account";
 
 export default function Home() {
   return (
@@ -62,6 +63,7 @@ export default function Home() {
               <div className="mt-6 flex min-h-11 items-center">
                 <UserButton />
               </div>
+              <SyncStaffAccount />
             </Show>
           </Suspense>
         </div>
