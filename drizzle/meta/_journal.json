@@ -15,6 +15,13 @@
       "when": 1796923970188,
       "tag": "0001_application-users",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796983453118,
+      "tag": "0002_branches_and_audit_logs",
+      "breakpoints": true
     }
   ]
 }

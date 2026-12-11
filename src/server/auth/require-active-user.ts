@@ -2,6 +2,7 @@ import "server-only";
 import { auth } from "@clerk/nextjs/server";
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { users } from "@/db/schema";
 
 export async function findAccountForClerkUser(userId: string) {
@@ -22,9 +23,16 @@ export async function requireSignedInAccount() {
   return findAccountForClerkUser(userId);
 }
 
-export async function requireActiveUser() {
+export const requireActiveUser = cache(async function requireActiveUser() {
   const account = await requireSignedInAccount();
   if (account?.status !== "ACTIVE" || !account.role) redirect("/pending-approval");
 
   return { id: account.id, role: account.role };
+});
+
+export async function requireSuperAdmin() {
+  const account = await requireActiveUser();
+  if (account.role !== "SUPER_ADMIN") redirect("/dashboard");
+
+  return account;
 }

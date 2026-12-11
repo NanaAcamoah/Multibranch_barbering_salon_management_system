@@ -14,3 +14,4 @@ next-env.d.ts
 /.agents/skills/neon/
 /.agents/skills/neon-postgres/
 /.agents/skills/vercel-react-best-practices/
+/.agents/skills/web-design-guidelines/
