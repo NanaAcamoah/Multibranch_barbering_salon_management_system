@@ -21,7 +21,7 @@
 
 | Milestone                                                                                                              | Status      |
 | ---------------------------------------------------------------------------------------------------------------------- | ----------- |
-| Authentication, Super Admin bootstrap and authorization                                                                | Not started |
+| Authentication, Super Admin bootstrap and authorization                                                                | In progress |
 | Branch management and switching                                                                                        | Not started |
 | Worker self-enrollment and approval, plus direct worker and barber enrollment by the Super Admin                       | Not started |
 | Barber profiles and multi-branch assignments                                                                           | Not started |
@@ -34,6 +34,8 @@
 
 ## Documentation updates
 
+- Added the `users` schema for Clerk identity links, application roles, and account status. Applied the migration and verified the constraints on Neon development.
+- Added Clerk user registration through a signed webhook and the signed-in staff portal. Owner bootstrap and route protection are next.
 - Added pull request checks for lint, formatting, and the production build on `development` and `main`.
 - Redesigned the home route as a responsive EDDGIMA staff portal with centered branding and sign-in introduction, a haircut photo visible from the `lg` breakpoint, and the existing Clerk controls. Browser verification is pending.
 - Added Bun commands to encrypt and decrypt the local `.env` file using Dotenvx. Next.js commands load the encrypted values in memory.
