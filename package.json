@@ -11,6 +11,7 @@
     "format:check": "prettier --check .",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "NODE_ENV=development dotenvx run --strict --ignore=MISSING_ENV_FILE --convention=nextjs -- drizzle-kit migrate",
+    "auth:bootstrap-owner": "NODE_ENV=development dotenvx run --strict --ignore=MISSING_ENV_FILE --convention=nextjs -- bun --conditions=react-server src/server/auth/bootstrap-super-admin.ts",
     "env:encrypt": "dotenvx encrypt --no-create --no-native --no-armor -f .env -fk .env.keys",
     "env:decrypt": "bun --no-env-file -e \"if (!(await Bun.file('.env.keys').exists())) { console.error('Missing .env.keys. Restore the matching private key file before decrypting.'); process.exit(1); }\" && dotenvx decrypt --no-native --no-armor -f .env -fk .env.keys"
   },

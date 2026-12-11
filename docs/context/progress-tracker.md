@@ -1,7 +1,8 @@
 # Project progress tracker
 
-**Current phase:** Initial setup and requirements documentation  
-**Feature implementation:** Not started
+**Current phase:** Authentication and authorization
+
+**Feature implementation:** In progress
 
 ## Setup
 
@@ -19,23 +20,26 @@
 
 ## MVP implementation
 
-| Milestone                                                                                                              | Status      |
-| ---------------------------------------------------------------------------------------------------------------------- | ----------- |
-| Authentication, Super Admin bootstrap and authorization                                                                | In progress |
-| Branch management and switching                                                                                        | Not started |
-| Worker self-enrollment and approval, plus direct worker and barber enrollment by the Super Admin                       | Not started |
-| Barber profiles and multi-branch assignments                                                                           | Not started |
-| Haircut recording, approval, corrections and aggregation                                                               | Not started |
-| Revenue, expenses and operational profit/loss                                                                          | Not started |
-| Barber deductions recorded by the Super Admin with required reasons, plus read access for each barber's own deductions | Not started |
-| Role-specific dashboards and reporting                                                                                 | Not started |
-| Audit logging, security verification and automated tests                                                               | Not started |
-| Production release                                                                                                     | Not started |
+| Milestone                                                                                                              | Status                                              |
+| ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Authentication, Super Admin bootstrap and authorization                                                                | Development bootstrap and dashboard access verified |
+| Branch management and switching                                                                                        | Not started                                         |
+| Worker self-enrollment and approval, plus direct worker and barber enrollment by the Super Admin                       | Not started                                         |
+| Barber profiles and multi-branch assignments                                                                           | Not started                                         |
+| Haircut recording, approval, corrections and aggregation                                                               | Not started                                         |
+| Revenue, expenses and operational profit/loss                                                                          | Not started                                         |
+| Barber deductions recorded by the Super Admin with required reasons, plus read access for each barber's own deductions | Not started                                         |
+| Role-specific dashboards and reporting                                                                                 | Not started                                         |
+| Audit logging, security verification and automated tests                                                               | Not started                                         |
+| Production release                                                                                                     | Not started                                         |
 
 ## Documentation updates
 
 - Added the `users` schema for Clerk identity links, application roles, and account status. Applied the migration and verified the constraints on Neon development.
-- Added Clerk user registration through a signed webhook and the signed-in staff portal. Owner bootstrap and route protection are next.
+- Merged Clerk user registration through a signed webhook and the signed-in staff portal. Local sign-in synchronization was verified. Live webhook delivery remains unverified.
+- Added a development command to bootstrap the single Super Admin using a verified Clerk identity. Browser verification confirmed the owner can open the dashboard and a pending user is redirected to their account status page.
+- Sign-in and sign-up synchronize the Clerk identity and redirect from the server action. The portal delays the progress message for quick sign-ins. The updated sign-in flow was verified in the browser.
+- Simplified the signed-out staff portal with an inline, underlined sign-up action and a pointer cursor on hover.
 - Added pull request checks for lint, formatting, and the production build on `development` and `main`.
 - Redesigned the home route as a responsive EDDGIMA staff portal with centered branding and sign-in introduction, a haircut photo visible from the `lg` breakpoint, and the existing Clerk controls. Browser verification is pending.
 - Added Bun commands to encrypt and decrypt the local `.env` file using Dotenvx. Next.js commands load the encrypted values in memory.
