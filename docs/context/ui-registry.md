@@ -1,4 +1,4 @@
-# UI Registry
+﻿# UI Registry
 
 Component inventory for the Multi-Branch Barbering Management System. Maintain this file alongside `ui-rules.md` and `theme-and-design-tokens.md`. Check it before adding components.
 
@@ -29,20 +29,21 @@ Component inventory for the Multi-Branch Barbering Management System. Maintain t
 | shadcn/ui Sidebar         | Collapsible navigation | Installed for protected dashboard routes.                                                                                                                                   |
 | @tanstack/react-table     | Advanced tables        | Not verified                                                                                                                                                                |
 | Sonner                    | Toast notifications    | Not verified                                                                                                                                                                |
+| next-themes               | Theme preferences      | Installed in `src/app/layout.tsx`. Defaults to Light and saves the selected Light or Dark theme.                                                                            |
 | Inter via next/font/local | Primary font           | Inter 4.1 bundled in `src/app/fonts/`                                                                                                                                       |
 | @clerk/nextjs             | Authentication UI      | Staff portal dialogs and account menu at `/` (`src/app/page.tsx`), with centered branding and sign-in introduction. The `auth.jpeg` panel appears from the `lg` breakpoint. |
 
 ## Reusable application patterns
 
-| Component   | Purpose                                             | Status                                  |
-| ----------- | --------------------------------------------------- | --------------------------------------- |
-| AppSidebar  | Role-based collapsible navigation                   | Used across dashboard and branch pages. |
-| AppHeader   | Sidebar toggle, breadcrumbs and Clerk account menu  | Used across dashboard and branch pages. |
-| ThemeToggle | Light and dark mode selection                       | Planned                                 |
-| DataTable   | Shared advanced table pattern                       | Planned                                 |
-| PageHeader  | Shared page heading and actions                     | Used on the dashboard and branch pages  |
-| StatusBadge | Consistent workflow statuses                        | Planned                                 |
-| StatCard    | Dashboard metric on the shared neutral card surface | Used for branch totals                  |
+| Component   | Purpose                                                           | Status                                                                   |
+| ----------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| AppSidebar  | Role-based collapsible navigation                                 | Used across dashboard and branch pages.                                  |
+| AppHeader   | Sidebar toggle, breadcrumbs, theme control and Clerk account menu | Used across dashboard and branch pages.                                  |
+| ThemeToggle | One-click Light and Dark toggle                                   | Used in the dashboard header (`src/components/layout/theme-toggle.tsx`). |
+| DataTable   | Shared advanced table pattern                                     | Planned                                                                  |
+| PageHeader  | Shared page heading and actions                                   | Used on the dashboard and branch pages                                   |
+| StatusBadge | Consistent workflow statuses                                      | Planned                                                                  |
+| StatCard    | Dashboard metric on the shared neutral card surface               | Used for branch totals                                                   |
 
 ## Custom pattern exceptions
 
@@ -59,6 +60,11 @@ Record the reason an existing primitive cannot satisfy a requirement before intr
 - Super Admins open the branch directory from the sidebar. The directory can show all branches or one branch, including inactive branches. The create and edit forms preserve entered values after validation errors.
 - Directory rows display branch names as row headings and use a Radix dropdown on the right for edit and status controls. The directory and editor share the deactivation confirmation.
 - The branch editor centers its heading, form, and status section within the dashboard content area.
+- Super Admins open Workers from the sidebar. The directory displays worker avatars and icon buttons for viewing, editing and deleting each worker. The delete button uses AlertDialog to confirm permanent removal of the local account, profile and branch assignments.
+- Enrollment and editing start with a circular avatar preview and a photo button for JPEG, PNG, or WebP images up to 5 MB. The form explains that anyone with the photo link can view it. The detail page shows the avatar, worker ID and current assignments. Changes to branch assignments are made on the edit page. See the [UploadThing setup](library-docs.md#uploadthing) for storage settings.
+- Enrollment accepts an optional photo, surfaces save errors above the form, and opens the saved profile with a success message and worker ID. A failed photo upload can be retried or skipped without re-entering the worker's details.
+- The worker directory, profile and enrollment confirmation display worker IDs as `EG-` followed by four digits, such as `EG-0001`.
+- The avatar picker announces when a photo is selected or uploading. The worker profile confirms when the uploaded photo has been saved.
 - Use `bunx --bun shadcn@latest add <component>` for missing primitives.
 - Register actual installed components, paths and modifications.
 - Update this registry whenever a component or reusable pattern is added or removed.

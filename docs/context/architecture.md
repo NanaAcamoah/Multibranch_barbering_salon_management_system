@@ -42,6 +42,7 @@ The system is single-business, not a multi-tenant SaaS application. Branch selec
 | Table                  | Purpose                                                                                                                                           |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `users`                | Clerk identity, application role and account status                                                                                               |
+| `worker_profiles`      | Worker ID number, full name, phone number, UploadThing file key and enrollment details linked one-to-one to a local user                          |
 | `branches`             | Branch details and operational status                                                                                                             |
 | `branch_memberships`   | Effective-dated worker assignments per branch, including overlapping assignments to different branches for rotating barbers                       |
 | `enrollment_requests`  | Self-enrollment requests and administrative decisions                                                                                             |
@@ -68,8 +69,10 @@ Use primary and foreign keys, unique Clerk user IDs and branch codes, and positi
 /branches/new
 /branches/[branchId]
 /workers
+/workers/new
 /workers/enrollments
 /workers/[workerId]
+/workers/[workerId]/edit
 /barbers
 /barbers/[barberId]
 /haircuts
@@ -155,8 +158,11 @@ Store membership start and end as timezone-aware timestamps. Treat a period as i
 Use a Neon-compatible driver supporting interactive transactions for multi-step writes (for example, the Neon serverless Pool with Drizzle). Do not assume independent HTTP queries are atomic.
 
 - Self-enrollment — Validate the pending request, assign the role and initial branch memberships, activate the user and append the audit event in one transaction. Accept one or more initial memberships for barbers.
-- Direct enrollment — Require an active Super Admin. Apply the same role and assignment validation, support one or more initial memberships for barbers and record the enrollment method and actor. Keep local role, assignments, barber profile where applicable and audit updates atomic. Require a verified Clerk identity before granting protected access and make identity linking idempotent. The identity provisioning flow remains an open decision.
+- Direct enrollment — Require an active Super Admin. Create the local user, numbered worker profile, initial branch memberships and audit record in one transaction. Managers and barbers can start at multiple active branches. A cashier starts at one branch. Keep the worker account pending until a verified Clerk identity can be linked. The identity provisioning flow remains an open decision.
+- Worker IDs — PostgreSQL assigns a unique number from 1 to 9999. The UI displays it with the `EG-` prefix and four digits. Deleting workers leaves the sequence in place. A one-time correction after the development reset set the sole worker's number to 1 and recorded the change in the audit log.
 - Assignment changes — Add or end the specified branch membership and audit the change in the same transaction. Keep memberships for other branches and retain prior periods. Pending haircuts remain in their original branch.
+- Worker profile pictures — The enrollment action authorizes the Super Admin and validates the file before uploading it to UploadThing with public-read access. Neon stores the key with the worker profile. The worker detail page still requires authorization, and anyone with the direct UploadThing photo link can view the image.
+- Worker administration — The Super Admin can edit a worker's name, phone, role, avatar and branch assignments. Deleting from the directory removes the local account, worker profile and all branch memberships in one transaction and records a deletion event in the audit log. Existing foreign key references from other records block deletion.
 - Haircut creation — Verify current recording permission for the active service branch, including the barber's current membership for self-recorded entries. Verify that the barber's membership for that same branch covers the service time. A manager, cashier or owner with recording permission may enter a service after the barber's assignment ends if it was performed during that assignment. Store the validated service branch on the transaction. Serialize the barber's membership validation and haircut insert against assignment changes using the same worker row lock. Validate the amount and service timestamp, and use a unique idempotency key to prevent repeated submissions.
 - Review: conditionally update only a pending transaction within the reviewer's branch scope; append review and audit records in the same transaction. Concurrent reviews must not both succeed.
 - Correction: pending entries may be corrected by their creator; rejected entries may be resubmitted with history. Approved entries are voided and replaced under the proposed policy. Link replacements to original records.

@@ -11,6 +11,7 @@ Use the Bun version listed in `package.json` and a compatible Node.js release wi
    - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` are your Clerk development keys.
    - `DATABASE_URL` is the pooled connection string for the app.
    - `DATABASE_URL_UNPOOLED` is the direct connection string for Drizzle migrations.
+   - `UPLOADTHING_TOKEN` is required to enroll workers with profile pictures. See the [UploadThing setup notes](docs/context/library-docs.md#uploadthing).
 3. Run `bun run env:encrypt`. Keep `.env` and `.env.keys` local. To edit an existing encrypted `.env`, run `bun run env:decrypt`, make the changes, then re-encrypt it.
 4. Run `bun run db:migrate` to apply the checked-in migrations to your development database.
 5. Run `bun run dev` and open `http://localhost:3000`. The home page at `src/app/page.tsx` has the Clerk sign-in and sign-up controls.

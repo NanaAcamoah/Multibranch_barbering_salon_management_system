@@ -1,6 +1,6 @@
 # Project progress tracker
 
-**Current phase:** Branch management
+**Current phase:** Direct worker enrollment
 
 **Feature implementation:** In progress
 
@@ -20,20 +20,46 @@
 
 ## MVP implementation
 
-| Milestone                                                                                                              | Status                                                                                          |
-| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Authentication, Super Admin bootstrap and authorization                                                                | Development bootstrap and dashboard access verified                                             |
-| Branch management and switching                                                                                        | Super Admin branch workflow verified in the browser. Staff switching awaits branch assignments. |
-| Worker self-enrollment and approval, plus direct worker and barber enrollment by the Super Admin                       | Not started                                                                                     |
-| Barber profiles and multi-branch assignments                                                                           | Not started                                                                                     |
-| Haircut recording, approval, corrections and aggregation                                                               | Not started                                                                                     |
-| Revenue, expenses and operational profit/loss                                                                          | Not started                                                                                     |
-| Barber deductions recorded by the Super Admin with required reasons, plus read access for each barber's own deductions | Not started                                                                                     |
-| Role-specific dashboards and reporting                                                                                 | Not started                                                                                     |
-| Audit logging, security verification and automated tests                                                               | Not started                                                                                     |
-| Production release                                                                                                     | Not started                                                                                     |
+| Milestone                                                                                                              | Status                                                                                                                                                                            |
+| ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Authentication, Super Admin bootstrap and authorization                                                                | Development bootstrap and dashboard access verified                                                                                                                               |
+| Branch management and switching                                                                                        | Super Admin branch workflow verified in the browser. Staff switching awaits verified worker sign-in.                                                                              |
+| Worker self-enrollment and approval, plus direct worker and barber enrollment by the Super Admin                       | Numbered worker records and photo uploads are implemented. Public uploads were verified on the configured UploadThing free plan. Sign-in linking and self-enrollment are pending. |
+| Barber profiles and multi-branch assignments                                                                           | Super Admin can assign and rotate workers across branches. Barber-specific profiles and staff switching are pending.                                                              |
+| Haircut recording, approval, corrections and aggregation                                                               | Not started                                                                                                                                                                       |
+| Revenue, expenses and operational profit/loss                                                                          | Not started                                                                                                                                                                       |
+| Barber deductions recorded by the Super Admin with required reasons, plus read access for each barber's own deductions | Not started                                                                                                                                                                       |
+| Role-specific dashboards and reporting                                                                                 | Not started                                                                                                                                                                       |
+| Audit logging, security verification and automated tests                                                               | Not started                                                                                                                                                                       |
+| Production release                                                                                                     | Not started                                                                                                                                                                       |
 
 ## Documentation updates
+
+- Standardized worker IDs to `EG-0001` format. Applied the four-digit limit in Neon development and corrected the sole worker's ID to `EG-0001`. Verified that the next ID is `EG-0002`.
+
+- Switched new worker avatars to public-read access. A live UploadThing test uploaded and retrieved a temporary photo and then deleted it.
+
+- Changed the Workers delete action to permanently remove the local account, profile and branch assignments. The audit log retains the deletion event. A test on temporary Neon tables verified permanent removal, repeat submission and rollback when another record references the worker.
+
+- Added photo selection, upload-in-progress and saved feedback to worker forms. A new private upload test confirmed that the configured UploadThing app is still on the free plan. The form reports that cause when UploadThing rejects the upload.
+
+- Made worker photos optional, added a clear retry or skip path when a photo fails to upload, and added enrollment confirmation with the worker ID. An integration test on temporary Neon development tables verified the directory entry, branch membership, audit record, duplicate-submit protection and Super Admin authorization. Browser verification is pending.
+
+- Installed the UploadThing Next.js skill for this project and documented how the worker avatar flow uses the UploadThing v7 server SDK.
+
+- Moved the avatar to the top of the worker forms and replaced the visible file input with a photo button.
+
+- Increased the avatar upload limit to 5 MB for worker enrollment and editing.
+
+- Added an avatar preview to enrollment and icon actions for viewing, editing and deleting workers. Deletion disables the account, removes the worker from the directory and ends their current assignments while preserving history.
+
+- Added private UploadThing profile pictures to the enrollment form and worker details. Applied the file-key migration to Neon development. The live upload reached UploadThing, which rejected private storage on the configured free plan.
+
+- Added Super Admin worker enrollment, database-generated worker IDs and a branch assignment editor. Enrollment saves the pending account, worker details, memberships and audit record together. Assignment edits retain ended memberships and preserve the worker ID. Applied the migration and verified the worker ID and membership constraints on Neon development. Browser verification is pending.
+
+- Added a button to the dashboard header that switches between Light and Dark on each click. The selected theme persists across visits in the same browser.
+
+- Installed next-themes in the root layout. Light is the default, and both themes use the shared theme tokens.
 
 - Centered the branch edit page within the dashboard content area.
 - Removed the duplicate Branch directory panel from the dashboard and expanded the branch overview. Branch directory rows use a compact ellipsis menu for quick actions.

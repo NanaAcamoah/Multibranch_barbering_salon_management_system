@@ -1,0 +1,104 @@
+import { CheckCircle2 } from "lucide-react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { PageHeader } from "@/components/shared/page-header";
+import { Button } from "@/components/ui/button";
+import { listBranches } from "@/server/services/branches";
+import { getWorker } from "@/server/services/workers";
+import { WorkerAvatar } from "../worker-avatar";
+import { formatWorkerId } from "../worker-id";
+import { isWorkerRole, workerRoleLabels } from "../worker-roles";
+
+async function WorkerDetails({ params, searchParams }: PageProps<"/workers/[workerId]">) {
+  const [{ workerId }, { enrolled, photo }] = await Promise.all([params, searchParams]);
+  const [worker, branches] = await Promise.all([getWorker(workerId), listBranches()]);
+  if (!worker) notFound();
+
+  const assignedBranches = branches.filter(({ id }) => worker.branchIds.includes(id));
+  const workerIdLabel = formatWorkerId(worker.workerNumber);
+  const photoUploaded = photo === "uploaded" && Boolean(worker.pictureUrl);
+  return (
+    <div className="max-w-2xl space-y-6">
+      {(enrolled === "1" || photoUploaded) && (
+        <div
+          className="bg-status-success-bg text-status-success-fg flex items-start gap-3 rounded-lg p-4"
+          role="status"
+        >
+          <CheckCircle2 className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+          <div>
+            <p className="font-medium">
+              {enrolled === "1" ? "Worker enrolled" : "Profile photo updated"}
+            </p>
+            {enrolled === "1" && (
+              <p className="text-sm">
+                Worker ID {workerIdLabel}. You can find this profile in Workers.
+              </p>
+            )}
+            {photoUploaded && <p className="text-sm">Photo uploaded and saved.</p>}
+          </div>
+        </div>
+      )}
+      <div className="flex items-center gap-4">
+        <WorkerAvatar src={worker.pictureUrl} size={64} />
+        <PageHeader title={worker.fullName} />
+      </div>
+      <dl className="bg-card border-border grid gap-4 rounded-lg border p-5 text-sm sm:grid-cols-2 sm:p-6">
+        <div>
+          <dt className="text-muted-foreground">Worker ID</dt>
+          <dd className="font-medium tabular-nums">{workerIdLabel}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Phone number</dt>
+          <dd className="font-medium">{worker.phoneNumber}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Role</dt>
+          <dd className="font-medium">
+            {isWorkerRole(worker.role) ? workerRoleLabels[worker.role] : "—"}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Account status</dt>
+          <dd className="font-medium capitalize">
+            {worker.status === "PENDING" ? "Awaiting sign-in setup" : worker.status.toLowerCase()}
+          </dd>
+        </div>
+        <div className="sm:col-span-2">
+          <dt className="text-muted-foreground">Branch assignments</dt>
+          <dd className="font-medium">
+            {assignedBranches.length ? (
+              <ul>
+                {assignedBranches.map(({ id, name, code, status }) => (
+                  <li key={id}>
+                    {name} ({code}){status === "INACTIVE" ? " · Inactive" : ""}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              "No current branch assignments"
+            )}
+          </dd>
+        </div>
+      </dl>
+      {enrolled === "1" && (
+        <div className="flex flex-wrap gap-3">
+          <Button asChild variant="outline">
+            <Link href="/workers">View workers</Link>
+          </Button>
+          <Button asChild>
+            <Link href="/workers/new">Enroll another worker</Link>
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function WorkerPage(props: PageProps<"/workers/[workerId]">) {
+  return (
+    <Suspense fallback={<p className="text-muted-foreground p-6 text-sm">Loading worker…</p>}>
+      <WorkerDetails {...props} />
+    </Suspense>
+  );
+}

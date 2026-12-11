@@ -12,11 +12,24 @@ import {
 } from "@/components/ui/breadcrumb";
 import { SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { AppNavigationLink } from "./app-navigation-link";
+import { ThemeToggle } from "./theme-toggle";
 
 function AppBreadcrumbs() {
   const pathname = usePathname();
   const dashboard = pathname === "/dashboard";
-  const branchDetails = pathname.startsWith("/branches/");
+  const workers = pathname === "/workers" || pathname.startsWith("/workers/");
+  const sectionHref = workers ? "/workers" : "/branches";
+  const sectionLabel = workers ? "Workers" : "Branches";
+  const detail = pathname.startsWith(`${sectionHref}/`);
+  const detailLabel = workers
+    ? pathname === "/workers/new"
+      ? "Enroll worker"
+      : pathname.endsWith("/edit")
+        ? "Edit worker"
+        : "Worker details"
+    : pathname === "/branches/new"
+      ? "Add branch"
+      : "Edit branch";
 
   return (
     <Breadcrumb>
@@ -33,23 +46,21 @@ function AppBreadcrumbs() {
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator className="hidden sm:block" />
-            {branchDetails ? (
+            {detail ? (
               <>
                 <BreadcrumbItem>
                   <BreadcrumbLink asChild>
-                    <AppNavigationLink href="/branches">Branches</AppNavigationLink>
+                    <AppNavigationLink href={sectionHref}>{sectionLabel}</AppNavigationLink>
                   </BreadcrumbLink>
                 </BreadcrumbItem>
                 <BreadcrumbSeparator />
                 <BreadcrumbItem>
-                  <BreadcrumbPage>
-                    {pathname === "/branches/new" ? "Add branch" : "Edit branch"}
-                  </BreadcrumbPage>
+                  <BreadcrumbPage>{detailLabel}</BreadcrumbPage>
                 </BreadcrumbItem>
               </>
             ) : (
               <BreadcrumbItem>
-                <BreadcrumbPage>Branches</BreadcrumbPage>
+                <BreadcrumbPage>{sectionLabel}</BreadcrumbPage>
               </BreadcrumbItem>
             )}
           </>
@@ -78,8 +89,9 @@ export function AppHeader({
           />
           <AppBreadcrumbs />
         </div>
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <span className="text-muted-foreground hidden text-sm sm:inline">{roleLabel}</span>
+          <ThemeToggle />
           {accountMenu}
         </div>
       </div>

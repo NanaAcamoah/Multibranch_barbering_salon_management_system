@@ -4,7 +4,7 @@ Visual standards for the Multi-Branch Barbering Management System. This document
 
 ## 1. Design direction
 
-Use the [EDDGIMA Hair Studios logo](../../public/images/logo.png) as the color reference. Sampled pixels include bright red `rgb(218 23 19)`, deep red `rgb(184 19 17)`, black and white. Use the deep red for primary actions in light mode and a lighter red in dark mode. Use warm off-white with white cards in light mode and a near-black canvas with charcoal cards in dark mode. Light, Dark and System are supported theme choices.
+Use the [EDDGIMA Hair Studios logo](../../public/images/logo.png) as the color reference. Sampled pixels include bright red `rgb(218 23 19)`, deep red `rgb(184 19 17)`, black and white. Use the deep red for primary actions in light mode and a lighter red in dark mode. Use warm off-white with white cards in light mode and a near-black canvas with charcoal cards in dark mode. Light and Dark are supported theme choices.
 
 ## 2. Token implementation
 
@@ -115,7 +115,7 @@ Use semantic utilities such as `bg-background`, `text-foreground`, `bg-card`, `b
 
 ## 3. Theme behavior
 
-Use a class-based theme provider, such as next-themes, if approved. Support Light, Dark and System, persist preference, and default to System. Apply `.dark` to the root HTML element so shared token aliases resolve against the active palette. Ensure the Tailwind dark variant matches that class. Avoid hydration mismatches and theme flashes; render theme-dependent controls safely after mounting. Style Clerk screens consistently.
+The root layout uses next-themes with Light as the default. The dashboard header button switches between Light and Dark and saves the choice in the browser. The shared tokens and Tailwind dark variant use the `.dark` class on the root HTML element. The provider applies the initial theme before hydration. The toggle uses this class to show the icon and accessible label for the next action. Style Clerk screens consistently.
 
 ## 4. Typography
 
@@ -213,4 +213,4 @@ Target WCAG AA: at least 4.5:1 for normal text, 3:1 for large text and applicabl
 
 ## 12. Governance
 
-Change tokens centrally rather than overriding individual pages. Document new semantic tokens and their purpose here. Keep `ui-rules.md` focused on interaction and implementation. Do not introduce a new brand palette, font, theme library or visual dependency without review. Light and dark mode support and Inter are approved requirements. The choice of theme provider remains open.
+Change tokens centrally rather than overriding individual pages. Document new semantic tokens and their purpose here. Keep `ui-rules.md` focused on interaction and implementation. Do not introduce a new brand palette, font, theme library or visual dependency without review. Light and dark mode support and Inter are approved requirements.

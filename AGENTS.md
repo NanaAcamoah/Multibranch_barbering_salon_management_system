@@ -34,6 +34,7 @@ Read in this exact order before any implementation:
 - `grill-me` — Read [the project skill](.github/skills/grill-me/SKILL.md) when explicitly invoked. It delegates to [grilling](.github/skills/grilling/SKILL.md).
 - `vercel-react-best-practices` — Read [the installed skill](.agents/skills/vercel-react-best-practices/SKILL.md) and its relevant rules when writing, reviewing, or refactoring React and Next.js code. Check framework APIs against the bundled Next.js documentation.
 - `web-design-guidelines` — Read [the installed skill](.agents/skills/web-design-guidelines/SKILL.md) and its bundled guidelines when reviewing interface design, accessibility, or UX.
+- `uploadthing-nextjs` — Read [the installed skill](.agents/skills/uploadthing-nextjs/SKILL.md) and the [project's UploadThing setup](docs/context/library-docs.md#uploadthing) when working on file uploads.
 
 ## Important Notes
 

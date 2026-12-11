@@ -19,6 +19,13 @@
 - Run `bun env:decrypt` to restore plaintext in `.env` for local editing. This command requires the matching `.env.keys` file. Re-encrypt after editing.
 - Keep `.env.keys` out of Git. `bun run dev`, `bun run build`, and `bun run start` use Dotenvx to load values in memory with Next.js environment file precedence.
 
+## UploadThing
+
+- Read the [UploadThing Next.js skill](../../.agents/skills/uploadthing-nextjs/SKILL.md) when working on uploads. Worker enrollment uses its server upload approach for admin tools. The Super Admin check runs before the upload, and UploadThing v7 uses `UPLOADTHING_TOKEN` and `generateSignedURL`. See the [v7 migration guide](https://docs.uploadthing.com/v7) and [server SDK reference](https://docs.uploadthing.com/api-reference/ut-api).
+- UploadThing stores new worker photos with public-read access. Anyone with the direct file link can open the photo. See [UploadThing access controls](https://docs.uploadthing.com/concepts/regions-acl).
+- Set `UPLOADTHING_TOKEN` in the encrypted local `.env` and in the deployment's server environment. Use the token from the appropriate UploadThing app and keep it server-only.
+- Worker enrollment and editing send JPEG, PNG, or WebP images up to 5 MB to UploadThing using the server SDK. Next.js allows a 6 MB Server Action request to accommodate form overhead. A Vercel deployment needs the larger request payload setting to accept full-size files with this flow. Neon stores the file key, and the authorized worker detail page generates a URL valid for five minutes. See the [UploadThing server SDK](https://docs.uploadthing.com/api-reference/ut-api) and [Vercel request limits](https://vercel.com/docs/errors/function_payload_too_large).
+
 ## Neon and Drizzle
 
 - Keep database access in the server-only modules under `src/db/`. The Drizzle client uses a Neon WebSocket pool for interactive transactions. Use Node.js with a built-in WebSocket implementation for the Next.js server runtime.

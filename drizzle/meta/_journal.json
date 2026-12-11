@@ -22,6 +22,27 @@
       "when": 1796983453118,
       "tag": "0002_branches_and_audit_logs",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797009173987,
+      "tag": "0003_worker_enrollment",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797010110960,
+      "tag": "0004_worker_profile_pictures",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797015157500,
+      "tag": "0005_four_digit_worker_ids",
+      "breakpoints": true
     }
   ]
 }

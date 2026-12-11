@@ -1,0 +1,1 @@
+ALTER TABLE "worker_profiles" ADD COLUMN "picture_key" text;
