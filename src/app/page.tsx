@@ -42,28 +42,25 @@ export default function Home() {
                   </button>
                 </SignInButton>
 
-                <div className="border-border mt-2 grid gap-3 border-t pt-5">
-                  <p className="text-muted-foreground text-sm">New to the team?</p>
+                <p className="text-muted-foreground text-center text-sm">
+                  New to the team?{" "}
                   <SignUpButton mode="modal">
                     <button
                       type="button"
-                      className="border-input hover:bg-muted focus-visible:outline-ring min-h-11 w-full rounded-md border px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+                      className="text-primary focus-visible:outline-ring inline-flex min-h-8 cursor-pointer items-center rounded-sm font-medium underline underline-offset-4 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2"
                     >
-                      Create account
+                      Sign up
                     </button>
                   </SignUpButton>
-                </div>
+                </p>
               </div>
             </Show>
 
             <Show when="signed-in">
-              <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
-                You’re signed in. Open your account menu to manage your profile or sign out.
-              </p>
+              <SyncStaffAccount />
               <div className="mt-6 flex min-h-11 items-center">
                 <UserButton />
               </div>
-              <SyncStaffAccount />
             </Show>
           </Suspense>
         </div>

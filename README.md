@@ -25,4 +25,14 @@ bun run build
 
 When you change the database schema, run `bun run db:generate --name=<change>` and review the generated SQL before applying it.
 
+## Initialize the development Super Admin
+
+Sign up with the owner's intended development account and verify its primary email address. In the Clerk development dashboard, copy that user's ID from **Users**. Confirm your local environment points to the intended Neon development branch, then run:
+
+```sh
+bun run auth:bootstrap-owner user_REPLACE_WITH_OWNER_ID
+```
+
+The command creates or activates the single Super Admin. You can rerun it for the same active owner. Sign in as the owner to open the dashboard automatically. A separate pending account should go to `/pending-approval` after signing in or signing up, including when opening `/dashboard` directly.
+
 See the [architecture](docs/context/architecture.md), [library setup notes](docs/context/library-docs.md), and [progress tracker](docs/context/progress-tracker.md) for project details.
