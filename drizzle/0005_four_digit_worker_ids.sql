@@ -1,0 +1,1 @@
+ALTER TABLE "worker_profiles" ALTER COLUMN "worker_number" SET MAXVALUE 9999;

@@ -14,6 +14,14 @@
       "source": "neondatabase/agent-skills",
       "sourceType": "github"
     },
+    "uploadthing-nextjs": {
+      "commit": "dc9a5c55fc317f13222f0952ec84333e7271d77b",
+      "computedHash": "256b97eafd8a90c8abafcd26e698414ba0f873f75f610eba2e92580efb25bbd2",
+      "installMode": "copy",
+      "skillPath": "uploadthing-nextjs/SKILL.md",
+      "source": "Flohhhhh/skills",
+      "sourceType": "github"
+    },
     "vercel-react-best-practices": {
       "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
       "computedHash": "7991ed4fbecdac23f47c1a40c243e00a212a9e7f3604db93959b3ae11dffe299",

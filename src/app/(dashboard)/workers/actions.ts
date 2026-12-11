@@ -1,0 +1,139 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import {
+  deleteWorker,
+  editWorker,
+  enrollWorker,
+  updateWorkerBranches,
+} from "@/server/services/workers";
+import { getProfilePictureError } from "./profile-picture";
+import { isWorkerRole } from "./worker-roles";
+
+export type WorkerFormState = {
+  error?: string;
+  fieldErrors?: Partial<
+    Record<"fullName" | "phoneNumber" | "profilePicture" | "role" | "branchIds", string>
+  >;
+};
+
+function readText(data: FormData, field: string) {
+  const entry = data.get(field);
+  return typeof entry === "string" ? entry.trim() : "";
+}
+
+function readBranchIds(data: FormData) {
+  return [...new Set(data.getAll("branchIds").filter((entry) => typeof entry === "string"))];
+}
+
+export async function saveWorker(
+  id: string,
+  mode: "enroll" | "edit",
+  data: FormData,
+): Promise<WorkerFormState> {
+  const fullName = readText(data, "fullName");
+  const phoneNumber = readText(data, "phoneNumber");
+  const file = data.get("profilePicture");
+  const profilePicture = file instanceof File && file.size ? file : undefined;
+  const role = readText(data, "role");
+  const branchIds = readBranchIds(data);
+  const fieldErrors: NonNullable<WorkerFormState["fieldErrors"]> = {};
+
+  if (!fullName || fullName.length > 120)
+    fieldErrors.fullName = "Enter a name up to 120 characters.";
+  if (!/^\+?[\d ().-]{7,32}$/.test(phoneNumber) || phoneNumber.replace(/\D/g, "").length < 7) {
+    fieldErrors.phoneNumber = "Enter a valid phone number.";
+  }
+  if (!isWorkerRole(role)) fieldErrors.role = "Choose a worker role.";
+  const pictureError = profilePicture ? getProfilePictureError(profilePicture) : undefined;
+  if (pictureError) fieldErrors.profilePicture = pictureError;
+  if (mode === "enroll" && !branchIds.length)
+    fieldErrors.branchIds = "Choose at least one active branch.";
+  if (mode === "enroll" && role === "CASHIER" && branchIds.length > 1) {
+    fieldErrors.branchIds = "Choose one branch for a cashier.";
+  }
+  if (Object.keys(fieldErrors).length || !isWorkerRole(role)) {
+    return { fieldErrors };
+  }
+
+  const values = { id, fullName, phoneNumber, role };
+  const result =
+    mode === "enroll"
+      ? await enrollWorker({ ...values, profilePicture, branchIds })
+      : await editWorker({ ...values, profilePicture });
+  if (result === "invalid-branches") {
+    return { fieldErrors: { branchIds: "Choose branches that are still active." } };
+  }
+  if (result === "save-failed") return { error: "Could not save the worker. Try again." };
+  if (result === "worker-id-limit")
+    return { error: "All four-digit worker IDs have been allocated." };
+  if (result === "not-found") return { error: "This worker could not be found." };
+  if (result === "cashier-branches") {
+    return {
+      fieldErrors: {
+        role: "Keep at most one branch assignment before changing the role to Cashier.",
+      },
+    };
+  }
+  if (result === "invalid-picture") {
+    return {
+      fieldErrors: { profilePicture: "This file is not a valid JPEG, PNG, or WebP picture." },
+    };
+  }
+  if (result === "upload-failed") {
+    return {
+      fieldErrors: {
+        profilePicture:
+          mode === "enroll"
+            ? "The photo could not be uploaded. Try again or skip the photo to enroll this worker."
+            : "The photo could not be uploaded. Try again or discard the new photo to save your other changes.",
+      },
+    };
+  }
+
+  revalidatePath("/workers");
+  revalidatePath(`/workers/${id}`);
+  const confirmation = new URLSearchParams();
+  if (mode === "enroll") confirmation.set("enrolled", "1");
+  if (profilePicture) confirmation.set("photo", "uploaded");
+  const query = confirmation.toString();
+  redirect(query ? `/workers/${id}?${query}` : `/workers/${id}`);
+}
+
+export async function removeWorker(id: string): Promise<WorkerFormState> {
+  const result = await deleteWorker(id);
+  if (result === "related-records") {
+    return { error: "This worker is linked to other records and cannot be deleted." };
+  }
+  if (result !== "deleted") return { error: "Could not delete the worker. Try again." };
+  revalidatePath("/workers");
+  revalidatePath(`/workers/${id}`);
+  revalidatePath(`/workers/${id}/edit`);
+  return {};
+}
+
+export async function saveWorkerBranches(
+  id: string,
+  expectedIds: string[],
+  _state: WorkerFormState,
+  data: FormData,
+): Promise<WorkerFormState> {
+  const result = await updateWorkerBranches(id, expectedIds, readBranchIds(data));
+  switch (result) {
+    case "saved":
+      revalidatePath(`/workers/${id}`);
+      revalidatePath(`/workers/${id}/edit`);
+      return {};
+    case "invalid-branches":
+      return {
+        fieldErrors: { branchIds: "Choose active branches and assign a cashier to one at a time." },
+      };
+    case "assignments-changed":
+      return { error: "Assignments changed. Refresh the page before trying again." };
+    case "not-found":
+      return { error: "This worker could not be found." };
+    default:
+      return { error: "Could not save branch assignments. Try again." };
+  }
+}

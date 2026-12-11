@@ -77,7 +77,9 @@ Workers may register and complete an enrollment form containing name, email, pho
 
 Only the Super Admin may approve or reject self-enrollment, assign the final role and initial branch assignments, and authorize account activation. Pending self-enrolled workers can access only onboarding, status and logout.
 
-The Super Admin can also enroll a worker directly without a self-enrollment request. The Super Admin supplies the worker's details, selects the role and sets the initial branch assignments. Both enrollment paths support one or more branches for a barber and establish a single barber profile. Direct enrollment counts as the Super Admin's approval. The worker must still establish a verified sign-in identity before accessing protected features.
+The Super Admin can enroll a worker directly by entering their full name and phone number, selecting their role and setting their initial branch assignments. The profile picture can be added during enrollment or later. The confirmation shows a worker ID with the `EG-` prefix and four digits, such as `EG-0001`. This ID stays with the worker across branches. Managers and barbers may have more than one current branch assignment. Cashiers can rotate by ending their current assignment and starting another. Direct enrollment counts as the Super Admin's approval. The worker must establish a verified sign-in identity before accessing protected features.
+
+The Super Admin can view and edit workers from the directory. Deleting a worker permanently removes their local account, profile and branch assignments. The audit log retains the deletion event. A worker referenced by other records cannot be deleted while those references exist.
 
 Account statuses: `PENDING`, `ACTIVE`, `REJECTED`, `SUSPENDED`, `INACTIVE`. Record the enrollment method, responsible administrator, decision timestamp and rejection reason where applicable. Approval and assignment must succeed together.
 
@@ -176,7 +178,7 @@ Responsive and accessible interfaces; efficient data retrieval and pagination; r
 
 1. Initialize the project and GitHub repository.
 2. Implement user synchronization, owner bootstrap, account status and authorization.
-3. Build branches, branch switching, worker self-enrollment and approval, direct enrollment by the Super Admin, profiles and multi-branch assignments.
+3. Build branches, direct enrollment by the Super Admin, worker profiles and branch rotation, then add self-enrollment, approval and staff branch switching.
 4. Implement haircut recording, approval queues, correction rules and aggregation.
 5. Implement expenses, barber deduction recording, revenue and operational profit calculations.
 6. Build role-specific dashboards and reports.
@@ -186,7 +188,7 @@ Responsive and accessible interfaces; efficient data retrieval and pagination; r
 ## 10. MVP acceptance criteria
 
 - A self-enrolled worker cannot access protected business features before owner approval.
-- The Super Admin can directly enroll a worker or barber, set their role and initial branches, and record the enrollment in the audit history. Protected access requires a verified sign-in identity.
+- The Super Admin can directly enroll a worker using their full name, phone number, role and initial branches, with the option to add a profile picture. Enrollment is recorded in the audit history. Each worker receives a unique ID number that remains the same when assignments change. Protected access requires a verified sign-in identity.
 - Other roles cannot directly enroll workers or approve self-enrollment. A manager cannot access an unauthorized branch.
 - The Super Admin can record a deduction with a positive amount and nonblank reason against an individual barber. Other roles cannot record deductions, and authorized corrections or voids preserve an audit trail.
 - A barber can view the amount, reason and effective date of their own deductions and is denied access to another barber's deductions.

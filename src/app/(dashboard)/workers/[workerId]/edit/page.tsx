@@ -1,0 +1,45 @@
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { PageHeader } from "@/components/shared/page-header";
+import { listBranches } from "@/server/services/branches";
+import { getWorker } from "@/server/services/workers";
+import { WorkerBranchesForm, WorkerForm } from "../../worker-form";
+import { isWorkerRole } from "../../worker-roles";
+
+async function EditWorkerContent({ params }: PageProps<"/workers/[workerId]/edit">) {
+  const { workerId } = await params;
+  const [worker, branches] = await Promise.all([getWorker(workerId), listBranches()]);
+  if (!worker || !isWorkerRole(worker.role)) notFound();
+
+  const currentIds = [...worker.branchIds].sort();
+  return (
+    <div className="max-w-2xl space-y-6">
+      <PageHeader title="Edit worker" />
+      <WorkerForm
+        id={worker.id}
+        initial={{
+          fullName: worker.fullName,
+          phoneNumber: worker.phoneNumber,
+          role: worker.role,
+          pictureUrl: worker.pictureUrl,
+        }}
+      />
+      <WorkerBranchesForm
+        key={currentIds.join(",")}
+        id={worker.id}
+        branches={branches.filter(
+          ({ id, status }) => status === "ACTIVE" || currentIds.includes(id),
+        )}
+        initialIds={currentIds}
+      />
+    </div>
+  );
+}
+
+export default function EditWorkerPage(props: PageProps<"/workers/[workerId]/edit">) {
+  return (
+    <Suspense fallback={<p className="text-muted-foreground p-6 text-sm">Loading worker…</p>}>
+      <EditWorkerContent {...props} />
+    </Suspense>
+  );
+}

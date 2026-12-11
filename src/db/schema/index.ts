@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   check,
   index,
+  integer,
   jsonb,
   pgEnum,
   pgTable,
@@ -85,4 +86,57 @@ export const auditLogs = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [index("audit_logs_branch_created_at_idx").on(table.branchId, table.createdAt)],
+);
+
+export const workerProfiles = pgTable(
+  "worker_profiles",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => users.id),
+    workerNumber: integer("worker_number").generatedAlwaysAsIdentity({ maxValue: 9999 }).unique(),
+    fullName: text("full_name").notNull(),
+    phoneNumber: text("phone_number").notNull(),
+    pictureKey: text("picture_key"),
+    enrolledBy: uuid("enrolled_by")
+      .notNull()
+      .references(() => users.id),
+    enrolledAt: timestamp("enrolled_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    check(
+      "worker_profiles_required_details",
+      sql`btrim(${table.fullName}) <> '' AND btrim(${table.phoneNumber}) <> ''`,
+    ),
+  ],
+);
+
+export const branchMemberships = pgTable(
+  "branch_memberships",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    startedBy: uuid("started_by")
+      .notNull()
+      .references(() => users.id),
+    endedBy: uuid("ended_by").references(() => users.id),
+  },
+  (table) => [
+    index("branch_memberships_user_branch_idx").on(table.userId, table.branchId),
+    index("branch_memberships_branch_idx").on(table.branchId),
+    uniqueIndex("branch_memberships_open_user_branch")
+      .on(table.userId, table.branchId)
+      .where(sql`${table.endedAt} IS NULL`),
+    check(
+      "branch_memberships_valid_period",
+      sql`(${table.endedAt} IS NULL AND ${table.endedBy} IS NULL) OR (${table.endedAt} IS NOT NULL AND ${table.endedBy} IS NOT NULL AND ${table.endedAt} > ${table.startedAt})`,
+    ),
+  ],
 );
