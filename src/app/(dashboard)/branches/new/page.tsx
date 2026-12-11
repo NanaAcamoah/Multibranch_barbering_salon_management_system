@@ -1,0 +1,23 @@
+import { Suspense } from "react";
+import { PageHeader } from "@/components/shared/page-header";
+import { requireSuperAdmin } from "@/server/auth/require-active-user";
+import { BranchForm } from "../branch-form";
+
+async function NewBranchContent() {
+  await requireSuperAdmin();
+
+  return (
+    <div className="max-w-2xl space-y-6">
+      <PageHeader title="Add branch" />
+      <BranchForm />
+    </div>
+  );
+}
+
+export default function NewBranchPage() {
+  return (
+    <Suspense fallback={<p className="text-muted-foreground p-6 text-sm">Loading branch form…</p>}>
+      <NewBranchContent />
+    </Suspense>
+  );
+}
