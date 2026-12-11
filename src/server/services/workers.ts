@@ -1,0 +1,366 @@
+import "server-only";
+import { and, asc, DrizzleQueryError, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { auditLogs, branchMemberships, branches, users, workerProfiles } from "@/db/schema";
+import { requireSuperAdmin } from "@/server/auth/require-active-user";
+import { deleteWorkerPicture, getWorkerPictureUrl, uploadWorkerPicture } from "./worker-pictures";
+
+export type WorkerRole = Exclude<(typeof users.$inferSelect)["role"], "SUPER_ADMIN" | null>;
+
+const workerFields = {
+  id: workerProfiles.userId,
+  workerNumber: workerProfiles.workerNumber,
+  fullName: workerProfiles.fullName,
+  phoneNumber: workerProfiles.phoneNumber,
+  pictureKey: workerProfiles.pictureKey,
+  role: users.role,
+  status: users.status,
+};
+
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function listWorkers() {
+  await requireSuperAdmin();
+  const { db } = await import("@/db");
+  const workers = await db
+    .select(workerFields)
+    .from(workerProfiles)
+    .innerJoin(users, eq(users.id, workerProfiles.userId))
+    .where(ne(users.status, "INACTIVE"))
+    .orderBy(asc(workerProfiles.workerNumber));
+  return Promise.all(
+    workers.map(async ({ pictureKey, ...worker }) => ({
+      ...worker,
+      pictureUrl: pictureKey ? await getWorkerPictureUrl(pictureKey) : undefined,
+    })),
+  );
+}
+
+export async function getWorker(id: string) {
+  await requireSuperAdmin();
+  if (!uuidPattern.test(id)) return;
+
+  const { db } = await import("@/db");
+  const [worker] = await db
+    .select(workerFields)
+    .from(workerProfiles)
+    .innerJoin(users, eq(users.id, workerProfiles.userId))
+    .where(and(eq(workerProfiles.userId, id), ne(users.status, "INACTIVE")));
+  if (!worker) return;
+
+  const memberships = await db
+    .select({ branchId: branchMemberships.branchId })
+    .from(branchMemberships)
+    .where(and(eq(branchMemberships.userId, id), isNull(branchMemberships.endedAt)));
+  const { pictureKey, ...details } = worker;
+  const pictureUrl = pictureKey ? await getWorkerPictureUrl(pictureKey) : undefined;
+  return { ...details, pictureUrl, branchIds: memberships.map(({ branchId }) => branchId) };
+}
+
+export async function enrollWorker(values: {
+  id: string;
+  fullName: string;
+  phoneNumber: string;
+  profilePicture?: File;
+  role: WorkerRole;
+  branchIds: string[];
+}) {
+  const { id: actorId } = await requireSuperAdmin();
+  const { id, fullName, phoneNumber, role, branchIds, profilePicture } = values;
+  if (!uuidPattern.test(id)) return "save-failed";
+  if (
+    !branchIds.length ||
+    branchIds.some((branchId) => !uuidPattern.test(branchId)) ||
+    (role === "CASHIER" && branchIds.length !== 1)
+  )
+    return "invalid-branches";
+
+  const { db } = await import("@/db");
+  let pictureKey: string | undefined;
+  try {
+    const [alreadyEnrolled] = await db
+      .select({ id: workerProfiles.userId })
+      .from(workerProfiles)
+      .where(and(eq(workerProfiles.userId, id), eq(workerProfiles.enrolledBy, actorId)));
+    if (alreadyEnrolled) return alreadyEnrolled.id;
+
+    const upload = profilePicture ? await uploadWorkerPicture(profilePicture) : undefined;
+    if (upload?.error) return upload.error;
+    pictureKey = upload?.key;
+
+    const result = await db.transaction(async (tx) => {
+      if (!(await hasActiveBranches(tx, branchIds))) return "invalid-branches";
+
+      const [account] = await tx
+        .insert(users)
+        .values({ id, role })
+        .onConflictDoNothing({ target: users.id })
+        .returning({ id: users.id });
+      if (!account) {
+        const [existing] = await tx
+          .select({ id: workerProfiles.userId })
+          .from(workerProfiles)
+          .where(and(eq(workerProfiles.userId, id), eq(workerProfiles.enrolledBy, actorId)));
+        return existing ? "already-enrolled" : "save-failed";
+      }
+
+      const [{ workerNumber }] = await tx
+        .insert(workerProfiles)
+        .values({ userId: id, fullName, phoneNumber, pictureKey, enrolledBy: actorId })
+        .returning({ workerNumber: workerProfiles.workerNumber });
+      await tx
+        .insert(branchMemberships)
+        .values(branchIds.map((branchId) => ({ userId: id, branchId, startedBy: actorId })));
+      await tx.insert(auditLogs).values({
+        actorId,
+        action: "WORKER_DIRECTLY_ENROLLED",
+        entityType: "WORKER",
+        entityId: id,
+        newValues: { workerNumber, role, branchIds },
+      });
+      return "enrolled";
+    });
+    if (pictureKey && result !== "enrolled") await deleteWorkerPicture(pictureKey);
+    return result === "enrolled" || result === "already-enrolled" ? id : result;
+  } catch (error: unknown) {
+    try {
+      const [saved] = await db
+        .select({ pictureKey: workerProfiles.pictureKey })
+        .from(workerProfiles)
+        .where(and(eq(workerProfiles.userId, id), eq(workerProfiles.enrolledBy, actorId)));
+      if (pictureKey && saved?.pictureKey !== pictureKey) await deleteWorkerPicture(pictureKey);
+      if (saved) return id;
+    } catch {
+      console.error("Could not verify whether the worker's profile picture was saved.");
+    }
+    const cause = error instanceof DrizzleQueryError ? error.cause : error;
+    if (typeof cause === "object" && cause !== null && "code" in cause && cause.code === "2200H") {
+      return "worker-id-limit";
+    }
+    console.error("Could not enroll the worker.");
+    return "save-failed";
+  }
+}
+
+type Transaction = Parameters<Parameters<(typeof import("@/db"))["db"]["transaction"]>[0]>[0];
+
+async function lockWorker(tx: Transaction, id: string) {
+  const [worker] = await tx
+    .select(workerFields)
+    .from(users)
+    .innerJoin(workerProfiles, eq(workerProfiles.userId, users.id))
+    .where(and(eq(users.id, id), ne(users.status, "INACTIVE"), ne(users.role, "SUPER_ADMIN")))
+    .for("update", { of: users });
+  return worker;
+}
+
+async function assignmentChangeTime(tx: Transaction) {
+  const {
+    rows: [{ changedAt }],
+  } = await tx.execute<{ changedAt: string }>(sql`select clock_timestamp()::text as "changedAt"`);
+  return sql`${changedAt}::timestamptz`;
+}
+
+export async function editWorker(values: {
+  id: string;
+  fullName: string;
+  phoneNumber: string;
+  role: WorkerRole;
+  profilePicture?: File;
+}) {
+  const { id: actorId } = await requireSuperAdmin();
+  const { id, fullName, phoneNumber, role, profilePicture } = values;
+  if (!uuidPattern.test(id)) return "not-found";
+
+  const { db } = await import("@/db");
+  const upload = profilePicture ? await uploadWorkerPicture(profilePicture) : undefined;
+  if (upload?.error) return upload.error;
+  const pictureKey = upload?.key;
+
+  try {
+    const result = await db.transaction(async (tx) => {
+      const worker = await lockWorker(tx, id);
+      if (!worker) return { status: "not-found" } as const;
+      if (role === "CASHIER" && worker.role !== "CASHIER") {
+        const assigned = await tx
+          .select({ id: branchMemberships.id })
+          .from(branchMemberships)
+          .where(and(eq(branchMemberships.userId, id), isNull(branchMemberships.endedAt)))
+          .limit(2);
+        if (assigned.length > 1) return { status: "cashier-branches" } as const;
+      }
+      if (
+        worker.fullName === fullName &&
+        worker.phoneNumber === phoneNumber &&
+        worker.role === role &&
+        !pictureKey
+      ) {
+        return { status: "saved" } as const;
+      }
+
+      await tx
+        .update(workerProfiles)
+        .set({
+          fullName,
+          phoneNumber,
+          ...(pictureKey ? { pictureKey } : {}),
+        })
+        .where(eq(workerProfiles.userId, id));
+      await tx.update(users).set({ role, updatedAt: new Date() }).where(eq(users.id, id));
+      await tx.insert(auditLogs).values({
+        actorId,
+        action: "WORKER_UPDATED",
+        entityType: "WORKER",
+        entityId: id,
+        previousValues: { role: worker.role },
+        newValues: {
+          role,
+          nameChanged: worker.fullName !== fullName,
+          phoneChanged: worker.phoneNumber !== phoneNumber,
+          pictureChanged: Boolean(pictureKey),
+        },
+      });
+      return {
+        status: "saved",
+        replacedPictureKey: pictureKey ? worker.pictureKey : undefined,
+      } as const;
+    });
+    if (result.status === "saved") {
+      if (result.replacedPictureKey) await deleteWorkerPicture(result.replacedPictureKey);
+    } else if (pictureKey) {
+      await deleteWorkerPicture(pictureKey);
+    }
+    return result.status;
+  } catch {
+    if (pictureKey) {
+      try {
+        const [current] = await db
+          .select({ pictureKey: workerProfiles.pictureKey })
+          .from(workerProfiles)
+          .where(eq(workerProfiles.userId, id));
+        if (current?.pictureKey === pictureKey) return "saved";
+        await deleteWorkerPicture(pictureKey);
+      } catch {
+        console.error("Could not verify whether the replacement worker picture was saved.");
+      }
+    }
+    console.error("Could not update the worker.");
+    return "save-failed";
+  }
+}
+
+export async function deleteWorker(id: string) {
+  const { id: actorId } = await requireSuperAdmin();
+  if (!uuidPattern.test(id)) return "delete-failed";
+
+  const { db } = await import("@/db");
+  return db
+    .transaction(async (tx) => {
+      const worker = await lockWorker(tx, id);
+      if (!worker) return "deleted";
+
+      await tx.delete(branchMemberships).where(eq(branchMemberships.userId, id));
+      await tx.delete(workerProfiles).where(eq(workerProfiles.userId, id));
+      await tx.delete(users).where(eq(users.id, id));
+      await tx.insert(auditLogs).values({
+        actorId,
+        action: "WORKER_DELETED",
+        entityType: "WORKER",
+        entityId: id,
+        previousValues: { status: worker.status },
+      });
+      return "deleted";
+    })
+    .catch((error: unknown) => {
+      const cause = error instanceof DrizzleQueryError ? error.cause : error;
+      if (
+        typeof cause === "object" &&
+        cause !== null &&
+        "code" in cause &&
+        cause.code === "23503"
+      ) {
+        return "related-records";
+      }
+      console.error("Could not remove the worker.");
+      return "delete-failed";
+    });
+}
+
+async function hasActiveBranches(tx: Transaction, ids: string[]) {
+  if (!ids.length) return true;
+  const active = await tx
+    .select({ id: branches.id })
+    .from(branches)
+    .where(and(inArray(branches.id, ids), eq(branches.status, "ACTIVE")))
+    .orderBy(asc(branches.id))
+    .for("share");
+  return active.length === ids.length;
+}
+
+export async function updateWorkerBranches(id: string, expectedIds: string[], branchIds: string[]) {
+  const { id: actorId } = await requireSuperAdmin();
+  if (!uuidPattern.test(id)) return "not-found";
+  if (branchIds.some((branchId) => !uuidPattern.test(branchId))) return "invalid-branches";
+
+  const { db } = await import("@/db");
+  return db
+    .transaction(async (tx) => {
+      const worker = await lockWorker(tx, id);
+      if (!worker) return "not-found";
+      if (worker.role === "CASHIER" && branchIds.length > 1) return "invalid-branches";
+
+      const current = await tx
+        .select({ id: branchMemberships.id, branchId: branchMemberships.branchId })
+        .from(branchMemberships)
+        .where(and(eq(branchMemberships.userId, id), isNull(branchMemberships.endedAt)));
+      const currentIds = new Set(current.map(({ branchId }) => branchId));
+      if (
+        currentIds.size !== expectedIds.length ||
+        expectedIds.some((branchId) => !currentIds.has(branchId))
+      ) {
+        return "assignments-changed";
+      }
+
+      const selected = new Set(branchIds);
+      const removed = current.filter(({ branchId }) => !selected.has(branchId));
+      const added = branchIds.filter((branchId) => !currentIds.has(branchId));
+      if (!(await hasActiveBranches(tx, added))) return "invalid-branches";
+      if (!removed.length && !added.length) return "saved";
+
+      const timestamp = await assignmentChangeTime(tx);
+
+      if (removed.length) {
+        await tx
+          .update(branchMemberships)
+          .set({ endedAt: timestamp, endedBy: actorId })
+          .where(
+            inArray(
+              branchMemberships.id,
+              removed.map(({ id: membershipId }) => membershipId),
+            ),
+          );
+      }
+      if (added.length) {
+        await tx.insert(branchMemberships).values(
+          added.map((branchId) => ({
+            userId: id,
+            branchId,
+            startedBy: actorId,
+            startedAt: timestamp,
+          })),
+        );
+      }
+      await tx.insert(auditLogs).values({
+        actorId,
+        action: "WORKER_BRANCH_ASSIGNMENTS_UPDATED",
+        entityType: "WORKER",
+        entityId: id,
+        previousValues: { branchIds: [...currentIds] },
+        newValues: { branchIds },
+      });
+      return "saved";
+    })
+    .catch(() => {
+      console.error("Could not save the worker's branch assignments.");
+      return "save-failed";
+    });
+}

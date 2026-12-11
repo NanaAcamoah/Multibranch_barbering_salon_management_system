@@ -1,0 +1,332 @@
+"use client";
+
+import { Camera, LoaderCircle } from "lucide-react";
+import Link from "next/link";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { saveWorker, saveWorkerBranches, type WorkerFormState } from "./actions";
+import {
+  getProfilePictureError,
+  profilePictureRequirements,
+  profilePictureTypes,
+} from "./profile-picture";
+import { workerRoleLabels } from "./worker-roles";
+import { WorkerAvatar } from "./worker-avatar";
+
+type Branch = { id: string; name: string; code: string; status: "ACTIVE" | "INACTIVE" };
+
+function BranchOptions({
+  branches,
+  value,
+  onChange,
+  error,
+}: {
+  branches: Branch[];
+  value: string[];
+  onChange: (value: string[]) => void;
+  error?: string;
+}) {
+  return (
+    <fieldset className="grid gap-2" aria-describedby={error ? "worker-branches-error" : undefined}>
+      <legend className="mb-2 text-sm font-medium">Branch assignments</legend>
+      {branches.map(({ id, name, code, status }) => (
+        <Label key={id} className="min-h-10 cursor-pointer gap-3">
+          <input
+            type="checkbox"
+            name="branchIds"
+            value={id}
+            checked={value.includes(id)}
+            onChange={(event) =>
+              onChange(
+                event.target.checked ? [...value, id] : value.filter((branchId) => branchId !== id),
+              )
+            }
+            className="accent-primary size-4 shrink-0"
+          />
+          {name} ({code}){status === "INACTIVE" ? " · Inactive" : ""}
+        </Label>
+      ))}
+      {!branches.length && (
+        <p className="text-muted-foreground text-sm">Add an active branch first.</p>
+      )}
+      {error && <FieldError id="worker-branches-error">{error}</FieldError>}
+    </fieldset>
+  );
+}
+
+function FieldError({ id, children }: { id?: string; children: string }) {
+  return (
+    <p id={id} role="alert" className="text-destructive text-sm">
+      {children}
+    </p>
+  );
+}
+
+export function WorkerForm({
+  id,
+  branches = [],
+  initial,
+}: {
+  id: string;
+  branches?: Branch[];
+  initial?: { fullName: string; phoneNumber: string; role: string; pictureUrl?: string };
+}) {
+  const pictureInput = useRef<HTMLInputElement>(null);
+  const errorSummary = useRef<HTMLDivElement>(null);
+  const [picture, setPicture] = useState<File>();
+  const [pictureError, setPictureError] = useState<string>();
+  const [previewUrl, setPreviewUrl] = useState<string>();
+  const editing = Boolean(initial);
+  const [state, submit, pending] = useActionState<
+    WorkerFormState & { submittedPicture?: File },
+    FormData
+  >(async (_previousState, data) => {
+    if (picture) data.set("profilePicture", picture);
+    return {
+      ...(await saveWorker(id, editing ? "edit" : "enroll", data)),
+      submittedPicture: picture,
+    };
+  }, {});
+  const [fullName, setFullName] = useState(initial?.fullName ?? "");
+  const [phoneNumber, setPhoneNumber] = useState(initial?.phoneNumber ?? "");
+  const [role, setRole] = useState(initial?.role ?? "");
+  const [branchIds, setBranchIds] = useState<string[]>([]);
+  const errors = state.fieldErrors;
+  const avatarError =
+    pictureError ?? (state.submittedPicture === picture ? errors?.profilePicture : undefined);
+  const hasFieldErrors =
+    Boolean(avatarError) || Object.keys(errors ?? {}).some((field) => field !== "profilePicture");
+  const uploadingPhoto = pending && Boolean(picture);
+
+  useEffect(() => {
+    if (state.error || state.fieldErrors) errorSummary.current?.focus();
+  }, [state]);
+
+  useEffect(() => {
+    if (!previewUrl) return;
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
+
+  return (
+    <form
+      action={submit}
+      noValidate
+      className="bg-card border-border grid gap-5 rounded-lg border p-5 sm:p-6"
+    >
+      {(state.error || (errors && hasFieldErrors)) && (
+        <div
+          ref={errorSummary}
+          tabIndex={-1}
+          className="bg-status-danger-bg text-status-danger-fg rounded-md px-4 py-3 text-sm"
+        >
+          {state.error ??
+            (avatarError && Object.keys(errors ?? {}).length === 1
+              ? avatarError
+              : "Check the highlighted fields and try again.")}
+        </div>
+      )}
+      <div className="border-border grid gap-2 border-b pb-5">
+        <div className="flex items-center gap-4">
+          <WorkerAvatar src={previewUrl ?? initial?.pictureUrl} size={64} />
+          <div className="grid min-w-0 justify-items-start gap-2">
+            <input
+              ref={pictureInput}
+              type="file"
+              accept={profilePictureTypes.join(",")}
+              hidden
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                if (!file) return;
+
+                const error = getProfilePictureError(file);
+                event.currentTarget.value = "";
+                setPictureError(error);
+                if (error) return;
+
+                setPicture(file);
+                setPreviewUrl(URL.createObjectURL(file));
+              }}
+            />
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                disabled={pending}
+                aria-describedby={
+                  avatarError ? "profilePicture-hint profilePicture-error" : "profilePicture-hint"
+                }
+                onClick={() => pictureInput.current?.click()}
+              >
+                <Camera aria-hidden="true" />
+                {picture || initial?.pictureUrl ? "Change photo" : "Upload photo"}
+              </Button>
+              {picture && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="lg"
+                  disabled={pending}
+                  onClick={() => {
+                    setPicture(undefined);
+                    setPreviewUrl(undefined);
+                    setPictureError(undefined);
+                  }}
+                >
+                  {editing ? "Discard new photo" : "Skip photo"}
+                </Button>
+              )}
+            </div>
+            <p id="profilePicture-hint" className="text-muted-foreground text-sm">
+              {editing ? profilePictureRequirements : `Optional. ${profilePictureRequirements}`}
+              {" Anyone with the photo link can view it."}
+            </p>
+          </div>
+        </div>
+        <div role="status" className="text-muted-foreground text-sm empty:absolute">
+          {uploadingPhoto ? (
+            <span className="flex items-center gap-2">
+              <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+              Uploading photo and saving worker…
+            </span>
+          ) : picture && !avatarError ? (
+            <p>
+              Photo selected. Upload starts when you{" "}
+              {editing ? "save changes" : "enroll the worker"}.
+            </p>
+          ) : null}
+        </div>
+        {avatarError && <FieldError id="profilePicture-error">{avatarError}</FieldError>}
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="fullName">Full name</Label>
+        <Input
+          id="fullName"
+          name="fullName"
+          autoComplete="off"
+          maxLength={120}
+          required
+          value={fullName}
+          onChange={(event) => setFullName(event.target.value)}
+          aria-invalid={Boolean(errors?.fullName)}
+          aria-describedby={errors?.fullName ? "fullName-error" : undefined}
+        />
+        {errors?.fullName && <FieldError id="fullName-error">{errors.fullName}</FieldError>}
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="phoneNumber">Phone number</Label>
+        <Input
+          id="phoneNumber"
+          name="phoneNumber"
+          type="tel"
+          autoComplete="off"
+          maxLength={32}
+          required
+          value={phoneNumber}
+          onChange={(event) => setPhoneNumber(event.target.value)}
+          aria-invalid={Boolean(errors?.phoneNumber)}
+          aria-describedby={errors?.phoneNumber ? "phoneNumber-error" : undefined}
+        />
+        {errors?.phoneNumber && (
+          <FieldError id="phoneNumber-error">{errors.phoneNumber}</FieldError>
+        )}
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="role">Role</Label>
+        <Select name="role" value={role} onValueChange={setRole} required>
+          <SelectTrigger
+            id="role"
+            aria-invalid={Boolean(errors?.role)}
+            aria-describedby={errors?.role ? "role-error" : undefined}
+          >
+            <SelectValue placeholder="Choose a role" />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(workerRoleLabels).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {errors?.role && <FieldError id="role-error">{errors.role}</FieldError>}
+      </div>
+      {!editing && (
+        <BranchOptions
+          branches={branches}
+          value={branchIds}
+          onChange={setBranchIds}
+          error={errors?.branchIds}
+        />
+      )}
+      <div className="flex flex-wrap gap-3">
+        <Button type="submit" disabled={pending || (!editing && !branches.length)}>
+          {uploadingPhoto
+            ? "Uploading photo…"
+            : pending
+              ? editing
+                ? "Saving…"
+                : "Enrolling…"
+              : editing
+                ? "Save changes"
+                : "Enroll worker"}
+        </Button>
+        <Button asChild variant="outline">
+          <Link href={editing ? `/workers/${id}` : "/workers"}>Cancel</Link>
+        </Button>
+      </div>
+      <p role="status" className="sr-only">
+        {pending && !uploadingPhoto
+          ? editing
+            ? "Saving worker changes…"
+            : "Enrolling worker…"
+          : ""}
+      </p>
+    </form>
+  );
+}
+
+export function WorkerBranchesForm({
+  id,
+  branches,
+  initialIds,
+}: {
+  id: string;
+  branches: Branch[];
+  initialIds: string[];
+}) {
+  const [state, submit, pending] = useActionState<WorkerFormState, FormData>(
+    saveWorkerBranches.bind(null, id, initialIds),
+    {},
+  );
+  const [branchIds, setBranchIds] = useState(initialIds);
+  const dirty =
+    branchIds.length !== initialIds.length ||
+    branchIds.some((branchId) => !initialIds.includes(branchId));
+  return (
+    <form action={submit} className="bg-card border-border grid gap-4 rounded-lg border p-5 sm:p-6">
+      {state.error && <FieldError>{state.error}</FieldError>}
+      <BranchOptions
+        branches={branches}
+        value={branchIds}
+        onChange={setBranchIds}
+        error={state.fieldErrors?.branchIds}
+      />
+      <p className="text-muted-foreground text-sm">Clear a branch to end the current assignment.</p>
+      <div>
+        <Button type="submit" disabled={pending || !dirty}>
+          {pending ? "Saving…" : "Save assignments"}
+        </Button>
+      </div>
+    </form>
+  );
+}

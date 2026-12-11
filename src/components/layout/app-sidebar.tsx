@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, LayoutDashboard } from "lucide-react";
+import { Building2, LayoutDashboard, Users } from "lucide-react";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
@@ -18,9 +18,10 @@ import { AppNavigationLink } from "./app-navigation-link";
 const destinations = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/branches", label: "Branches", icon: Building2, ownerOnly: true },
+  { href: "/workers", label: "Workers", icon: Users, ownerOnly: true },
 ] as const;
 
-export function AppSidebar({ canManageBranches }: { canManageBranches: boolean }) {
+export function AppSidebar({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
 
@@ -55,7 +56,7 @@ export function AppSidebar({ canManageBranches }: { canManageBranches: boolean }
           <nav aria-label="Main navigation">
             <SidebarMenu>
               {destinations.map((destination) => {
-                if ("ownerOnly" in destination && !canManageBranches) return null;
+                if ("ownerOnly" in destination && !isSuperAdmin) return null;
                 const { href, label, icon: Icon } = destination;
                 const current = pathname === href;
                 const active = current || pathname.startsWith(`${href}/`);

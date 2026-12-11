@@ -26,7 +26,7 @@ async function DashboardShell({ children }: { children: ReactNode }) {
         Skip to main content
       </a>
       <TooltipProvider>
-        <AppSidebar canManageBranches={role === "SUPER_ADMIN"} />
+        <AppSidebar isSuperAdmin={role === "SUPER_ADMIN"} />
       </TooltipProvider>
       <div className="bg-background flex min-w-0 flex-1 flex-col">
         <AppHeader roleLabel={roleLabels[role]} accountMenu={<UserButton />} />
