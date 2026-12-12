@@ -10,7 +10,7 @@ A centralized, full-stack web application for a single barbering business operat
 
 - Centralize branch and workforce management.
 - Provide secure authentication and role-based and branch-based authorization.
-- Support worker self-enrollment with Super Admin approval and direct enrollment of workers, including barbers, by the Super Admin.
+- Support enrollment of workers, including barbers, by the Super Admin.
 - Allow the Super Admin to record a monetary deduction for an individual barber with a required reason and an audit trail, and allow barbers to view their own deductions.
 - Record individual haircuts with custom service amounts and an approval workflow.
 - Automatically calculate haircut volumes and gross revenue by barber, branch and reporting period.
@@ -22,7 +22,7 @@ A centralized, full-stack web application for a single barbering business operat
 
 ### MVP
 
-Project setup and GitHub repository, authentication, authorization, branch creation and switching, worker self-enrollment and approval, direct worker and barber enrollment by the Super Admin, barber profiles and multi-branch assignments, haircut recording and approval, daily and weekly aggregation, monthly and custom-period reporting, revenue, expenses, barber deduction records, operational profit, dashboards and audit logging.
+Project setup and GitHub repository, authentication, authorization, branch creation and switching, worker and barber enrollment by the Super Admin, barber profiles and multi-branch assignments, haircut recording and approval, daily and weekly aggregation, monthly and custom-period reporting, revenue, expenses, barber deduction records, operational profit, dashboards and audit logging.
 
 ### Out of scope
 
@@ -30,8 +30,8 @@ Multiple independent businesses, barber compensation and payroll, commissions, c
 
 ## 4. Roles and permissions
 
-- **SUPER_ADMIN:** The business owner. Manages all branches, directly enrolls workers including barbers, approves or rejects self-enrollment, assigns roles, manages branch assignments and account status, records and approves haircuts, manages expenses, records barber deductions with reasons and accesses consolidated reports and audit logs.
-- **MANAGER:** Operates within assigned branches. Records haircuts for barbers, approves or rejects pending transactions, manages branch expenses and views branch reports. Cannot approve worker enrollment, create branches, assign roles or change worker branch assignments.
+- **SUPER_ADMIN:** The business owner. Manages all branches, enrolls workers including barbers, assigns roles, manages branch assignments and account status, records and approves haircuts, manages expenses, records barber deductions with reasons and accesses consolidated reports and audit logs.
+- **MANAGER:** Operates within assigned branches. Records haircuts for barbers, approves or rejects pending transactions, manages branch expenses and views branch reports. Cannot enroll workers, create branches, assign roles or change worker branch assignments.
 - **BARBER:** Can hold active assignments at multiple branches and switch between them as they rotate. Records own haircuts at the branch where the service took place, views own transaction history, performance across branches and deductions, and updates permitted profile information.
 - **CASHIER:** Combined receptionist/cashier role. Records haircuts for active barbers in the assigned branch and views permitted transaction history and operational summaries. Cannot approve transactions or access confidential profit reports.
 
@@ -39,7 +39,6 @@ Multiple independent businesses, barber compensation and payroll, commissions, c
 | ------------------------------------------ | ----- | -------- | ------------------------ | -------- |
 | Manage branches                            | All   | No       | No                       | No       |
 | Switch branches                            | All   | Assigned | Assigned                 | No       |
-| Approve worker enrollment                  | Yes   | No       | No                       | No       |
 | Directly enroll workers and barbers        | Yes   | No       | No                       | No       |
 | Assign roles and manage branch assignments | Yes   | No       | No                       | No       |
 | Record haircuts                            | All   | Assigned | Own at assigned branches | Assigned |
@@ -63,7 +62,7 @@ Initialize the application and create a GitHub repository. Technical setup is do
 
 ### 5.2 Authentication and authorization
 
-Support registration, sign-in, sign-out, email verification, password recovery and session management . Verify account approval, active status, role, branch membership and action permissions for every protected server operation. Public registration must never grant administrative privileges. Bootstrap the single Super Admin securely using a controlled initialization process.
+Support email signup, sign-in, sign-out, email verification, password recovery and session management. Verify account status, role, branch membership and action permissions for every protected server operation. Initialize the single Super Admin using a controlled process with a verified Clerk identity. Other email signups remain pending and see instructions to contact the Super Admin for worker credentials.
 
 ### 5.3 Branch management and switching
 
@@ -73,15 +72,11 @@ The owner can select any branch or All Branches. Managers and barbers can switch
 
 ### 5.4 Worker enrollment
 
-Workers may register and complete an enrollment form containing name, email, phone, optional photograph, preferred branch and requested role. Requested roles and branches are preferences only.
-
-Only the Super Admin may approve or reject self-enrollment, assign the final role and initial branch assignments, and authorize account activation. Pending self-enrolled workers can access only onboarding, status and logout.
-
-The Super Admin can enroll a worker directly by entering their full name and phone number, selecting their role and setting their initial branch assignments. The profile picture can be added during enrollment or later. The confirmation shows a worker ID with the `EG-` prefix and four digits, such as `EG-0001`. This ID stays with the worker across branches. Managers and barbers may have more than one current branch assignment. Cashiers can rotate by ending their current assignment and starting another. Direct enrollment counts as the Super Admin's approval. The worker must establish a verified sign-in identity before accessing protected features.
+Only the Super Admin can enroll a worker. The Super Admin enters the worker's full name and phone number, selects their role and sets their initial branch assignments. The profile picture can be added during enrollment or later. The confirmation shows a worker ID with the `EG-` prefix and four digits, such as `EG-0001`. This ID stays with the worker across branches. Managers and barbers may have more than one current branch assignment. Cashiers can rotate by ending their current assignment and starting another. The Super Admin gives the worker their ID and an activation code. The worker uses the code to set a password before accessing protected features.
 
 The Super Admin can view and edit workers from the directory. Deleting a worker permanently removes their local account, profile and branch assignments. The audit log retains the deletion event. A worker referenced by other records cannot be deleted while those references exist.
 
-Account statuses: `PENDING`, `ACTIVE`, `REJECTED`, `SUSPENDED`, `INACTIVE`. Record the enrollment method, responsible administrator, decision timestamp and rejection reason where applicable. Approval and assignment must succeed together.
+Account statuses are `PENDING`, `ACTIVE`, `REJECTED`, `SUSPENDED` and `INACTIVE`. Record which Super Admin enrolled the worker and when. Save the enrollment and initial assignments together.
 
 ### 5.5 Barber profiles and branch rotation
 
@@ -157,7 +152,7 @@ Barbers can view their own deductions, including the amount, reason and effectiv
 
 | Role        | Dashboard                                                                                                                                   |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Super Admin | All branches, active workers, pending enrollments and transactions, haircut counts, revenue, expenses, profit and branch/barber comparisons |
+| Super Admin | All branches, active workers, pending activations and transactions, haircut counts, revenue, expenses, profit and branch/barber comparisons |
 | Manager     | Authorized branch workers, pending approvals, haircut volumes, revenue, expenses and performance                                            |
 | Barber      | Assigned branches, selected branch for recording, own haircut history and performance across branches, branch filters and own deductions    |
 | Cashier     | Assigned branch, active barbers, transaction entry and permitted daily operational summaries                                                |
@@ -166,7 +161,7 @@ Reports: daily, weekly, monthly, yearly and custom-period haircut reports; barbe
 
 ## 7. Audit logging and security
 
-Audit direct enrollment and self-enrollment decisions, role changes, branch changes, assignment additions and endings, account status changes, haircut creation/review/corrections/voids, expense changes, barber deduction creation/corrections/voids and settings changes. Record actor, action, entity, branch where applicable, timestamp and relevant previous/new values. Ordinary users cannot edit audit logs.
+Audit worker enrollment and code issuance, role changes, branch changes, assignment additions and endings, account status changes, haircut creation/review/corrections/voids, expense changes, barber deduction creation/corrections/voids and settings changes. Record actor, action, entity, branch where applicable, timestamp and relevant previous/new values. Ordinary users cannot edit audit logs.
 
 Enforce role and branch restrictions for every operation, protect personal and financial information, prevent duplicate submissions and preserve historical records. Technical security controls are documented in `architecture.md`.
 
@@ -178,7 +173,7 @@ Responsive and accessible interfaces; efficient data retrieval and pagination; r
 
 1. Initialize the project and GitHub repository.
 2. Implement user synchronization, owner bootstrap, account status and authorization.
-3. Build branches, direct enrollment by the Super Admin, worker profiles and branch rotation, then add self-enrollment, approval and staff branch switching.
+3. Build branches, worker enrollment and activation, worker profiles, branch rotation and staff branch switching.
 4. Implement haircut recording, approval queues, correction rules and aggregation.
 5. Implement expenses, barber deduction recording, revenue and operational profit calculations.
 6. Build role-specific dashboards and reports.
@@ -187,9 +182,9 @@ Responsive and accessible interfaces; efficient data retrieval and pagination; r
 
 ## 10. MVP acceptance criteria
 
-- A self-enrolled worker cannot access protected business features before owner approval.
+- Workers can access protected business features after the Super Admin enrolls them and they activate their accounts.
 - The Super Admin can directly enroll a worker using their full name, phone number, role and initial branches, with the option to add a profile picture. Enrollment is recorded in the audit history. Each worker receives a unique ID number that remains the same when assignments change. Protected access requires a verified sign-in identity.
-- Other roles cannot directly enroll workers or approve self-enrollment. A manager cannot access an unauthorized branch.
+- Only the Super Admin can enroll workers and issue activation codes. A manager cannot access an unauthorized branch.
 - The Super Admin can record a deduction with a positive amount and nonblank reason against an individual barber. Other roles cannot record deductions, and authorized corrections or voids preserve an audit trail.
 - A barber can view the amount, reason and effective date of their own deductions and is denied access to another barber's deductions.
 - Recording a barber deduction leaves haircut counts, gross service revenue, expense reports and profit/loss reports unchanged for both branch and consolidated views.
@@ -212,9 +207,9 @@ Payroll and commission management, customer profiles, appointments, inventory, p
 
 ## 12. Decisions and assumptions to verify
 
-Confirmed: one owner with multiple branches; owner-only worker approval and direct enrollment of workers including barbers; owner-only barber deduction recording with a required reason; barbers can view their own deductions; deductions are excluded from expense and profit reports; barbers and authorized managers record haircuts; barbers rotate among branches and can hold overlapping assignments to different branches; no payroll or commission module; amount-only haircut tracking; manager approval of barber-recorded haircuts; receptionist/cashier role.
+Confirmed: one owner with multiple branches; owner-only enrollment of workers including barbers; owner-only barber deduction recording with a required reason; barbers can view their own deductions; deductions are excluded from expense and profit reports; barbers and authorized managers record haircuts; barbers rotate among branches and can hold overlapping assignments to different branches; no payroll or commission module; amount-only haircut tracking; manager approval of barber-recorded haircuts; receptionist/cashier role.
 
-Open decision: how directly enrolled workers receive or link their sign-in identity.
+Directly enrolled workers use their worker ID and password. The Super Admin hands the worker a one-time code for first-time setup or password recovery.
 
 Proposed defaults requiring owner confirmation: cashier-recorded transactions require approval; manager/owner entries are automatically approved; owner may also approve pending haircuts; receptionist and cashier share one role; managers may cover multiple assigned branches; the owner manages branch assignments; barber rotation uses branch assignments and branch switching; shift scheduling stays outside the MVP; correction/void policy; GHS currency, Africa/Accra timezone, Monday-start weeks, service-date reporting and optional exports/receipt attachments. These defaults are documented rather than treated as explicitly confirmed decisions.
 

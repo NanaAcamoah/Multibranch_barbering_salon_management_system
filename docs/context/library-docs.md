@@ -7,6 +7,8 @@
 - Clerk handles identity and sessions. Application roles, account status, and branch permissions are enforced on the server using Neon, as described in [architecture.md](architecture.md).
 - In the Clerk dashboard, configure the `user.created` webhook with the deployed `/api/webhooks/clerk` URL. Set `CLERK_WEBHOOK_SIGNING_SECRET` to the endpoint’s signing secret in the corresponding environment. The staff portal also registers signed-in users when webhook delivery is delayed.
 - Render request-dependent authentication controls inside a Suspense boundary when Cache Components are enabled.
+- For Worker ID sign-in, enable Username and Password under **User & authentication**. Allow username-only accounts by keeping email and phone optional, and keep the existing email sign-in method enabled. Allow hyphens in usernames and disable users changing their own usernames, since each directly enrolled worker uses their assigned ID. See [Clerk sign-in options](https://clerk.com/docs/guides/configure/auth-strategies/sign-up-sign-in-options).
+- Keep Clerk **Access mode** set to **Open** for email signup. The app gives new email accounts pending status and reserves worker enrollment and activation codes for the Super Admin. See [Clerk access modes](https://clerk.com/docs/guides/secure/restricting-access#access-mode).
 
 ## shadcn/ui
 

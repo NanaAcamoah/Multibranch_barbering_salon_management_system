@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { requireSignedInAccount } from "@/server/auth/require-active-user";
 
 const statusMessages = {
-  PENDING: "Your account is awaiting approval from the Super Admin.",
+  PENDING: "Contact the Super Admin for your Worker ID and activation code.",
   REJECTED: "Your account request was declined. Contact the Super Admin for help.",
   SUSPENDED: "Your account is suspended. Contact the Super Admin for help.",
   INACTIVE: "Your account is inactive. Contact the Super Admin for help.",

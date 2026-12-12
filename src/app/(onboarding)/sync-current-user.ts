@@ -1,6 +1,6 @@
 "use server";
 
-import { auth } from "@clerk/nextjs/server";
+import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect, RedirectType } from "next/navigation";
 import { findAccountForClerkUser } from "@/server/auth/require-active-user";
 import { syncClerkUser } from "@/server/auth/sync-clerk-user";
@@ -12,11 +12,14 @@ export async function syncCurrentUser() {
     const { userId } = await auth();
     if (!userId) return true;
 
-    await syncClerkUser(userId);
-    const account = await findAccountForClerkUser(userId);
-    if (!account) return true;
-
-    destination = account.status === "ACTIVE" && account.role ? "/dashboard" : "/pending-approval";
+    let account = await findAccountForClerkUser(userId);
+    if (!account) {
+      const identity = await currentUser();
+      if (identity?.id !== userId) return true;
+      await syncClerkUser(userId, identity.externalId);
+      account = await findAccountForClerkUser(userId);
+    }
+    destination = account?.status === "ACTIVE" && account.role ? "/dashboard" : "/pending-approval";
   } catch {
     console.error("Could not synchronize the signed-in Clerk user.");
     return true;

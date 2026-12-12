@@ -102,11 +102,17 @@ export const workerProfiles = pgTable(
       .notNull()
       .references(() => users.id),
     enrolledAt: timestamp("enrolled_at", { withTimezone: true }).defaultNow().notNull(),
+    accessCodeHash: text("access_code_hash"),
+    accessCodeExpiresAt: timestamp("access_code_expires_at", { withTimezone: true }),
   },
   (table) => [
     check(
       "worker_profiles_required_details",
       sql`btrim(${table.fullName}) <> '' AND btrim(${table.phoneNumber}) <> ''`,
+    ),
+    check(
+      "worker_profiles_access_code_pair",
+      sql`(${table.accessCodeHash} IS NULL) = (${table.accessCodeExpiresAt} IS NULL)`,
     ),
   ],
 );

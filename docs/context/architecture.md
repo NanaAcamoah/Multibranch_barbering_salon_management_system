@@ -45,7 +45,6 @@ The system is single-business, not a multi-tenant SaaS application. Branch selec
 | `worker_profiles`      | Worker ID number, full name, phone number, UploadThing file key and enrollment details linked one-to-one to a local user                          |
 | `branches`             | Branch details and operational status                                                                                                             |
 | `branch_memberships`   | Effective-dated worker assignments per branch, including overlapping assignments to different branches for rotating barbers                       |
-| `enrollment_requests`  | Self-enrollment requests and administrative decisions                                                                                             |
 | `barber_profiles`      | Barber-specific profile linked to user                                                                                                            |
 | `haircut_transactions` | Service records with barber, branch where the service took place, service time and approval state                                                 |
 | `expense_categories`   | Expense classification                                                                                                                            |
@@ -61,8 +60,7 @@ Use primary and foreign keys, unique Clerk user IDs and branch codes, and positi
 ```text
 /
 /sign-in
-/sign-up
-/enrollment
+/worker-sign-in
 /pending-approval
 /dashboard
 /branches
@@ -70,7 +68,6 @@ Use primary and foreign keys, unique Clerk user IDs and branch codes, and positi
 /branches/[branchId]
 /workers
 /workers/new
-/workers/enrollments
 /workers/[workerId]
 /workers/[workerId]/edit
 /barbers
@@ -141,7 +138,7 @@ Keep database and authorization modules server-only. Feature modules own their v
 
 ## 6. Authentication and authorization
 
-Clerk authenticates identity; Neon determines application access. Map the authenticated Clerk ID to a unique local user. Synchronize identities using verified, idempotent webhooks and an idempotent onboarding path so delayed webhooks do not grant access or break registration. Bootstrap the owner using a controlled script and a verified Clerk ID, never public registration. Protect the owner role from accidental reassignment.
+Clerk authenticates identities and supports email signup from the staff portal. Neon determines application access. Map the authenticated Clerk ID to a unique local user. Email signup creates a pending account without a role. The application directs pending accounts to contact the Super Admin. Initialize the owner using a controlled process and a verified Clerk ID. The database enforces a single Super Admin.
 
 Every protected read and mutation must verify active account status, role, action permission and branch scope. Centralize checks in server-only helpers such as `requireActiveUser`, `requirePermission` and `requireBranchAccess`. Derive barber identity from the session for self-recorded haircuts. Managers and barbers can select from their assigned active branches. Cashiers use their single current branch. Validate the requested branch on each operation, including when a previously selected assignment has ended.
 
@@ -157,8 +154,7 @@ Store membership start and end as timezone-aware timestamps. Treat a period as i
 
 Use a Neon-compatible driver supporting interactive transactions for multi-step writes (for example, the Neon serverless Pool with Drizzle). Do not assume independent HTTP queries are atomic.
 
-- Self-enrollment — Validate the pending request, assign the role and initial branch memberships, activate the user and append the audit event in one transaction. Accept one or more initial memberships for barbers.
-- Direct enrollment — Require an active Super Admin. Create the local user, numbered worker profile, initial branch memberships and audit record in one transaction. Managers and barbers can start at multiple active branches. A cashier starts at one branch. Keep the worker account pending until a verified Clerk identity can be linked. The identity provisioning flow remains an open decision.
+- Direct enrollment — Require an active Super Admin. Create the local user, numbered worker profile, initial branch memberships and audit record in one transaction. Managers and barbers can start at multiple active branches. A cashier starts at one branch. Keep the worker pending until they redeem an expiring, single-use activation code issued by the Super Admin and set a Clerk password. The worker signs in with their worker ID. Password recovery uses a new code issued after the Super Admin verifies the worker's identity.
 - Worker IDs — PostgreSQL assigns a unique number from 1 to 9999. The UI displays it with the `EG-` prefix and four digits. Deleting workers leaves the sequence in place. A one-time correction after the development reset set the sole worker's number to 1 and recorded the change in the audit log.
 - Assignment changes — Add or end the specified branch membership and audit the change in the same transaction. Keep memberships for other branches and retain prior periods. Pending haircuts remain in their original branch.
 - Worker profile pictures — The enrollment action authorizes the Super Admin and validates the file before uploading it to UploadThing with public-read access. Neon stores the key with the worker profile. The worker detail page still requires authorization, and anyone with the direct UploadThing photo link can view the image.
@@ -189,7 +185,7 @@ Vercel is the proposed host. Configure environment variables in the hosting plat
 
 ## 11. Testing strategy
 
-Cover both enrollment paths, including Super Admin authorization, verified identity before access and multiple initial barber assignments. For deductions, cover owner-only recording, invalid amounts and missing reasons, audit history, a barber viewing their own deductions and denial of access to another barber's deductions. Verify that deduction records leave haircut counts, gross revenue, expense totals and profit/loss totals unchanged in branch and consolidated reports.
+Cover Super Admin authorization for worker enrollment, verified identity before access and multiple initial barber assignments. For deductions, cover owner-only recording, invalid amounts and missing reasons, audit history, a barber viewing their own deductions and denial of access to another barber's deductions. Verify that deduction records leave haircut counts, gross revenue, expense totals and profit/loss totals unchanged in branch and consolidated reports.
 
 Use proposed Vitest and Playwright tooling. Unit-test permission policies, monetary calculations and assignment period boundaries. Integration-test overlapping cross-branch barber assignments, rejection of same-branch overlaps, concurrent membership changes, enrollment, service-time eligibility, concurrent reviews, idempotency and audit atomicity. End-to-end test each role, pending/suspended access, direct unauthorized URLs and mutations, and a barber rotating between two branches. Verify that ending one assignment blocks new self-recorded entries there, preserves personal history and leaves existing entries in the original approval queue and reports. Verify that approved haircuts appear once under their service branch and once in the barber's combined totals. Test against an isolated database, never production. CI should run lint, type checks, tests and build before release.
 

@@ -1,6 +1,8 @@
 import { Show, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs";
 import Image from "next/image";
+import Link from "next/link";
 import { Suspense } from "react";
+import { Button } from "@/components/ui/button";
 import { SyncStaffAccount } from "./(onboarding)/sync-staff-account";
 
 export default function Home() {
@@ -41,7 +43,9 @@ export default function Home() {
                     Sign in
                   </button>
                 </SignInButton>
-
+                <Button asChild variant="outline" className="min-h-11">
+                  <Link href="/worker-sign-in">Sign in with Worker ID</Link>
+                </Button>
                 <p className="text-muted-foreground text-center text-sm">
                   New to the team?{" "}
                   <SignUpButton mode="modal">
