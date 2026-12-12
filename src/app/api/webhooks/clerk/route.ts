@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
     }
 
     try {
-      await syncClerkUser(clerkUserId);
+      await syncClerkUser(clerkUserId, event.data.external_id ?? null);
     } catch {
       console.error("Could not synchronize a Clerk user from the webhook.");
       return new Response("User synchronization unavailable", { status: 503 });

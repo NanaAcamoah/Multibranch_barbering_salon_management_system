@@ -55,7 +55,7 @@ Record the reason an existing primitive cannot satisfy a requirement before intr
 - Pull requests run lint, formatting, and build checks through the [PR Checks workflow](../../.github/workflows/pr-checks.yml).
 - Supply database-backed data to UI through the server. The [`users` schema](../../src/db/schema/index.ts) stores application roles and account status. Database setup is documented in [library-docs.md](library-docs.md#neon-and-drizzle).
 - The signed-in staff portal registers the Clerk identity in the application, shows progress after a short delay, and offers a retry if registration is unavailable.
-- The signed-out staff portal opens the Clerk sign-up dialog from an underlined action with a pointer cursor below the primary sign-in button.
+- The signed-out staff portal offers Clerk signup, Clerk sign-in and Worker ID sign-in. Pending email accounts see instructions to contact the Super Admin for worker credentials. The Super Admin enrolls workers from the protected Workers directory.
 - The portal automatically routes staff to the dashboard or account status after synchronization. Both destinations provide the Clerk account menu.
 - Super Admins open the branch directory from the sidebar. The directory can show all branches or one branch, including inactive branches. The create and edit forms preserve entered values after validation errors.
 - Directory rows display branch names as row headings and use a Radix dropdown on the right for edit and status controls. The directory and editor share the deactivation confirmation.
@@ -64,6 +64,7 @@ Record the reason an existing primitive cannot satisfy a requirement before intr
 - Enrollment and editing start with a circular avatar preview and a photo button for JPEG, PNG, or WebP images up to 5 MB. The form explains that anyone with the photo link can view it. The detail page shows the avatar, worker ID and current assignments. Changes to branch assignments are made on the edit page. See the [UploadThing setup](library-docs.md#uploadthing) for storage settings.
 - Enrollment accepts an optional photo, surfaces save errors above the form, and opens the saved profile with a success message and worker ID. A failed photo upload can be retried or skipped without re-entering the worker's details.
 - The worker directory, profile and enrollment confirmation display worker IDs as `EG-` followed by four digits, such as `EG-0001`.
+- The staff portal links to `/worker-sign-in`. For setup and reset, workers verify their ID and one-time code before the new password fields appear. The password must contain 8 to 64 characters. An eye icon in the password field shows or hides the password. The Super Admin generates the 12-character code from the worker detail page.
 - The avatar picker announces when a photo is selected or uploading. The worker profile confirms when the uploaded photo has been saved.
 - Use `bunx --bun shadcn@latest add <component>` for missing primitives.
 - Register actual installed components, paths and modifications.

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { issueWorkerAccessCode } from "@/server/services/worker-access";
 import {
   deleteWorker,
   editWorker,
@@ -111,6 +112,13 @@ export async function removeWorker(id: string): Promise<WorkerFormState> {
   revalidatePath(`/workers/${id}`);
   revalidatePath(`/workers/${id}/edit`);
   return {};
+}
+
+export async function generateWorkerAccessCode(
+  id: string,
+): Promise<{ code?: string; error?: string }> {
+  const code = await issueWorkerAccessCode(id);
+  return code ? { code } : { error: "Could not issue a code for this worker." };
 }
 
 export async function saveWorkerBranches(
