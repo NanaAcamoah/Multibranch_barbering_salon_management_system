@@ -23,7 +23,7 @@
 | Milestone                                                                                                              | Status                                                                                                               |
 | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | Authentication, Super Admin bootstrap and authorization                                                                | Development bootstrap and dashboard access verified                                                                  |
-| Branch management and switching                                                                                        | Super Admin branch workflow verified in the browser. Staff switching awaits verified worker sign-in.                 |
+| Branch management and switching                                                                                        | Super Admin branch workflow verified in the browser. Staff branch switching is pending.                              |
 | Worker and barber enrollment by the Super Admin                                                                        | Worker ID sign-in and two-step activation work in development. Only the Super Admin enrolls workers.                 |
 | Barber profiles and multi-branch assignments                                                                           | Super Admin can assign and rotate workers across branches. Barber-specific profiles and staff switching are pending. |
 | Haircut recording, approval, corrections and aggregation                                                               | Not started                                                                                                          |
@@ -34,6 +34,8 @@
 | Production release                                                                                                     | Not started                                                                                                          |
 
 ## Documentation updates
+
+- Displayed the signed-in worker's enrollment photo in the dashboard account button, with the Clerk avatar as a fallback. A dashboard reload picks up photo changes made by the Super Admin. The worker photo was confirmed in the browser.
 
 - Kept email signup and sign-in in the staff portal. Pending email accounts see a message to contact the Super Admin for their Worker ID and activation code.
 

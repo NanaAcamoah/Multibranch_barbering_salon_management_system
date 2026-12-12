@@ -72,7 +72,7 @@ export default function Home() {
 
       <div className="bg-muted border-border relative hidden lg:col-start-1 lg:row-start-1 lg:block lg:border-r">
         <Image
-          src="/images/auth.jpeg"
+          src="/images/auth1.png"
           alt=""
           fill
           sizes="50vw"
