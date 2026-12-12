@@ -43,6 +43,13 @@
       "when": 1797015157500,
       "tag": "0005_four_digit_worker_ids",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797085040210,
+      "tag": "0006_worker_access_codes",
+      "breakpoints": true
     }
   ]
 }

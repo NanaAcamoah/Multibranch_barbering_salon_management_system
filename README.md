@@ -14,7 +14,7 @@ Use the Bun version listed in `package.json` and a compatible Node.js release wi
    - `UPLOADTHING_TOKEN` is required to enroll workers with profile pictures. See the [UploadThing setup notes](docs/context/library-docs.md#uploadthing).
 3. Run `bun run env:encrypt`. Keep `.env` and `.env.keys` local. To edit an existing encrypted `.env`, run `bun run env:decrypt`, make the changes, then re-encrypt it.
 4. Run `bun run db:migrate` to apply the checked-in migrations to your development database.
-5. Run `bun run dev` and open `http://localhost:3000`. The home page at `src/app/page.tsx` has the Clerk sign-in and sign-up controls.
+5. Run `bun run dev` and open `http://localhost:3000`. The staff portal offers email signup, email sign-in and Worker ID sign-in.
 
 ## Checks
 
@@ -34,6 +34,6 @@ Sign up with the owner's intended development account and verify its primary ema
 bun run auth:bootstrap-owner user_REPLACE_WITH_OWNER_ID
 ```
 
-The command creates or activates the single Super Admin. You can rerun it for the same active owner. Sign in as the owner to open the dashboard automatically. A separate pending account should go to `/pending-approval` after signing in or signing up, including when opening `/dashboard` directly.
+The command creates or activates the single Super Admin in development. You can rerun it for the same active owner. Sign in as the owner to open the dashboard automatically. Other email accounts stay pending and see instructions to contact the Super Admin for a Worker ID and activation code.
 
 See the [architecture](docs/context/architecture.md), [library setup notes](docs/context/library-docs.md), and [progress tracker](docs/context/progress-tracker.md) for project details.

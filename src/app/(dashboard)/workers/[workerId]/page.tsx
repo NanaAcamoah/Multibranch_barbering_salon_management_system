@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { listBranches } from "@/server/services/branches";
 import { getWorker } from "@/server/services/workers";
 import { WorkerAvatar } from "../worker-avatar";
+import { WorkerAccessCode } from "../worker-access-code";
 import { formatWorkerId } from "../worker-id";
 import { isWorkerRole, workerRoleLabels } from "../worker-roles";
 
@@ -32,7 +33,8 @@ async function WorkerDetails({ params, searchParams }: PageProps<"/workers/[work
             </p>
             {enrolled === "1" && (
               <p className="text-sm">
-                Worker ID {workerIdLabel}. You can find this profile in Workers.
+                Worker ID {workerIdLabel}. Generate an activation code below so the worker can set a
+                password.
               </p>
             )}
             {photoUploaded && <p className="text-sm">Photo uploaded and saved.</p>}
@@ -81,6 +83,13 @@ async function WorkerDetails({ params, searchParams }: PageProps<"/workers/[work
           </dd>
         </div>
       </dl>
+      {(worker.status === "PENDING" || worker.status === "ACTIVE") && (
+        <WorkerAccessCode
+          workerId={workerId}
+          workerLabel={workerIdLabel}
+          hasPassword={worker.status === "ACTIVE"}
+        />
+      )}
       {enrolled === "1" && (
         <div className="flex flex-wrap gap-3">
           <Button asChild variant="outline">

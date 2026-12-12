@@ -1,6 +1,6 @@
 # Project progress tracker
 
-**Current phase:** Direct worker enrollment
+**Current phase:** Direct worker enrollment and sign-in
 
 **Feature implementation:** In progress
 
@@ -20,20 +20,34 @@
 
 ## MVP implementation
 
-| Milestone                                                                                                              | Status                                                                                                                                                                            |
-| ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Authentication, Super Admin bootstrap and authorization                                                                | Development bootstrap and dashboard access verified                                                                                                                               |
-| Branch management and switching                                                                                        | Super Admin branch workflow verified in the browser. Staff switching awaits verified worker sign-in.                                                                              |
-| Worker self-enrollment and approval, plus direct worker and barber enrollment by the Super Admin                       | Numbered worker records and photo uploads are implemented. Public uploads were verified on the configured UploadThing free plan. Sign-in linking and self-enrollment are pending. |
-| Barber profiles and multi-branch assignments                                                                           | Super Admin can assign and rotate workers across branches. Barber-specific profiles and staff switching are pending.                                                              |
-| Haircut recording, approval, corrections and aggregation                                                               | Not started                                                                                                                                                                       |
-| Revenue, expenses and operational profit/loss                                                                          | Not started                                                                                                                                                                       |
-| Barber deductions recorded by the Super Admin with required reasons, plus read access for each barber's own deductions | Not started                                                                                                                                                                       |
-| Role-specific dashboards and reporting                                                                                 | Not started                                                                                                                                                                       |
-| Audit logging, security verification and automated tests                                                               | Not started                                                                                                                                                                       |
-| Production release                                                                                                     | Not started                                                                                                                                                                       |
+| Milestone                                                                                                              | Status                                                                                                               |
+| ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Authentication, Super Admin bootstrap and authorization                                                                | Development bootstrap and dashboard access verified                                                                  |
+| Branch management and switching                                                                                        | Super Admin branch workflow verified in the browser. Staff switching awaits verified worker sign-in.                 |
+| Worker and barber enrollment by the Super Admin                                                                        | Worker ID sign-in and two-step activation work in development. Only the Super Admin enrolls workers.                 |
+| Barber profiles and multi-branch assignments                                                                           | Super Admin can assign and rotate workers across branches. Barber-specific profiles and staff switching are pending. |
+| Haircut recording, approval, corrections and aggregation                                                               | Not started                                                                                                          |
+| Revenue, expenses and operational profit/loss                                                                          | Not started                                                                                                          |
+| Barber deductions recorded by the Super Admin with required reasons, plus read access for each barber's own deductions | Not started                                                                                                          |
+| Role-specific dashboards and reporting                                                                                 | Not started                                                                                                          |
+| Audit logging, security verification and automated tests                                                               | Not started                                                                                                          |
+| Production release                                                                                                     | Not started                                                                                                          |
 
 ## Documentation updates
+
+- Kept email signup and sign-in in the staff portal. Pending email accounts see a message to contact the Super Admin for their Worker ID and activation code.
+
+- Split worker password setup and reset into code verification and password entry. Saving the password checks the code again and consumes it on success.
+
+- Reduced the worker password minimum to 8 characters for activation and reset.
+
+- Worker sign-in was confirmed in the browser. Replaced the password visibility text button with an eye icon inside the field.
+
+- Shortened newly issued worker codes to 12 characters in three groups. The password setup form accepts pasted codes with or without separators, checks the code format as the worker types and offers a password visibility control. Verified activation, password reset and rejection of invalid, expired and reused codes against temporary development records.
+
+- Enabled username sign-in and made email optional in development Clerk. Verified account creation, password verification and password reset on a temporary account with a hyphenated username and no contact identifiers.
+
+- Added a Worker ID and password route and applied the access code migration to Neon development. The Super Admin issues a single-use code from the worker profile for activation or password reset. Codes expire after 24 hours. Activation keeps the original role and branch assignments.
 
 - Standardized worker IDs to `EG-0001` format. Applied the four-digit limit in Neon development and corrected the sole worker's ID to `EG-0001`. Verified that the next ID is `EG-0002`.
 
@@ -83,5 +97,4 @@
 - Added direct worker and barber enrollment by the Super Admin alongside self-enrollment and approval.
 - Added barber deductions with required reasons to the MVP requirements, proposed architecture and acceptance criteria.
 - Confirmed that barbers can view their own deductions and that deductions are excluded from expense and profit reports.
-- The identity provisioning flow for directly enrolled workers remains open.
 - Documented light and dark color tokens based on the EDDGIMA logo and checked contrast for the specified token pairs.
