@@ -3,13 +3,19 @@ import { auth } from "@clerk/nextjs/server";
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { users } from "@/db/schema";
+import { users, workerProfiles } from "@/db/schema";
 
 export async function findAccountForClerkUser(userId: string) {
   const { db } = await import("@/db");
   const [account] = await db
-    .select({ id: users.id, role: users.role, status: users.status })
+    .select({
+      id: users.id,
+      role: users.role,
+      status: users.status,
+      pictureKey: workerProfiles.pictureKey,
+    })
     .from(users)
+    .leftJoin(workerProfiles, eq(workerProfiles.userId, users.id))
     .where(eq(users.clerkUserId, userId))
     .limit(1);
 
@@ -27,7 +33,7 @@ export const requireActiveUser = cache(async function requireActiveUser() {
   const account = await requireSignedInAccount();
   if (account?.status !== "ACTIVE" || !account.role) redirect("/pending-approval");
 
-  return { id: account.id, role: account.role };
+  return { id: account.id, role: account.role, pictureKey: account.pictureKey };
 });
 
 export async function requireSuperAdmin() {

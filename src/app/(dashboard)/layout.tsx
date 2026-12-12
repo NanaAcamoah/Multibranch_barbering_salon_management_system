@@ -6,6 +6,7 @@ import { AppSidebar } from "@/components/layout/app-sidebar";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { requireActiveUser } from "@/server/auth/require-active-user";
+import { getWorkerPictureUrl } from "@/server/services/worker-pictures";
 
 const roleLabels = {
   SUPER_ADMIN: "Super Admin",
@@ -15,7 +16,8 @@ const roleLabels = {
 };
 
 async function DashboardShell({ children }: { children: ReactNode }) {
-  const [{ role }, cookieStore] = await Promise.all([requireActiveUser(), cookies()]);
+  const [{ role, pictureKey }, cookieStore] = await Promise.all([requireActiveUser(), cookies()]);
+  const pictureUrl = pictureKey ? await getWorkerPictureUrl(pictureKey) : undefined;
 
   return (
     <SidebarProvider defaultOpen={cookieStore.get("sidebar_state")?.value !== "false"}>
@@ -29,7 +31,34 @@ async function DashboardShell({ children }: { children: ReactNode }) {
         <AppSidebar isSuperAdmin={role === "SUPER_ADMIN"} />
       </TooltipProvider>
       <div className="bg-background flex min-w-0 flex-1 flex-col">
-        <AppHeader roleLabel={roleLabels[role]} accountMenu={<UserButton />} />
+        <AppHeader
+          roleLabel={roleLabels[role]}
+          accountMenu={
+            <UserButton
+              appearance={
+                pictureUrl
+                  ? {
+                      elements: {
+                        userButtonAvatarBox: {
+                          position: "relative",
+                          "&::after": {
+                            content: '""',
+                            position: "absolute",
+                            inset: 0,
+                            borderRadius: "inherit",
+                            backgroundImage: `url(${JSON.stringify(pictureUrl)})`,
+                            backgroundPosition: "center",
+                            backgroundSize: "cover",
+                            pointerEvents: "none",
+                          },
+                        },
+                      },
+                    }
+                  : undefined
+              }
+            />
+          }
+        />
         <main
           id="dashboard-content"
           tabIndex={-1}

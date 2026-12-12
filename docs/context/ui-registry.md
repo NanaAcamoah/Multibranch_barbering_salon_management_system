@@ -57,6 +57,7 @@ Record the reason an existing primitive cannot satisfy a requirement before intr
 - The signed-in staff portal registers the Clerk identity in the application, shows progress after a short delay, and offers a retry if registration is unavailable.
 - The signed-out staff portal offers Clerk signup, Clerk sign-in and Worker ID sign-in. Pending email accounts see instructions to contact the Super Admin for worker credentials. The Super Admin enrolls workers from the protected Workers directory.
 - The portal automatically routes staff to the dashboard or account status after synchronization. Both destinations provide the Clerk account menu.
+- The dashboard account button displays the signed-in worker's saved profile photo when available. It opens the Clerk account menu and falls back to the Clerk avatar if the photo is unavailable.
 - Super Admins open the branch directory from the sidebar. The directory can show all branches or one branch, including inactive branches. The create and edit forms preserve entered values after validation errors.
 - Directory rows display branch names as row headings and use a Radix dropdown on the right for edit and status controls. The directory and editor share the deactivation confirmation.
 - The branch editor centers its heading, form, and status section within the dashboard content area.
