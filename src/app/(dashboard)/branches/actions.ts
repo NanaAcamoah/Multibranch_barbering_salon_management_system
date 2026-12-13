@@ -6,7 +6,9 @@ import { saveBranch } from "@/server/services/branches";
 
 export type BranchFormState = {
   error?: string;
-  fieldErrors?: Partial<Record<"name" | "code" | "location" | "contactNumber", string>>;
+  fieldErrors?: Partial<
+    Record<"name" | "code" | "location" | "contactNumber" | "attendanceCoordinates", string>
+  >;
 };
 
 export async function saveBranchDetails(
@@ -19,18 +21,32 @@ export async function saveBranchDetails(
     return typeof entry === "string" ? entry.trim() : "";
   }
 
+  const latitude = readText("attendanceLatitude");
+  const longitude = readText("attendanceLongitude");
   const values = {
     name: readText("name"),
     code: readText("code").toUpperCase(),
     location: readText("location"),
     contactNumber: readText("contactNumber"),
     description: readText("description") || null,
+    attendanceLatitude: latitude ? Number(latitude) : null,
+    attendanceLongitude: longitude ? Number(longitude) : null,
   };
   const fieldErrors: BranchFormState["fieldErrors"] = {};
   if (!values.name) fieldErrors.name = "Enter a branch name.";
   if (!values.code) fieldErrors.code = "Enter a branch code.";
   if (!values.location) fieldErrors.location = "Enter a location.";
   if (!values.contactNumber) fieldErrors.contactNumber = "Enter a contact number.";
+  if (latitude || longitude) {
+    if (
+      !latitude ||
+      !longitude ||
+      !(Math.abs(Number(latitude)) <= 90 && Math.abs(Number(longitude)) <= 180)
+    ) {
+      fieldErrors.attendanceCoordinates =
+        "Enter both coordinates. Latitude must be between -90 and 90, and longitude between -180 and 180.";
+    }
+  }
   if (Object.keys(fieldErrors).length) return { fieldErrors };
 
   const result = await saveBranch(
@@ -43,6 +59,7 @@ export async function saveBranchDetails(
   if (!result) return { error: "This branch could not be found." };
 
   revalidatePath("/branches");
+  revalidatePath("/attendance");
   redirect("/branches");
 }
 
@@ -61,5 +78,6 @@ export async function changeBranchStatus(
   if (!result) return { error: "This branch could not be found." };
 
   revalidatePath("/branches");
+  revalidatePath("/attendance");
   redirect("/branches");
 }

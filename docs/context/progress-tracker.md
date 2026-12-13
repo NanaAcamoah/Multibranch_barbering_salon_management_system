@@ -35,6 +35,10 @@
 
 ## Documentation updates
 
+- Added **Use current location** to the branch form. An owner at the shop can fill the attendance coordinates from their phone, then save the branch. Manual entry remains available. Phone browser verification is pending.
+
+- Added self-service phone check-in in the staff portal and applied the attendance migration to Neon development. The server checks branch assignment and proximity, records the arrival in Ghana time, and keeps one arrival or pending correction per worker per day. Workers can request missed check-ins, and owners and assigned managers review exceptions. Branch coordinates are configured in the branch editor. Phone browser verification is pending.
+
 - Displayed the signed-in worker's enrollment photo in the dashboard account button, with the Clerk avatar as a fallback. A dashboard reload picks up photo changes made by the Super Admin. The worker photo was confirmed in the browser.
 
 - Kept email signup and sign-in in the staff portal. Pending email accounts see a message to contact the Super Admin for their Worker ID and activation code.

@@ -50,6 +50,13 @@
       "when": 1797085040210,
       "tag": "0006_worker_access_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797191638795,
+      "tag": "0007_attendance",
+      "breakpoints": true
     }
   ]
 }
