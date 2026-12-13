@@ -51,7 +51,7 @@ Record the reason an existing primitive cannot satisfy a requirement before intr
 
 ## Maintenance
 
-- Attendance is available in the dashboard sidebar. The staff page reuses Button, Select, Input and Textarea for location check-in and missed arrival requests. Owners and managers see daily arrivals and pending requests in their authorized scope. The branch form provides optional attendance coordinates and a **Use current location** button that fills them from the owner’s device before saving.
+- Attendance is available in the dashboard sidebar. The staff page reuses Button, Select, Input and Textarea for location check-in and missed arrival requests. Owners and managers see daily arrivals and pending requests in their authorized scope. The branch form provides optional attendance coordinates. **Use current location** waits for a precise reading and offers a separate confirmation when only an approximate reading is available.
 
 - Follow the [local setup instructions](../../README.md#local-setup) to run the app and check UI changes.
 - Pull requests run lint, formatting, and build checks through the [PR Checks workflow](../../.github/workflows/pr-checks.yml).
