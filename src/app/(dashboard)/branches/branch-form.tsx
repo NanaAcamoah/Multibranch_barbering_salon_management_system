@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,9 +31,13 @@ const emptyValues: BranchFormValues = {
 };
 
 type LocationCapture =
-  { status: "idle" | "pending" | "captured" } | { status: "error"; message: string };
+  | { status: "idle" | "pending" | "captured" }
+  | { status: "approximate"; coords: GeolocationCoordinates }
+  | { status: "error"; message: string };
 
 const setupAccuracyMeters = 50;
+const approximateAccuracyMeters = 100;
+const captureTimeoutMs = 20_000;
 
 export function BranchForm({
   branchId = null,
@@ -48,6 +52,7 @@ export function BranchForm({
   );
   const [values, setValues] = useState(initialValues);
   const [locationCapture, setLocationCapture] = useState<LocationCapture>({ status: "idle" });
+  const stopCapture = useRef<(() => void) | null>(null);
   const locating = locationCapture.status === "pending";
   const dirty = Object.entries(values).some(
     ([name, value]) => value !== initialValues[name as keyof BranchFormValues],
@@ -65,8 +70,20 @@ export function BranchForm({
     return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
   }, [dirty, pending]);
 
+  useEffect(() => () => stopCapture.current?.(), []);
+
+  function fillCoordinates(coords: GeolocationCoordinates) {
+    setValues((current) => ({
+      ...current,
+      attendanceLatitude: coords.latitude.toFixed(6),
+      attendanceLongitude: coords.longitude.toFixed(6),
+    }));
+    setLocationCapture({ status: "captured" });
+  }
+
   function captureLocation() {
-    if (!navigator.geolocation) {
+    const geolocation = navigator.geolocation;
+    if (!geolocation) {
       setLocationCapture({
         status: "error",
         message:
@@ -76,34 +93,48 @@ export function BranchForm({
     }
 
     setLocationCapture({ status: "pending" });
-    navigator.geolocation.getCurrentPosition(
+    let best: GeolocationCoordinates | undefined;
+    let active = true;
+    const watchId = geolocation.watchPosition(
       ({ coords }) => {
-        if (coords.accuracy > setupAccuracyMeters) {
-          setLocationCapture({
-            status: "error",
-            message: "Your location is too imprecise. Try again near the shop entrance.",
-          });
-          return;
+        if (!active) return;
+        if (!best || coords.accuracy < best.accuracy) best = coords;
+        if (coords.accuracy <= setupAccuracyMeters) {
+          stopCapture.current?.();
+          fillCoordinates(coords);
         }
-
-        setValues((current) => ({
-          ...current,
-          attendanceLatitude: coords.latitude.toFixed(6),
-          attendanceLongitude: coords.longitude.toFixed(6),
-        }));
-        setLocationCapture({ status: "captured" });
       },
       (error) => {
+        if (!active || error.code !== error.PERMISSION_DENIED) return;
+        stopCapture.current?.();
         setLocationCapture({
           status: "error",
           message:
-            error.code === error.PERMISSION_DENIED
-              ? "Allow location access in your browser settings, then try again."
-              : "Could not get your location. Check that location is enabled on your phone and try again.",
+            "Allow location access and enable precise location for your browser, then try again.",
         });
       },
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 },
+      { enableHighAccuracy: true, maximumAge: 0 },
     );
+    const timer = window.setTimeout(() => {
+      stopCapture.current?.();
+      if (best && best.accuracy <= approximateAccuracyMeters) {
+        setLocationCapture({ status: "approximate", coords: best });
+        return;
+      }
+      setLocationCapture({
+        status: "error",
+        message: best
+          ? `Your best reading had an estimated accuracy of ${Math.ceil(best.accuracy)} metres. Enable precise location for your browser and retry, or enter the shop’s map coordinates below.`
+          : "No location reading came through. Check that location is enabled on your phone, or enter the shop’s map coordinates below.",
+      });
+    }, captureTimeoutMs);
+
+    stopCapture.current = () => {
+      active = false;
+      geolocation.clearWatch(watchId);
+      window.clearTimeout(timer);
+      stopCapture.current = null;
+    };
   }
 
   return (
@@ -170,6 +201,24 @@ export function BranchForm({
           <p role="status" className="text-sm">
             Location filled in. Save the branch to use it for check-in.
           </p>
+        )}
+        {locationCapture.status === "approximate" && (
+          <div className="grid gap-2">
+            <p role="status" className="text-muted-foreground text-sm">
+              The best reading had an estimated accuracy of{" "}
+              {Math.ceil(locationCapture.coords.accuracy)} metres. Only use it if you’re at the
+              shop.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 justify-self-start"
+              disabled={pending}
+              onClick={() => fillCoordinates(locationCapture.coords)}
+            >
+              Use approximate location
+            </Button>
+          </div>
         )}
         {locationCapture.status === "error" && (
           <p role="alert" className="text-destructive text-sm">
