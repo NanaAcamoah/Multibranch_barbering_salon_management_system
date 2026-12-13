@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import {
   check,
+  date,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -52,6 +54,8 @@ export const branches = pgTable(
     name: text("name").notNull(),
     code: text("code").notNull().unique("branches_code_unique"),
     location: text("location").notNull(),
+    attendanceLatitude: doublePrecision("attendance_latitude"),
+    attendanceLongitude: doublePrecision("attendance_longitude"),
     contactNumber: text("contact_number").notNull(),
     description: text("description"),
     status: branchStatus("status").default("ACTIVE").notNull(),
@@ -59,6 +63,10 @@ export const branches = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
+    check(
+      "branches_attendance_coordinates",
+      sql`((${table.attendanceLatitude} IS NULL AND ${table.attendanceLongitude} IS NULL) OR (${table.attendanceLatitude} BETWEEN -90 AND 90 AND ${table.attendanceLongitude} BETWEEN -180 AND 180)) IS TRUE`,
+    ),
     check(
       "branches_required_details",
       sql`btrim(${table.name}) <> '' AND btrim(${table.location}) <> '' AND btrim(${table.contactNumber}) <> ''`,
@@ -144,5 +152,39 @@ export const branchMemberships = pgTable(
       "branch_memberships_valid_period",
       sql`(${table.endedAt} IS NULL AND ${table.endedBy} IS NULL) OR (${table.endedAt} IS NOT NULL AND ${table.endedBy} IS NOT NULL AND ${table.endedAt} > ${table.startedAt})`,
     ),
+  ],
+);
+
+export const attendanceStatus = pgEnum("attendance_status", [
+  "CLOCKED_IN",
+  "PENDING",
+  "APPROVED",
+  "REJECTED",
+]);
+
+export const attendance = pgTable(
+  "attendance",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    day: date("day").notNull(),
+    arrivedAt: timestamp("arrived_at", { withTimezone: true }).notNull(),
+    status: attendanceStatus("status").notNull(),
+    reason: text("reason"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewedBy: uuid("reviewed_by").references(() => users.id),
+  },
+  (table) => [
+    uniqueIndex("attendance_open_day_unique")
+      .on(table.userId, table.day)
+      .where(sql`${table.status} <> 'REJECTED'`),
+    index("attendance_day_branch_idx").on(table.day, table.branchId),
+    index("attendance_worker_day_idx").on(table.userId, table.day),
   ],
 );

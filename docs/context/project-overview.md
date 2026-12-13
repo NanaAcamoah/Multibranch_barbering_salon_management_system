@@ -26,7 +26,7 @@ Project setup and GitHub repository, authentication, authorization, branch creat
 
 ### Out of scope
 
-Multiple independent businesses, barber compensation and payroll, commissions, customer management, appointments, inventory, payment methods, payment processing, outstanding balances, attendance, loyalty programs and full accounting or tax management.
+Multiple independent businesses, barber compensation and payroll, commissions, customer management, appointments, inventory, payment methods, payment processing, outstanding balances, loyalty programs and full accounting or tax management.
 
 ## 4. Roles and permissions
 
@@ -148,6 +148,12 @@ Only the Super Admin can record a deduction against an individual barber profile
 
 Barbers can view their own deductions, including the amount, reason and effective date. Deduction records are in MVP scope. Payroll and commission calculations remain out of scope. Haircut counts, gross service revenue, operational expenses and profit or loss are calculated independently of deductions.
 
+### 5.13 Staff attendance
+
+Staff sign in to the web portal and check in from a phone at an assigned branch. The server checks the submitted location against the branch’s configured coordinates and records the server arrival time against the Ghana business date. Check-in allows locations reported within 150 metres of the branch with accuracy of 100 metres or better. Phone coordinates are used for the check and are discarded afterward.
+
+Staff can see recent arrivals or request a missed check-in with the actual arrival time and a reason. Each worker has one recorded arrival or pending request per business day. The Super Admin can review all branches, and managers can review their currently assigned branches. A manager’s own request requires a different reviewer. Review decisions are audited. The first release covers arrivals. Shift scheduling, lateness, absences and clock-out are future enhancements.
+
 ## 6. Dashboards and reporting
 
 | Role        | Dashboard                                                                                                                                   |
@@ -203,7 +209,7 @@ Responsive and accessible interfaces; efficient data retrieval and pagination; r
 
 ## 11. Future enhancements
 
-Payroll and commission management, customer profiles, appointments, inventory, payment integration, attendance, notifications, loyalty programs, receipts, automated summaries, PWA support and potentially multi-business support.
+Payroll and commission management, customer profiles, appointments, inventory, payment integration, shift scheduling and attendance reporting enhancements, notifications, loyalty programs, receipts, automated summaries, PWA support and potentially multi-business support.
 
 ## 12. Decisions and assumptions to verify
 

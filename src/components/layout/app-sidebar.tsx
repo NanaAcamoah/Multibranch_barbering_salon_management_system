@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, LayoutDashboard, Users } from "lucide-react";
+import { Building2, Clock, LayoutDashboard, Users } from "lucide-react";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
@@ -17,6 +17,7 @@ import { AppNavigationLink } from "./app-navigation-link";
 
 const destinations = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/attendance", label: "Attendance", icon: Clock },
   { href: "/branches", label: "Branches", icon: Building2, ownerOnly: true },
   { href: "/workers", label: "Workers", icon: Users, ownerOnly: true },
 ] as const;

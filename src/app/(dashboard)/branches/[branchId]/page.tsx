@@ -19,7 +19,15 @@ async function BranchEditor({ params }: { params: BranchRouteParams }) {
       <PageHeader title={`Edit ${name}`} />
       <BranchForm
         branchId={id}
-        initialValues={{ name, code, location, contactNumber, description: description ?? "" }}
+        initialValues={{
+          name,
+          code,
+          location,
+          contactNumber,
+          description: description ?? "",
+          attendanceLatitude: branch.attendanceLatitude?.toString() ?? "",
+          attendanceLongitude: branch.attendanceLongitude?.toString() ?? "",
+        }}
       />
       <section className="border-border space-y-3 border-t pt-5" aria-labelledby="branch-status">
         <h2 id="branch-status" className="font-semibold">
