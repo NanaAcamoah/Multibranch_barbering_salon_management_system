@@ -5,7 +5,13 @@ import { requireSuperAdmin } from "@/server/auth/require-active-user";
 
 type BranchDetails = Pick<
   typeof branches.$inferInsert,
-  "name" | "code" | "location" | "contactNumber" | "description"
+  | "name"
+  | "code"
+  | "location"
+  | "contactNumber"
+  | "description"
+  | "attendanceLatitude"
+  | "attendanceLongitude"
 >;
 
 type BranchChange =
@@ -18,6 +24,8 @@ const branchFields = {
   name: branches.name,
   code: branches.code,
   location: branches.location,
+  attendanceLatitude: branches.attendanceLatitude,
+  attendanceLongitude: branches.attendanceLongitude,
   contactNumber: branches.contactNumber,
   description: branches.description,
   status: branches.status,

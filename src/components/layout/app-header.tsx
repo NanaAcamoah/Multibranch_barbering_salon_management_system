@@ -18,8 +18,9 @@ function AppBreadcrumbs() {
   const pathname = usePathname();
   const dashboard = pathname === "/dashboard";
   const workers = pathname === "/workers" || pathname.startsWith("/workers/");
+  const attendance = pathname === "/attendance";
   const sectionHref = workers ? "/workers" : "/branches";
-  const sectionLabel = workers ? "Workers" : "Branches";
+  const sectionLabel = attendance ? "Attendance" : workers ? "Workers" : "Branches";
   const detail = pathname.startsWith(`${sectionHref}/`);
   const detailLabel = workers
     ? pathname === "/workers/new"
