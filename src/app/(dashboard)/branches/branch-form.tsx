@@ -39,18 +39,9 @@ const emptyValues: BranchFormValues = {
 };
 
 type LocationCapture =
-  | { status: "idle" | "pending" }
-  | { status: "captured"; accuracy?: number }
-  | { status: "error"; message: string };
+  { status: "idle" | "pending" | "captured" } | { status: "error"; message: string };
 
-const setupAccuracyMeters = 50;
 const captureTimeoutMs = 20_000;
-const formatMetres = new Intl.NumberFormat("en-GH", {
-  style: "unit",
-  unit: "meter",
-  unitDisplay: "long",
-  maximumFractionDigits: 0,
-});
 const ghanaMapView: BranchMapView = { latitude: 7.95, longitude: -1.02, zoom: 6 };
 
 export function BranchForm({
@@ -103,12 +94,12 @@ export function BranchForm({
 
   useEffect(() => () => stopCapture.current?.(), []);
 
-  function fillCoordinates(coords: BranchCoordinates, accuracy?: number) {
+  function fillCoordinates(coords: BranchCoordinates) {
     const attendanceLatitude = coords.latitude.toFixed(6);
     const attendanceLongitude = coords.longitude.toFixed(6);
     const samePin =
       latitude === Number(attendanceLatitude) && longitude === Number(attendanceLongitude);
-    setLocationCapture({ status: "captured", accuracy });
+    setLocationCapture({ status: "captured" });
     if (selectedCoordinates && samePin) return;
 
     setValues((current) => ({
@@ -152,21 +143,16 @@ export function BranchForm({
 
     function applyReading(coords: GeolocationCoordinates) {
       stopCapture.current?.();
-      fillCoordinates(coords, coords.accuracy);
+      fillCoordinates(coords);
     }
 
     const watchId = geolocation.watchPosition(
       ({ coords }) => {
-        if (
-          !active ||
-          !Number.isFinite(coords.accuracy) ||
-          coords.accuracy < 0 ||
-          !(Math.abs(coords.latitude) <= 90 && Math.abs(coords.longitude) <= 180)
-        ) {
+        if (!active || !(Math.abs(coords.latitude) <= 90 && Math.abs(coords.longitude) <= 180)) {
           return;
         }
         if (!best || coords.accuracy < best.accuracy) best = coords;
-        if (coords.accuracy <= setupAccuracyMeters) applyReading(coords);
+        if (coords.accuracy <= attendanceRadiusMeters) applyReading(coords);
       },
       (error) => {
         if (!active || error.code !== error.PERMISSION_DENIED) return;
@@ -245,7 +231,8 @@ export function BranchForm({
       >
         <legend className="mb-2 text-sm font-medium">Shop location</legend>
         <p id="attendance-location-help" className="text-muted-foreground text-sm">
-          At the shop? Use your location, then save the branch. The map is optional.
+          Use your location at the shop, then save the branch. Staff can clock in within{" "}
+          {attendanceRadiusMeters} metres of the saved location.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -270,16 +257,7 @@ export function BranchForm({
         </div>
         {locationCapture.status === "captured" && (
           <p role="status" className="text-sm">
-            {locationCapture.accuracy === undefined
-              ? "Shop location selected on the map."
-              : `Shop location set from your device with an estimated accuracy of ${formatMetres.format(Math.ceil(locationCapture.accuracy))}.`}
-            {locationCapture.accuracy !== undefined &&
-              locationCapture.accuracy > setupAccuracyMeters && (
-                <span className="text-status-warning-fg bg-status-warning-bg mt-2 block rounded-md p-2">
-                  This estimate could put staff outside the {attendanceRadiusMeters}-metre check-in
-                  area. For better accuracy, try again at the shop entrance before saving.
-                </span>
-              )}
+            Shop location selected. Save the branch to use this location for check-in.
           </p>
         )}
         {locationCapture.status === "error" && (

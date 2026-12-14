@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { requireActiveUser } from "@/server/auth/require-active-user";
-import { attendanceMaxAccuracyMeters, getAttendancePage } from "@/server/services/attendance";
+import { attendanceRadiusMeters, getAttendancePage } from "@/server/services/attendance";
 import { ClockInForm, CorrectionForm, ReviewCorrection } from "./attendance-forms";
 
 const statusLabels = {
@@ -58,7 +58,7 @@ async function AttendanceContent({ searchParams }: { searchParams: SearchParams 
             ) : checkInBranches.length ? (
               <ClockInForm
                 options={checkInBranches}
-                maxAccuracyMeters={attendanceMaxAccuracyMeters}
+                attendanceRadiusMeters={attendanceRadiusMeters}
               />
             ) : (
               <p className="text-muted-foreground text-sm">

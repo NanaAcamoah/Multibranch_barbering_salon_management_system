@@ -11,7 +11,8 @@ const streetZoom = 18;
 const maxZoom = 19;
 const maxLatitude = 85.05112878;
 const tileServer = "https://tile.openstreetmap.org";
-const equatorialCircumferenceMeters = 40_075_000;
+// Match the mean Earth radius used for the server's check-in distance.
+const circumferenceMeters = 2 * Math.PI * 6_371_000;
 
 // OpenStreetMap tiles use Web Mercator world pixels at the current zoom.
 function project({ latitude, longitude }: BranchCoordinates, worldSize: number): Point {
@@ -33,7 +34,7 @@ function unproject({ x, y }: Point, worldSize: number): BranchCoordinates {
 
 function diameterPixels(radiusMeters: number, latitude: number, worldSize: number) {
   const radians = (Math.max(-maxLatitude, Math.min(maxLatitude, latitude)) * Math.PI) / 180;
-  return (2 * radiusMeters * worldSize) / (equatorialCircumferenceMeters * Math.cos(radians));
+  return (2 * radiusMeters * worldSize) / (circumferenceMeters * Math.cos(radians));
 }
 
 const panOffsets: Record<string, Point> = {

@@ -9,22 +9,19 @@ export async function clockIn(
   branchId: string,
   latitude: number,
   longitude: number,
-  accuracy: number,
 ): Promise<AttendanceState> {
   if (
     typeof branchId !== "string" ||
     typeof latitude !== "number" ||
-    typeof longitude !== "number" ||
-    typeof accuracy !== "number"
+    typeof longitude !== "number"
   ) {
-    return { error: "Location was unavailable. Try again." };
+    return { error: "Couldn’t determine your location. Move closer to the shop and try again." };
   }
   const error = await submitAttendance({
     kind: "clock-in",
     branchId,
     latitude,
     longitude,
-    accuracy,
   });
   if (error) return { error };
   revalidatePath("/attendance");
