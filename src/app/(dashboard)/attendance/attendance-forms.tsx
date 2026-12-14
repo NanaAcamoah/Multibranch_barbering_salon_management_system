@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,16 +38,24 @@ function BranchSelect({
   options,
   value,
   onValueChange,
+  disabled,
 }: {
   id: string;
   options: BranchOption[];
   value: string;
   onValueChange: (value: string) => void;
+  disabled?: boolean;
 }) {
   return (
     <div className="grid gap-2">
       <Label htmlFor={id}>Branch</Label>
-      <Select name="branchId" value={value} onValueChange={onValueChange} required>
+      <Select
+        name="branchId"
+        value={value}
+        onValueChange={onValueChange}
+        disabled={disabled}
+        required
+      >
         <SelectTrigger id={id} className="min-h-11 w-full">
           <SelectValue placeholder="Choose a branch" />
         </SelectTrigger>
@@ -63,13 +71,23 @@ function BranchSelect({
   );
 }
 
-export function ClockInForm({ options }: { options: BranchOption[] }) {
+export function ClockInForm({
+  options,
+  maxAccuracyMeters,
+}: {
+  options: BranchOption[];
+  maxAccuracyMeters: number;
+}) {
   const [branchId, setBranchId] = useState(options.length === 1 ? options[0].id : "");
   const [state, setState] = useState<AttendanceState>({});
   const [pending, startTransition] = useTransition();
+  const cancelLocation = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => cancelLocation.current?.(), []);
 
   function requestLocation() {
-    if (!navigator.geolocation) {
+    const geolocation = navigator.geolocation;
+    if (!geolocation) {
       setState({
         error: "Location is unavailable in this browser. You can request a correction below.",
       });
@@ -77,22 +95,50 @@ export function ClockInForm({ options }: { options: BranchOption[] }) {
     }
     setState({});
     startTransition(async () => {
-      let position: GeolocationPosition;
-      try {
-        position = await new Promise<GeolocationPosition>((resolve, reject) => {
-          navigator.geolocation.getCurrentPosition(resolve, reject, {
-            enableHighAccuracy: true,
-            timeout: 15_000,
-          });
-        });
-      } catch {
-        setState({
-          error:
-            "Could not get your location. Allow location access and try again, or request a correction below.",
-        });
+      const result = await new Promise<GeolocationCoordinates | { error: string } | null>(
+        (resolve) => {
+          let bestAccuracy = Infinity;
+          let active = true;
+          const finish = (result: GeolocationCoordinates | { error: string } | null) => {
+            if (!active) return;
+            active = false;
+            geolocation.clearWatch(watchId);
+            window.clearTimeout(timer);
+            cancelLocation.current = null;
+            resolve(result);
+          };
+          const watchId = geolocation.watchPosition(
+            ({ coords }) => {
+              if (!active || !Number.isFinite(coords.accuracy) || coords.accuracy < 0) return;
+              bestAccuracy = Math.min(bestAccuracy, coords.accuracy);
+              if (coords.accuracy <= maxAccuracyMeters) finish(coords);
+            },
+            (error) => {
+              if (error.code === error.PERMISSION_DENIED) {
+                finish({
+                  error:
+                    "Allow this site to use your precise location in your phone’s settings, then try again.",
+                });
+              }
+            },
+            { enableHighAccuracy: true, maximumAge: 0 },
+          );
+          const timer = window.setTimeout(() => {
+            finish({
+              error: Number.isFinite(bestAccuracy)
+                ? `Your best location reading was accurate to about ${Math.ceil(bestAccuracy)} metres. Check that precise location is enabled and try at the shop entrance, or request a missed check-in below.`
+                : "Your phone couldn’t find your location. Check that location is enabled and try again, or request a missed check-in below.",
+            });
+          }, 20_000);
+          cancelLocation.current = () => finish(null);
+        },
+      );
+      if (!result) return;
+      if ("error" in result) {
+        setState(result);
         return;
       }
-      const { latitude, longitude, accuracy } = position.coords;
+      const { latitude, longitude, accuracy } = result;
       try {
         setState(await clockIn(branchId, latitude, longitude, accuracy));
       } catch {
@@ -108,9 +154,10 @@ export function ClockInForm({ options }: { options: BranchOption[] }) {
         options={options}
         value={branchId}
         onValueChange={setBranchId}
+        disabled={pending}
       />
       <p className="text-muted-foreground text-sm">
-        Your phone’s location is checked when you tap Clock in.
+        Allow precise location on your phone. The check can take up to 20 seconds.
       </p>
       <Button
         type="button"
