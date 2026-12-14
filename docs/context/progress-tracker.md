@@ -35,6 +35,8 @@
 
 ## Documentation updates
 
+- The shop map, staff form and server now share a 50-metre check-in radius. Both forms use the best available location within 20 seconds. The server checks distance without a separate phone accuracy requirement. Staff who cannot check in get retry and missed check-in guidance. On-site phone verification is pending.
+
 - Updated **Use my location** on the new and edit branch forms. A reading within 50 metres selects the shop immediately. After 20 seconds the form uses the best valid reading with an accuracy warning. The optional map shows one shop pin and the existing check-in area. Staff check-in rules are unchanged. Phone browser verification is pending.
 
 - Replaced manual branch location entry with a shop pin from GPS or the map. A nearby street address is suggested when the optional Geoapify key is configured. Branches without a street address can still save and use the pin for attendance. Browser and live address lookup verification are pending.

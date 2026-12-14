@@ -73,10 +73,10 @@ function BranchSelect({
 
 export function ClockInForm({
   options,
-  maxAccuracyMeters,
+  attendanceRadiusMeters,
 }: {
   options: BranchOption[];
-  maxAccuracyMeters: number;
+  attendanceRadiusMeters: number;
 }) {
   const [branchId, setBranchId] = useState(options.length === 1 ? options[0].id : "");
   const [state, setState] = useState<AttendanceState>({});
@@ -89,7 +89,8 @@ export function ClockInForm({
     const geolocation = navigator.geolocation;
     if (!geolocation) {
       setState({
-        error: "Location is unavailable in this browser. You can request a correction below.",
+        error:
+          "Location is unavailable in this browser. Try another browser or request a missed check-in below.",
       });
       return;
     }
@@ -97,7 +98,7 @@ export function ClockInForm({
     startTransition(async () => {
       const result = await new Promise<GeolocationCoordinates | { error: string } | null>(
         (resolve) => {
-          let bestAccuracy = Infinity;
+          let best: GeolocationCoordinates | undefined;
           let active = true;
           const finish = (result: GeolocationCoordinates | { error: string } | null) => {
             if (!active) return;
@@ -109,26 +110,31 @@ export function ClockInForm({
           };
           const watchId = geolocation.watchPosition(
             ({ coords }) => {
-              if (!active || !Number.isFinite(coords.accuracy) || coords.accuracy < 0) return;
-              bestAccuracy = Math.min(bestAccuracy, coords.accuracy);
-              if (coords.accuracy <= maxAccuracyMeters) finish(coords);
+              if (
+                !active ||
+                !(Math.abs(coords.latitude) <= 90 && Math.abs(coords.longitude) <= 180)
+              )
+                return;
+              if (!best || coords.accuracy < best.accuracy) best = coords;
+              if (coords.accuracy <= attendanceRadiusMeters) finish(coords);
             },
             (error) => {
               if (error.code === error.PERMISSION_DENIED) {
                 finish({
                   error:
-                    "Allow this site to use your precise location in your phone’s settings, then try again.",
+                    "Allow location access for this site and try again, or request a missed check-in below.",
                 });
               }
             },
             { enableHighAccuracy: true, maximumAge: 0 },
           );
           const timer = window.setTimeout(() => {
-            finish({
-              error: Number.isFinite(bestAccuracy)
-                ? `Your best location reading was accurate to about ${Math.ceil(bestAccuracy)} metres. Check that precise location is enabled and try at the shop entrance, or request a missed check-in below.`
-                : "Your phone couldn’t find your location. Check that location is enabled and try again, or request a missed check-in below.",
-            });
+            finish(
+              best ?? {
+                error:
+                  "Couldn’t determine your location. Move closer to the shop entrance and try again, or request a missed check-in below.",
+              },
+            );
           }, 20_000);
           cancelLocation.current = () => finish(null);
         },
@@ -138,9 +144,9 @@ export function ClockInForm({
         setState(result);
         return;
       }
-      const { latitude, longitude, accuracy } = result;
+      const { latitude, longitude } = result;
       try {
-        setState(await clockIn(branchId, latitude, longitude, accuracy));
+        setState(await clockIn(branchId, latitude, longitude));
       } catch {
         setState({ error: "Could not reach the server. Try again." });
       }
@@ -157,7 +163,8 @@ export function ClockInForm({
         disabled={pending}
       />
       <p className="text-muted-foreground text-sm">
-        Allow precise location on your phone. The check can take up to 20 seconds.
+        Clock in within {attendanceRadiusMeters} metres of the shop. Allow location access when
+        prompted. The check can take up to 20 seconds.
       </p>
       <Button
         type="button"

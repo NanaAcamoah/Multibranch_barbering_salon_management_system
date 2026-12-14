@@ -4,11 +4,10 @@ import { attendance, auditLogs, branchMemberships, branches, workerProfiles } fr
 import { requireActiveUser } from "@/server/auth/require-active-user";
 
 const uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
-export const attendanceRadiusMeters = 100;
-export const attendanceMaxAccuracyMeters = 100;
+export const attendanceRadiusMeters = 50;
 
 type CheckIn =
-  | { kind: "clock-in"; branchId: string; latitude: number; longitude: number; accuracy: number }
+  | { kind: "clock-in"; branchId: string; latitude: number; longitude: number }
   | { kind: "request"; branchId: string; arrivedAt: string; reason: string };
 
 export async function getAttendancePage(dayFilter?: string) {
@@ -185,20 +184,14 @@ export async function submitAttendance(input: CheckIn) {
         if (branch.status !== "ACTIVE") return "This branch is inactive.";
         if (branch.latitude === null || branch.longitude === null)
           return "This branch’s check-in location has not been set.";
-        const { latitude, longitude, accuracy } = input;
-        if (!(
-          Math.abs(latitude) <= 90 &&
-          Math.abs(longitude) <= 180 &&
-          accuracy >= 0 &&
-          accuracy <= attendanceMaxAccuracyMeters
-        )) {
-          return "Your location is too imprecise. Try again near the entrance, or request a correction.";
+        const { latitude, longitude } = input;
+        if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) {
+          return "Couldn’t determine your location. Move closer to the shop entrance and try again.";
         }
-        if (
-          distanceMeters(latitude, longitude, branch.latitude, branch.longitude) >
-          attendanceRadiusMeters
-        ) {
-          return `You appear to be outside the ${attendanceRadiusMeters}-metre check-in area. Move closer to the shop entrance and try again.`;
+        const distance = distanceMeters(latitude, longitude, branch.latitude, branch.longitude);
+        // Allow for floating-point error at the inclusive boundary (one ten-millionth of a metre).
+        if (distance > attendanceRadiusMeters + 1e-7) {
+          return `Your phone places you outside the ${attendanceRadiusMeters}-metre check-in area. Move closer to the shop and try again, or request a missed check-in below.`;
         }
       }
 

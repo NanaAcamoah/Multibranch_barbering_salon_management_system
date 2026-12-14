@@ -52,9 +52,9 @@ Record the reason an existing primitive cannot satisfy a requirement before intr
 ## Maintenance
 
 - Attendance is available in the dashboard sidebar. The staff page reuses Button, Select, Input and Textarea for location check-in and missed arrival requests. Owners and managers see daily arrivals and pending requests in their authorized scope.
-- Worker check-in waits up to 20 seconds for a phone location reading that meets the server’s accuracy requirement. When no reading qualifies, the form shows the best estimated accuracy if available and directs the worker to phone settings, the shop entrance, or the missed check-in request.
-- On both branch forms, **Use my location** selects the device location even when the map is open. The form displays the estimated accuracy and warns about readings over 50 metres. Saving the branch applies the selection. New branches require a location. The address is optional, and the directory links to the saved pin.
-- **Choose on map** opens the [BranchLocationMap](<../../src/app/(dashboard)/branches/branch-location-map.tsx>) for manual selection. The map also opens if location access fails or no valid reading arrives. It shows one shop pin and its 100-metre check-in area. It uses OpenStreetMap tiles and shared Button controls because the installed primitives do not provide an interactive geographic map.
+- Branch setup and worker check-in both use the best available reading within 20 seconds. Staff can clock in at a reported distance of up to 50 metres from the saved shop location. If the location is unavailable or outside the area, the form suggests how to retry or request a missed check-in.
+- On both branch forms, **Use my location** selects the device location even when the map is open. Saving the branch applies the selection. New branches require a location. The address is optional, and the directory links to the saved pin.
+- **Choose on map** opens the [BranchLocationMap](<../../src/app/(dashboard)/branches/branch-location-map.tsx>) for manual selection. The map also opens if location access fails or no valid reading arrives. It shows one shop pin and the same 50-metre check-in area used by the server. It uses OpenStreetMap tiles and shared Button controls because the installed primitives do not provide an interactive geographic map.
 
 - Follow the [local setup instructions](../../README.md#local-setup) to run the app and check UI changes.
 - Pull requests run lint, formatting, and build checks through the [PR Checks workflow](../../.github/workflows/pr-checks.yml).
