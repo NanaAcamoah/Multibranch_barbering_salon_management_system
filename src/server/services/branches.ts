@@ -32,6 +32,7 @@ const branchFields = {
 };
 
 const branchIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const branchPinLabel = "Pinned on map";
 
 export async function listBranches() {
   await requireSuperAdmin();
@@ -42,6 +43,8 @@ export async function listBranches() {
       name: branches.name,
       code: branches.code,
       location: branches.location,
+      attendanceLatitude: branches.attendanceLatitude,
+      attendanceLongitude: branches.attendanceLongitude,
       status: branches.status,
     })
     .from(branches)
