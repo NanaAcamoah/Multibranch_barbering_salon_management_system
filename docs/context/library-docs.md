@@ -33,3 +33,7 @@
 - Keep database access in the server-only modules under `src/db/`. The Drizzle client uses a Neon WebSocket pool for interactive transactions. Use Node.js with a built-in WebSocket implementation for the Next.js server runtime.
 - Store the development connection string in the encrypted `.env` as `DATABASE_URL`. If the app uses a pooled connection, also set `DATABASE_URL_UNPOOLED` to the direct connection string for the same development database. Drizzle Kit uses it first.
 - Run `bun run db:generate --name=<change>` after updating the schema. Review the SQL in `drizzle/`, then run `bun run db:migrate` against the development database. The baseline runs a simple query and initializes Drizzle's migration history.
+
+## Geoapify
+
+- Set the optional server-side `GEOAPIFY_API_KEY` to suggest a nearby street address when the Super Admin sets a shop pin. The lookup uses the [Reverse Geocoding API](https://apidocs.geoapify.com/docs/geocoding/reverse-geocoding/). Branch creation and staff check-in use the saved pin and work without a key.

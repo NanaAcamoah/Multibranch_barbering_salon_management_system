@@ -10,7 +10,10 @@ async function NewBranchContent() {
   return (
     <div className="max-w-2xl space-y-6">
       <PageHeader title="Add branch" />
-      <BranchForm attendanceRadiusMeters={attendanceRadiusMeters} />
+      <BranchForm
+        attendanceRadiusMeters={attendanceRadiusMeters}
+        canLookupAddress={Boolean(process.env.GEOAPIFY_API_KEY)}
+      />
     </div>
   );
 }
