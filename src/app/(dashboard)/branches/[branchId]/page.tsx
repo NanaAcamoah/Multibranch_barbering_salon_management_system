@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { attendanceRadiusMeters } from "@/server/services/attendance";
-import { getBranch } from "@/server/services/branches";
+import { branchPinLabel, getBranch } from "@/server/services/branches";
 import { BranchForm } from "../branch-form";
 import { BranchStatusAction } from "../branch-status-action";
 
@@ -21,10 +21,11 @@ async function BranchEditor({ params }: { params: BranchRouteParams }) {
       <BranchForm
         branchId={id}
         attendanceRadiusMeters={attendanceRadiusMeters}
+        canLookupAddress={Boolean(process.env.GEOAPIFY_API_KEY)}
         initialValues={{
           name,
           code,
-          location,
+          location: location === branchPinLabel ? "" : location,
           contactNumber,
           description: description ?? "",
           attendanceLatitude: branch.attendanceLatitude?.toString() ?? "",

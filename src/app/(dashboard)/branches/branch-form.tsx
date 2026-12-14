@@ -6,23 +6,25 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { type BranchFormState, saveBranchDetails } from "./actions";
+import { type BranchFormState, lookupBranchAddress, saveBranchDetails } from "./actions";
 import {
   type BranchCoordinates,
   type BranchMapView,
   BranchLocationMap,
-  equatorialCircumferenceMeters,
 } from "./branch-location-map";
 
 const fields = [
   { name: "name", label: "Branch name", type: "text" },
   { name: "code", label: "Branch code", type: "text" },
-  { name: "location", label: "Location", type: "text" },
   { name: "contactNumber", label: "Contact number", type: "tel" },
 ] as const;
 
 type BranchFormValues = Record<
-  (typeof fields)[number]["name"] | "description" | "attendanceLatitude" | "attendanceLongitude",
+  | (typeof fields)[number]["name"]
+  | "location"
+  | "description"
+  | "attendanceLatitude"
+  | "attendanceLongitude",
   string
 >;
 
@@ -37,20 +39,30 @@ const emptyValues: BranchFormValues = {
 };
 
 type LocationCapture =
-  { status: "idle" | "pending" | "captured" } | { status: "map"; message: string };
+  | { status: "idle" | "pending" }
+  | { status: "captured"; accuracy?: number }
+  | { status: "error"; message: string };
 
 const setupAccuracyMeters = 50;
 const captureTimeoutMs = 20_000;
+const formatMetres = new Intl.NumberFormat("en-GH", {
+  style: "unit",
+  unit: "meter",
+  unitDisplay: "long",
+  maximumFractionDigits: 0,
+});
 const ghanaMapView: BranchMapView = { latitude: 7.95, longitude: -1.02, zoom: 6 };
 
 export function BranchForm({
   branchId = null,
   initialValues = emptyValues,
   attendanceRadiusMeters,
+  canLookupAddress,
 }: {
   branchId?: string | null;
   initialValues?: BranchFormValues;
   attendanceRadiusMeters: number;
+  canLookupAddress: boolean;
 }) {
   const [state, submit, pending] = useActionState<BranchFormState, FormData>(
     saveBranchDetails.bind(null, branchId),
@@ -59,7 +71,8 @@ export function BranchForm({
   const [values, setValues] = useState(initialValues);
   const [locationCapture, setLocationCapture] = useState<LocationCapture>({ status: "idle" });
   const [mapView, setMapView] = useState<BranchMapView | null>(null);
-  const [phoneLocation, setPhoneLocation] = useState<GeolocationCoordinates>();
+  const [lookingUpAddress, setLookingUpAddress] = useState(false);
+  const addressLookup = useRef(0);
   const stopCapture = useRef<(() => void) | null>(null);
   const locating = locationCapture.status === "pending";
   const latitude = Number(values.attendanceLatitude);
@@ -71,6 +84,7 @@ export function BranchForm({
     Math.abs(longitude) <= 180
       ? { latitude, longitude }
       : undefined;
+  const coordinateError = !selectedCoordinates && state.fieldErrors?.attendanceCoordinates;
   const dirty = Object.entries(values).some(
     ([name, value]) => value !== initialValues[name as keyof BranchFormValues],
   );
@@ -89,39 +103,45 @@ export function BranchForm({
 
   useEffect(() => () => stopCapture.current?.(), []);
 
-  function fillCoordinates(coords: BranchCoordinates) {
+  function fillCoordinates(coords: BranchCoordinates, accuracy?: number) {
+    const attendanceLatitude = coords.latitude.toFixed(6);
+    const attendanceLongitude = coords.longitude.toFixed(6);
+    const samePin =
+      latitude === Number(attendanceLatitude) && longitude === Number(attendanceLongitude);
+    setLocationCapture({ status: "captured", accuracy });
+    if (selectedCoordinates && samePin) return;
+
     setValues((current) => ({
       ...current,
-      attendanceLatitude: coords.latitude.toFixed(6),
-      attendanceLongitude: coords.longitude.toFixed(6),
+      location: selectedCoordinates ? "" : current.location,
+      attendanceLatitude,
+      attendanceLongitude,
     }));
-    setLocationCapture({ status: "captured" });
-  }
 
-  function openMap(message = "", hint?: GeolocationCoordinates) {
-    stopCapture.current?.();
-    if (hint) {
-      setPhoneLocation(hint);
-      // Give the reported accuracy radius room on a phone-sized map.
-      const zoom = Math.floor(Math.log2(equatorialCircumferenceMeters / (4 * hint.accuracy)));
-      setMapView({
-        latitude: hint.latitude,
-        longitude: hint.longitude,
-        zoom: Math.max(3, Math.min(17, zoom)),
-      });
-    } else if (selectedCoordinates) {
-      setMapView({ ...selectedCoordinates, zoom: 17 });
-    } else {
-      setMapView(ghanaMapView);
+    if (canLookupAddress) {
+      const request = ++addressLookup.current;
+      setLookingUpAddress(true);
+      void lookupBranchAddress(Number(attendanceLatitude), Number(attendanceLongitude))
+        .catch(() => null)
+        .then((address) => {
+          if (request !== addressLookup.current) return;
+          if (address) setValues((current) => ({ ...current, location: address }));
+          setLookingUpAddress(false);
+        });
     }
-    setLocationCapture({ status: "map", message });
   }
 
-  function captureLocation(fillShopLocation: boolean) {
+  function openMap(message?: string) {
+    stopCapture.current?.();
+    setMapView(selectedCoordinates ? { ...selectedCoordinates, zoom: 17 } : ghanaMapView);
+    if (message) setLocationCapture({ status: "error", message });
+    else if (locating) setLocationCapture({ status: "idle" });
+  }
+
+  function captureLocation() {
     const geolocation = navigator.geolocation;
-    setPhoneLocation(undefined);
     if (!geolocation) {
-      openMap("This browser couldn’t access your location.");
+      openMap("Location is unavailable in this browser. Try another browser or choose on the map.");
       return;
     }
 
@@ -129,28 +149,37 @@ export function BranchForm({
     setLocationCapture({ status: "pending" });
     let best: GeolocationCoordinates | undefined;
     let active = true;
+
+    function applyReading(coords: GeolocationCoordinates) {
+      stopCapture.current?.();
+      fillCoordinates(coords, coords.accuracy);
+    }
+
     const watchId = geolocation.watchPosition(
       ({ coords }) => {
-        if (!active) return;
-        if (!best || coords.accuracy < best.accuracy) best = coords;
-        if (coords.accuracy <= setupAccuracyMeters) {
-          openMap("", coords);
-          if (fillShopLocation) fillCoordinates(coords);
+        if (
+          !active ||
+          !Number.isFinite(coords.accuracy) ||
+          coords.accuracy < 0 ||
+          !(Math.abs(coords.latitude) <= 90 && Math.abs(coords.longitude) <= 180)
+        ) {
+          return;
         }
+        if (!best || coords.accuracy < best.accuracy) best = coords;
+        if (coords.accuracy <= setupAccuracyMeters) applyReading(coords);
       },
       (error) => {
         if (!active || error.code !== error.PERMISSION_DENIED) return;
-        openMap("This browser couldn’t access your location.", best);
+        openMap("Allow location access and try again, or choose the shop on the map.");
       },
       { enableHighAccuracy: true, maximumAge: 0 },
     );
     const timer = window.setTimeout(() => {
-      openMap(
-        best
-          ? "Your phone’s location is approximate. Use nearby roads or landmarks to confirm the shop entrance."
-          : "Your phone couldn’t find your location. Find the shop using nearby roads or landmarks.",
-        best,
-      );
+      if (best) applyReading(best);
+      else
+        openMap(
+          "Couldn’t find your location. Try again at the shop entrance or choose on the map.",
+        );
     }, captureTimeoutMs);
 
     stopCapture.current = () => {
@@ -206,10 +235,17 @@ export function BranchForm({
           onChange={(event) => setValues({ ...values, description: event.target.value })}
         />
       </div>
-      <fieldset className="grid gap-3" aria-describedby="attendance-location-help">
-        <legend className="mb-2 text-sm font-medium">Attendance location (optional)</legend>
+      <fieldset
+        className="grid gap-3"
+        aria-describedby={
+          coordinateError
+            ? "attendance-location-help attendance-location-error"
+            : "attendance-location-help"
+        }
+      >
+        <legend className="mb-2 text-sm font-medium">Shop location</legend>
         <p id="attendance-location-help" className="text-muted-foreground text-sm">
-          Use your current location when you’re at the shop, or choose the shop entrance on the map.
+          At the shop? Use your location, then save the branch. The map is optional.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -217,9 +253,9 @@ export function BranchForm({
             variant="outline"
             className="min-h-11"
             disabled={locating || pending}
-            onClick={() => captureLocation(!mapView)}
+            onClick={captureLocation}
           >
-            {locating ? "Finding location…" : mapView ? "Show my location" : "Use current location"}
+            {locating ? "Finding location…" : "Use my location"}
           </Button>
           <Button
             type="button"
@@ -234,10 +270,19 @@ export function BranchForm({
         </div>
         {locationCapture.status === "captured" && (
           <p role="status" className="text-sm">
-            Shop pin set. Check that it marks the entrance, then save the branch.
+            {locationCapture.accuracy === undefined
+              ? "Shop location selected on the map."
+              : `Shop location set from your device with an estimated accuracy of ${formatMetres.format(Math.ceil(locationCapture.accuracy))}.`}
+            {locationCapture.accuracy !== undefined &&
+              locationCapture.accuracy > setupAccuracyMeters && (
+                <span className="text-status-warning-fg bg-status-warning-bg mt-2 block rounded-md p-2">
+                  This estimate could put staff outside the {attendanceRadiusMeters}-metre check-in
+                  area. For better accuracy, try again at the shop entrance before saving.
+                </span>
+              )}
           </p>
         )}
-        {mapView && locationCapture.status === "map" && locationCapture.message && (
+        {locationCapture.status === "error" && (
           <p role="status" className="text-muted-foreground text-sm">
             {locationCapture.message}
           </p>
@@ -246,55 +291,60 @@ export function BranchForm({
           <BranchLocationMap
             initialView={mapView}
             selected={selectedCoordinates}
-            phoneLocation={phoneLocation}
             checkInRadiusMeters={attendanceRadiusMeters}
             disabled={pending}
             onSelect={fillCoordinates}
           />
         )}
-        <details open={state.fieldErrors?.attendanceCoordinates ? true : undefined}>
-          <summary className="text-muted-foreground focus-visible:ring-ring w-fit cursor-pointer rounded-sm text-sm focus-visible:ring-2 focus-visible:outline-none">
-            Enter coordinates manually
-          </summary>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            {[
-              { name: "attendanceLatitude", label: "Latitude", limit: 90 },
-              { name: "attendanceLongitude", label: "Longitude", limit: 180 },
-            ].map(({ name, label, limit }) => (
-              <div key={name} className="grid gap-2">
-                <Label htmlFor={name}>{label}</Label>
+        <input type="hidden" name="attendanceLatitude" value={values.attendanceLatitude} />
+        <input type="hidden" name="attendanceLongitude" value={values.attendanceLongitude} />
+        {(selectedCoordinates || initialValues.location) && (
+          <>
+            <p role="status" className="text-muted-foreground text-sm">
+              {lookingUpAddress
+                ? "Looking up the address…"
+                : values.location || "You can save this location without a street address."}
+            </p>
+            <details>
+              <summary className="text-muted-foreground focus-visible:ring-ring w-fit cursor-pointer rounded-sm text-sm focus-visible:ring-2 focus-visible:outline-none">
+                Edit address (optional)
+              </summary>
+              <div className="mt-3 grid gap-2">
+                <Label htmlFor="location">Street address or landmark</Label>
                 <Input
-                  id={name}
-                  name={name}
-                  type="number"
-                  min={-limit}
-                  max={limit}
-                  step="any"
-                  readOnly={locating}
-                  value={values[name as keyof BranchFormValues]}
-                  aria-invalid={Boolean(state.fieldErrors?.attendanceCoordinates)}
-                  aria-describedby={
-                    state.fieldErrors?.attendanceCoordinates
-                      ? "attendance-location-error"
-                      : undefined
-                  }
+                  id="location"
+                  name="location"
+                  value={values.location}
                   onChange={(event) => {
-                    setValues({ ...values, [name]: event.target.value });
-                    setLocationCapture({ status: "idle" });
+                    addressLookup.current++;
+                    setLookingUpAddress(false);
+                    setValues({ ...values, location: event.target.value });
                   }}
                 />
               </div>
-            ))}
-          </div>
-        </details>
-        {state.fieldErrors?.attendanceCoordinates && (
+            </details>
+            {canLookupAddress && (
+              <p className="text-muted-foreground text-xs">
+                Address lookup powered by{" "}
+                <a className="underline" href="https://www.geoapify.com/">
+                  Geoapify
+                </a>
+                {" · "}
+                <a className="underline" href="https://www.openstreetmap.org/copyright">
+                  © OpenStreetMap contributors
+                </a>
+              </p>
+            )}
+          </>
+        )}
+        {coordinateError && (
           <p id="attendance-location-error" role="alert" className="text-destructive text-sm">
-            {state.fieldErrors.attendanceCoordinates}
+            {coordinateError}
           </p>
         )}
       </fieldset>
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" disabled={pending || locating}>
+        <Button type="submit" disabled={pending || locating || lookingUpAddress}>
           {pending ? "Saving…" : branchId ? "Save changes" : "Create branch"}
         </Button>
         <Button asChild variant="outline">

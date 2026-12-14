@@ -2,14 +2,56 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { saveBranch } from "@/server/services/branches";
+import { requireSuperAdmin } from "@/server/auth/require-active-user";
+import { branchPinLabel, saveBranch } from "@/server/services/branches";
 
 export type BranchFormState = {
   error?: string;
   fieldErrors?: Partial<
-    Record<"name" | "code" | "location" | "contactNumber" | "attendanceCoordinates", string>
+    Record<"name" | "code" | "contactNumber" | "attendanceCoordinates", string>
   >;
 };
+
+function validCoordinates(latitude: number, longitude: number) {
+  return Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+}
+
+export async function lookupBranchAddress(latitude: number, longitude: number) {
+  await requireSuperAdmin();
+  const apiKey = process.env.GEOAPIFY_API_KEY;
+  if (
+    !apiKey ||
+    typeof latitude !== "number" ||
+    typeof longitude !== "number" ||
+    !validCoordinates(latitude, longitude)
+  ) {
+    return null;
+  }
+
+  const url = new URL("https://api.geoapify.com/v1/geocode/reverse");
+  url.search = new URLSearchParams({
+    lat: String(latitude),
+    lon: String(longitude),
+    format: "geojson",
+    type: "street",
+    apiKey,
+  }).toString();
+
+  try {
+    const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(3_000) });
+    if (!response.ok) return null;
+    const result: { features?: { properties?: { formatted?: unknown; street?: unknown } }[] } =
+      await response.json();
+    const place = result.features?.[0]?.properties;
+    return typeof place?.street === "string" &&
+      place.street.trim() &&
+      typeof place.formatted === "string"
+      ? place.formatted.trim() || null
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 export async function saveBranchDetails(
   branchId: string | null,
@@ -26,7 +68,7 @@ export async function saveBranchDetails(
   const values = {
     name: readText("name"),
     code: readText("code").toUpperCase(),
-    location: readText("location"),
+    location: readText("location") || branchPinLabel,
     contactNumber: readText("contactNumber"),
     description: readText("description") || null,
     attendanceLatitude: latitude ? Number(latitude) : null,
@@ -35,17 +77,12 @@ export async function saveBranchDetails(
   const fieldErrors: BranchFormState["fieldErrors"] = {};
   if (!values.name) fieldErrors.name = "Enter a branch name.";
   if (!values.code) fieldErrors.code = "Enter a branch code.";
-  if (!values.location) fieldErrors.location = "Enter a location.";
   if (!values.contactNumber) fieldErrors.contactNumber = "Enter a contact number.";
-  if (latitude || longitude) {
-    if (
-      !latitude ||
-      !longitude ||
-      !(Math.abs(Number(latitude)) <= 90 && Math.abs(Number(longitude)) <= 180)
-    ) {
-      fieldErrors.attendanceCoordinates =
-        "Enter both coordinates. Latitude must be between -90 and 90, and longitude between -180 and 180.";
-    }
+  if (
+    (branchId === null || latitude || longitude) &&
+    (!latitude || !longitude || !validCoordinates(Number(latitude), Number(longitude)))
+  ) {
+    fieldErrors.attendanceCoordinates = "Use your current location or choose the shop on the map.";
   }
   if (Object.keys(fieldErrors).length) return { fieldErrors };
 

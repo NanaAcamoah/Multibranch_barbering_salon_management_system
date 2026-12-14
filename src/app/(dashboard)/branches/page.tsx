@@ -11,7 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { listBranches } from "@/server/services/branches";
+import { branchPinLabel, listBranches } from "@/server/services/branches";
 import { BranchStatusAction } from "./branch-status-action";
 import { BranchSwitcher } from "./branch-switcher";
 
@@ -21,6 +21,9 @@ async function BranchDirectory({ searchParams }: { searchParams: BranchSearchPar
   const [branches, { branch }] = await Promise.all([listBranches(), searchParams]);
   const selected = branches.find(({ id }) => id === branch);
   const visibleBranches = selected ? [selected] : branches;
+  const hasPinnedAddress = visibleBranches.some(
+    (branch) => branch.attendanceLatitude !== null && branch.location !== branchPinLabel,
+  );
 
   return (
     <div className="space-y-6">
@@ -52,39 +55,75 @@ async function BranchDirectory({ searchParams }: { searchParams: BranchSearchPar
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {visibleBranches.map(({ id, name, code, location, status }) => (
-                  <TableRow key={id}>
-                    <TableHead scope="row" className="wrap-anywhere whitespace-normal">
-                      {name}
-                    </TableHead>
-                    <TableCell className="wrap-anywhere whitespace-normal">{code}</TableCell>
-                    <TableCell className="wrap-anywhere whitespace-normal">{location}</TableCell>
-                    <TableCell>
-                      <Badge
-                        variant="secondary"
-                        className={
-                          status === "ACTIVE"
-                            ? "bg-status-success-bg text-status-success-fg"
-                            : "bg-status-neutral-bg text-status-neutral-fg"
-                        }
-                      >
-                        {status === "ACTIVE" ? "Active" : "Inactive"}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right whitespace-normal">
-                      <BranchStatusAction
-                        key={status}
-                        branchId={id}
-                        branchName={name}
-                        active={status === "ACTIVE"}
-                        showMenu
-                      />
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {visibleBranches.map(
+                  ({
+                    id,
+                    name,
+                    code,
+                    location,
+                    status,
+                    attendanceLatitude,
+                    attendanceLongitude,
+                  }) => (
+                    <TableRow key={id}>
+                      <TableHead scope="row" className="wrap-anywhere whitespace-normal">
+                        {name}
+                      </TableHead>
+                      <TableCell className="wrap-anywhere whitespace-normal">{code}</TableCell>
+                      <TableCell className="wrap-anywhere whitespace-normal">
+                        {attendanceLatitude !== null && attendanceLongitude !== null ? (
+                          <a
+                            className="underline"
+                            href={`https://www.openstreetmap.org/?mlat=${attendanceLatitude}&mlon=${attendanceLongitude}#map=19/${attendanceLatitude}/${attendanceLongitude}`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {location}
+                            <span className="sr-only"> (opens the shop pin in a new tab)</span>
+                          </a>
+                        ) : (
+                          location
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          variant="secondary"
+                          className={
+                            status === "ACTIVE"
+                              ? "bg-status-success-bg text-status-success-fg"
+                              : "bg-status-neutral-bg text-status-neutral-fg"
+                          }
+                        >
+                          {status === "ACTIVE" ? "Active" : "Inactive"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right whitespace-normal">
+                        <BranchStatusAction
+                          key={status}
+                          branchId={id}
+                          branchName={name}
+                          active={status === "ACTIVE"}
+                          showMenu
+                        />
+                      </TableCell>
+                    </TableRow>
+                  ),
+                )}
               </TableBody>
             </Table>
           </div>
+          {hasPinnedAddress && (
+            <p className="text-muted-foreground text-xs">
+              Address lookup powered by{" "}
+              <a className="underline" href="https://www.geoapify.com/">
+                Geoapify
+              </a>
+              {" · "}
+              <a className="underline" href="https://www.openstreetmap.org/copyright">
+                © OpenStreetMap contributors
+              </a>
+            </p>
+          )}
         </BranchSwitcher>
       )}
     </div>
