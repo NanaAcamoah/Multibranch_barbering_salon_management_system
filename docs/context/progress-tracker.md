@@ -35,7 +35,7 @@
 
 ## Documentation updates
 
-- Branch location capture waits up to 20 seconds for a better reading. It fills readings within 50 metres, offers explicit confirmation for readings up to 100 metres, and explains how to retry or enter map coordinates for rougher readings.
+- Branch location capture fills readings within 50 metres. If a good reading does not arrive within 20 seconds or location access is denied, the branch form opens a map. Owners can also open the map directly and tap the shop entrance to fill the coordinates before saving. Phone browser verification is pending.
 
 - Added **Use current location** to the branch form. An owner at the shop can fill the attendance coordinates from their phone, then save the branch. Manual entry remains available. Phone browser verification is pending.
 
