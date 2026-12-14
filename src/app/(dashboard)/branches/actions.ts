@@ -16,16 +16,43 @@ function validCoordinates(latitude: number, longitude: number) {
   return Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
 }
 
-export async function lookupBranchAddress(latitude: number, longitude: number) {
+function locationName(place: Record<string, unknown>) {
+  function text(field: string) {
+    const value = place[field];
+    return typeof value === "string" ? value.trim() : "";
+  }
+
+  // An amenity can be a different business or landmark some distance from the shop.
+  if (text("result_type") === "amenity") return null;
+  const street = text("street");
+  if (street && text("formatted")) return text("formatted");
+  const area = text("neighbourhood") || text("suburb") || text("district");
+  const town = text("village") || text("town") || text("city");
+  if (street || area || town) {
+    const parts = [street, area, town, text("state"), text("country")].filter(Boolean);
+    return [...new Set(parts)].join(", ");
+  }
+
+  return null;
+}
+
+type AddressLookup = { address: string; error?: never } | { address?: never; error: string };
+
+export async function lookupBranchAddress(
+  latitude: number,
+  longitude: number,
+): Promise<AddressLookup> {
   await requireSuperAdmin();
-  const apiKey = process.env.GEOAPIFY_API_KEY;
+  const apiKey = process.env.GEOAPIFY_API_KEY?.trim();
+  if (!apiKey || apiKey.startsWith("encrypted:")) {
+    return { error: "Automatic location names aren’t set up on this server." };
+  }
   if (
-    !apiKey ||
     typeof latitude !== "number" ||
     typeof longitude !== "number" ||
     !validCoordinates(latitude, longitude)
   ) {
-    return null;
+    return { error: "The shop coordinates are invalid." };
   }
 
   const url = new URL("https://api.geoapify.com/v1/geocode/reverse");
@@ -33,23 +60,33 @@ export async function lookupBranchAddress(latitude: number, longitude: number) {
     lat: String(latitude),
     lon: String(longitude),
     format: "geojson",
-    type: "street",
+    limit: "5",
     apiKey,
   }).toString();
 
   try {
-    const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(3_000) });
-    if (!response.ok) return null;
-    const result: { features?: { properties?: { formatted?: unknown; street?: unknown } }[] } =
-      await response.json();
-    const place = result.features?.[0]?.properties;
-    return typeof place?.street === "string" &&
-      place.street.trim() &&
-      typeof place.formatted === "string"
-      ? place.formatted.trim() || null
-      : null;
+    const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(6_000) });
+    if (response.status === 401 || response.status === 403) {
+      return { error: "Geoapify denied access. Check the server’s API key." };
+    }
+    if (response.status === 429)
+      return { error: "Location lookup limit reached. Try again later." };
+    if (!response.ok) return { error: "Location lookup is unavailable. Try again later." };
+    const result: { features?: { properties?: Record<string, unknown> }[] } = await response.json();
+    // Geoapify can return a farther result before a nearby town.
+    let nearest: { address: string; distance: number } | undefined;
+    for (const { properties } of result.features ?? []) {
+      if (!properties) continue;
+      const address = locationName(properties);
+      if (!address) continue;
+      const distance = typeof properties.distance === "number" ? properties.distance : Infinity;
+      if (!nearest || distance < nearest.distance) nearest = { address, distance };
+    }
+    return nearest
+      ? { address: nearest.address }
+      : { error: "No nearby street or town was found." };
   } catch {
-    return null;
+    return { error: "Couldn’t reach the location service. Try again." };
   }
 }
 

@@ -49,11 +49,13 @@ export function BranchForm({
   initialValues = emptyValues,
   attendanceRadiusMeters,
   canLookupAddress,
+  initialLookupError,
 }: {
   branchId?: string | null;
   initialValues?: BranchFormValues;
   attendanceRadiusMeters: number;
   canLookupAddress: boolean;
+  initialLookupError?: string;
 }) {
   const [state, submit, pending] = useActionState<BranchFormState, FormData>(
     saveBranchDetails.bind(null, branchId),
@@ -63,6 +65,7 @@ export function BranchForm({
   const [locationCapture, setLocationCapture] = useState<LocationCapture>({ status: "idle" });
   const [mapView, setMapView] = useState<BranchMapView | null>(null);
   const [lookingUpAddress, setLookingUpAddress] = useState(false);
+  const [lookupError, setLookupError] = useState(initialLookupError);
   const addressLookup = useRef(0);
   const stopCapture = useRef<(() => void) | null>(null);
   const locating = locationCapture.status === "pending";
@@ -113,10 +116,14 @@ export function BranchForm({
       const request = ++addressLookup.current;
       setLookingUpAddress(true);
       void lookupBranchAddress(Number(attendanceLatitude), Number(attendanceLongitude))
-        .catch(() => null)
-        .then((address) => {
+        .catch(() => ({
+          address: undefined,
+          error: "Couldn’t reach the location service. Try again.",
+        }))
+        .then(({ address, error }) => {
           if (request !== addressLookup.current) return;
           if (address) setValues((current) => ({ ...current, location: address }));
+          setLookupError(error);
           setLookingUpAddress(false);
         });
     }
@@ -277,43 +284,30 @@ export function BranchForm({
         <input type="hidden" name="attendanceLatitude" value={values.attendanceLatitude} />
         <input type="hidden" name="attendanceLongitude" value={values.attendanceLongitude} />
         {(selectedCoordinates || initialValues.location) && (
-          <>
-            <p role="status" className="text-muted-foreground text-sm">
+          <div className="grid gap-2">
+            <Label htmlFor="location">Location name (optional)</Label>
+            <Input
+              id="location"
+              name="location"
+              className="scroll-mt-24"
+              aria-describedby="location-name-help"
+              value={values.location}
+              onChange={(event) => {
+                addressLookup.current++;
+                setLookupError(undefined);
+                setLookingUpAddress(false);
+                setValues({ ...values, location: event.target.value });
+              }}
+            />
+            <p id="location-name-help" role="status" className="text-muted-foreground text-sm">
               {lookingUpAddress
-                ? "Looking up the address…"
-                : values.location || "You can save this location without a street address."}
+                ? "Looking up the location name…"
+                : values.location.trim()
+                  ? "You can edit this name without moving the check-in location."
+                  : lookupError ||
+                    "Enter a street, neighbourhood or town to show in the branch directory."}
             </p>
-            <details>
-              <summary className="text-muted-foreground focus-visible:ring-ring w-fit cursor-pointer rounded-sm text-sm focus-visible:ring-2 focus-visible:outline-none">
-                Edit address (optional)
-              </summary>
-              <div className="mt-3 grid gap-2">
-                <Label htmlFor="location">Street address or landmark</Label>
-                <Input
-                  id="location"
-                  name="location"
-                  value={values.location}
-                  onChange={(event) => {
-                    addressLookup.current++;
-                    setLookingUpAddress(false);
-                    setValues({ ...values, location: event.target.value });
-                  }}
-                />
-              </div>
-            </details>
-            {canLookupAddress && (
-              <p className="text-muted-foreground text-xs">
-                Address lookup powered by{" "}
-                <a className="underline" href="https://www.geoapify.com/">
-                  Geoapify
-                </a>
-                {" · "}
-                <a className="underline" href="https://www.openstreetmap.org/copyright">
-                  © OpenStreetMap contributors
-                </a>
-              </p>
-            )}
-          </>
+          </div>
         )}
         {coordinateError && (
           <p id="attendance-location-error" role="alert" className="text-destructive text-sm">

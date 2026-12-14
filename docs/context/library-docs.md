@@ -36,4 +36,5 @@
 
 ## Geoapify
 
-- Set the optional server-side `GEOAPIFY_API_KEY` to suggest a nearby street address when the Super Admin sets a shop pin. The lookup uses the [Reverse Geocoding API](https://apidocs.geoapify.com/docs/geocoding/reverse-geocoding/). Branch creation and staff check-in use the saved pin and work without a key.
+- Create a project in [Geoapify MyProjects](https://myprojects.geoapify.com/) and copy its key from **API Keys**. Set `GEOAPIFY_API_KEY` as a server-only environment variable. For Vercel, select Preview for test deployments and Production for the live site, then redeploy. Keep the key out of Git.
+- The [Reverse Geocoding API](https://apidocs.geoapify.com/docs/geocoding/reverse-geocoding/) suggests an address, neighbourhood or town for new pins and unnamed pins in the branch directory and editor. Saving the name prevents repeated lookups for that pin. Keep the Geoapify and OpenStreetMap attribution visible. Manual names, branch creation and staff check-in work without a key.

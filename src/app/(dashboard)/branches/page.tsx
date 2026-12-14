@@ -12,18 +12,53 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { branchPinLabel, listBranches } from "@/server/services/branches";
+import { lookupBranchAddress } from "./actions";
 import { BranchStatusAction } from "./branch-status-action";
 import { BranchSwitcher } from "./branch-switcher";
 
 type BranchSearchParams = Promise<{ branch?: string | string[] }>;
 
+async function BranchLocation({
+  branch,
+}: {
+  branch: Awaited<ReturnType<typeof listBranches>>[number];
+}) {
+  const { id, name, location, attendanceLatitude, attendanceLongitude } = branch;
+  const savedName = location === branchPinLabel ? "" : location.trim();
+  if (attendanceLatitude === null || attendanceLongitude === null) {
+    return savedName || "Location not set";
+  }
+
+  const lookup = savedName
+    ? null
+    : await lookupBranchAddress(attendanceLatitude, attendanceLongitude);
+  return (
+    <div className="grid justify-items-start gap-1">
+      <a
+        className="underline"
+        href={`https://www.openstreetmap.org/?mlat=${attendanceLatitude}&mlon=${attendanceLongitude}#map=19/${attendanceLatitude}/${attendanceLongitude}`}
+        target="_blank"
+        rel="noreferrer"
+      >
+        {savedName || lookup?.address || "View on map"}
+        <span className="sr-only"> (opens {name} on the map in a new tab)</span>
+      </a>
+      {lookup?.error && (
+        <>
+          <span className="text-muted-foreground text-sm">{lookup.error}</span>
+          <Link href={`/branches/${id}#location`} className="text-primary underline">
+            Add location name<span className="sr-only"> for {name}</span>
+          </Link>
+        </>
+      )}
+    </div>
+  );
+}
+
 async function BranchDirectory({ searchParams }: { searchParams: BranchSearchParams }) {
   const [branches, { branch }] = await Promise.all([listBranches(), searchParams]);
   const selected = branches.find(({ id }) => id === branch);
   const visibleBranches = selected ? [selected] : branches;
-  const hasPinnedAddress = visibleBranches.some(
-    (branch) => branch.attendanceLatitude !== null && branch.location !== branchPinLabel,
-  );
 
   return (
     <div className="space-y-6">
@@ -55,35 +90,18 @@ async function BranchDirectory({ searchParams }: { searchParams: BranchSearchPar
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {visibleBranches.map(
-                  ({
-                    id,
-                    name,
-                    code,
-                    location,
-                    status,
-                    attendanceLatitude,
-                    attendanceLongitude,
-                  }) => (
+                {visibleBranches.map((branch) => {
+                  const { id, name, code, status } = branch;
+                  return (
                     <TableRow key={id}>
                       <TableHead scope="row" className="wrap-anywhere whitespace-normal">
                         {name}
                       </TableHead>
                       <TableCell className="wrap-anywhere whitespace-normal">{code}</TableCell>
                       <TableCell className="wrap-anywhere whitespace-normal">
-                        {attendanceLatitude !== null && attendanceLongitude !== null ? (
-                          <a
-                            className="underline"
-                            href={`https://www.openstreetmap.org/?mlat=${attendanceLatitude}&mlon=${attendanceLongitude}#map=19/${attendanceLatitude}/${attendanceLongitude}`}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            {location}
-                            <span className="sr-only"> (opens the shop pin in a new tab)</span>
-                          </a>
-                        ) : (
-                          location
-                        )}
+                        <Suspense fallback="Looking up location…">
+                          <BranchLocation branch={branch} />
+                        </Suspense>
                       </TableCell>
                       <TableCell>
                         <Badge
@@ -107,23 +125,11 @@ async function BranchDirectory({ searchParams }: { searchParams: BranchSearchPar
                         />
                       </TableCell>
                     </TableRow>
-                  ),
-                )}
+                  );
+                })}
               </TableBody>
             </Table>
           </div>
-          {hasPinnedAddress && (
-            <p className="text-muted-foreground text-xs">
-              Address lookup powered by{" "}
-              <a className="underline" href="https://www.geoapify.com/">
-                Geoapify
-              </a>
-              {" · "}
-              <a className="underline" href="https://www.openstreetmap.org/copyright">
-                © OpenStreetMap contributors
-              </a>
-            </p>
-          )}
         </BranchSwitcher>
       )}
     </div>
