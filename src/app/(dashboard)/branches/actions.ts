@@ -16,9 +16,29 @@ function validCoordinates(latitude: number, longitude: number) {
   return Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
 }
 
+function locationName(place: Record<string, unknown>) {
+  function text(field: string) {
+    const value = place[field];
+    return typeof value === "string" ? value.trim() : "";
+  }
+
+  const street = text("street");
+  if (street && text("formatted")) return text("formatted");
+  const area = text("neighbourhood") || text("suburb") || text("district");
+  const town = text("village") || text("town") || text("city");
+  if (street || area || town) {
+    const parts = [street, area, town, text("state"), text("country")].filter(Boolean);
+    return [...new Set(parts)].join(", ");
+  }
+
+  // A region or country alone is too broad to identify a shop.
+  if (["state", "country", "county"].includes(text("result_type"))) return null;
+  return text("formatted") || null;
+}
+
 export async function lookupBranchAddress(latitude: number, longitude: number) {
   await requireSuperAdmin();
-  const apiKey = process.env.GEOAPIFY_API_KEY;
+  const apiKey = process.env.GEOAPIFY_API_KEY?.trim();
   if (
     !apiKey ||
     typeof latitude !== "number" ||
@@ -33,21 +53,15 @@ export async function lookupBranchAddress(latitude: number, longitude: number) {
     lat: String(latitude),
     lon: String(longitude),
     format: "geojson",
-    type: "street",
     apiKey,
   }).toString();
 
   try {
     const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(3_000) });
     if (!response.ok) return null;
-    const result: { features?: { properties?: { formatted?: unknown; street?: unknown } }[] } =
-      await response.json();
+    const result: { features?: { properties?: Record<string, unknown> }[] } = await response.json();
     const place = result.features?.[0]?.properties;
-    return typeof place?.street === "string" &&
-      place.street.trim() &&
-      typeof place.formatted === "string"
-      ? place.formatted.trim() || null
-      : null;
+    return place ? locationName(place) : null;
   } catch {
     return null;
   }

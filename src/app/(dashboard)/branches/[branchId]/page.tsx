@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { attendanceRadiusMeters } from "@/server/services/attendance";
 import { branchPinLabel, getBranch } from "@/server/services/branches";
+import { lookupBranchAddress } from "../actions";
 import { BranchForm } from "../branch-form";
 import { BranchStatusAction } from "../branch-status-action";
 
@@ -14,6 +15,11 @@ async function BranchEditor({ params }: { params: BranchRouteParams }) {
   if (!branch) notFound();
 
   const { id, name, code, location, contactNumber, description, status } = branch;
+  let locationName = location === branchPinLabel ? "" : location;
+  if (!locationName && branch.attendanceLatitude !== null && branch.attendanceLongitude !== null) {
+    locationName =
+      (await lookupBranchAddress(branch.attendanceLatitude, branch.attendanceLongitude)) ?? "";
+  }
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -25,7 +31,7 @@ async function BranchEditor({ params }: { params: BranchRouteParams }) {
         initialValues={{
           name,
           code,
-          location: location === branchPinLabel ? "" : location,
+          location: locationName,
           contactNumber,
           description: description ?? "",
           attendanceLatitude: branch.attendanceLatitude?.toString() ?? "",

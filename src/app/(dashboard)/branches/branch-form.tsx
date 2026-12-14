@@ -278,29 +278,28 @@ export function BranchForm({
         <input type="hidden" name="attendanceLongitude" value={values.attendanceLongitude} />
         {(selectedCoordinates || initialValues.location) && (
           <>
-            <p role="status" className="text-muted-foreground text-sm">
-              {lookingUpAddress
-                ? "Looking up the address…"
-                : values.location || "You can save this location without a street address."}
-            </p>
-            <details>
-              <summary className="text-muted-foreground focus-visible:ring-ring w-fit cursor-pointer rounded-sm text-sm focus-visible:ring-2 focus-visible:outline-none">
-                Edit address (optional)
-              </summary>
-              <div className="mt-3 grid gap-2">
-                <Label htmlFor="location">Street address or landmark</Label>
-                <Input
-                  id="location"
-                  name="location"
-                  value={values.location}
-                  onChange={(event) => {
-                    addressLookup.current++;
-                    setLookingUpAddress(false);
-                    setValues({ ...values, location: event.target.value });
-                  }}
-                />
-              </div>
-            </details>
+            <div className="grid gap-2">
+              <Label htmlFor="location">Location name (optional)</Label>
+              <Input
+                id="location"
+                name="location"
+                className="scroll-mt-24"
+                aria-describedby="location-name-help"
+                value={values.location}
+                onChange={(event) => {
+                  addressLookup.current++;
+                  setLookingUpAddress(false);
+                  setValues({ ...values, location: event.target.value });
+                }}
+              />
+              <p id="location-name-help" role="status" className="text-muted-foreground text-sm">
+                {lookingUpAddress
+                  ? "Looking up the location name…"
+                  : values.location.trim()
+                    ? "You can edit this name without moving the check-in location."
+                    : "Enter a street, neighbourhood or town to show in the branch directory."}
+              </p>
+            </div>
             {canLookupAddress && (
               <p className="text-muted-foreground text-xs">
                 Address lookup powered by{" "}

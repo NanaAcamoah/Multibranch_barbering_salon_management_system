@@ -35,6 +35,8 @@
 
 ## Documentation updates
 
+- Added street, neighbourhood and town suggestions for new and previously unnamed shop pins. The Super Admin can save a location name without changing the pin or attendance radius. Live Geoapify and browser verification are pending.
+
 - The shop map, staff form and server now share a 50-metre check-in radius. Both forms use the best available location within 20 seconds. The server checks distance without a separate phone accuracy requirement. Staff who cannot check in get retry and missed check-in guidance. On-site phone verification is pending.
 
 - Updated **Use my location** on the new and edit branch forms. A reading within 50 metres selects the shop immediately. After 20 seconds the form uses the best valid reading with an accuracy warning. The optional map shows one shop pin and the existing check-in area. Staff check-in rules are unchanged. Phone browser verification is pending.
