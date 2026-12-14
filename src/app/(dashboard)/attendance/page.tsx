@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { requireActiveUser } from "@/server/auth/require-active-user";
-import { getAttendancePage } from "@/server/services/attendance";
+import { attendanceMaxAccuracyMeters, getAttendancePage } from "@/server/services/attendance";
 import { ClockInForm, CorrectionForm, ReviewCorrection } from "./attendance-forms";
 
 const statusLabels = {
@@ -56,7 +56,10 @@ async function AttendanceContent({ searchParams }: { searchParams: SearchParams 
                 {todayEntry.branch}
               </p>
             ) : checkInBranches.length ? (
-              <ClockInForm options={checkInBranches} />
+              <ClockInForm
+                options={checkInBranches}
+                maxAccuracyMeters={attendanceMaxAccuracyMeters}
+              />
             ) : (
               <p className="text-muted-foreground text-sm">
                 Phone check-in is unavailable for your assigned branches.

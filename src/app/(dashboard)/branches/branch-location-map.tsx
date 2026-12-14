@@ -11,6 +11,8 @@ const streetZoom = 18;
 const maxZoom = 19;
 const maxLatitude = 85.05112878;
 const tileServer = "https://tile.openstreetmap.org";
+export const equatorialCircumferenceMeters = 40_075_000;
+const formatMetres = new Intl.NumberFormat("en-GH", { maximumFractionDigits: 0 });
 
 // OpenStreetMap tiles use Web Mercator world pixels at the current zoom.
 function project({ latitude, longitude }: BranchCoordinates, worldSize: number): Point {
@@ -30,6 +32,11 @@ function unproject({ x, y }: Point, worldSize: number): BranchCoordinates {
   };
 }
 
+function diameterPixels(radiusMeters: number, latitude: number, worldSize: number) {
+  const radians = (Math.max(-maxLatitude, Math.min(maxLatitude, latitude)) * Math.PI) / 180;
+  return (2 * radiusMeters * worldSize) / (equatorialCircumferenceMeters * Math.cos(radians));
+}
+
 const panOffsets: Record<string, Point> = {
   ArrowLeft: { x: -64, y: 0 },
   ArrowRight: { x: 64, y: 0 },
@@ -40,11 +47,15 @@ const panOffsets: Record<string, Point> = {
 export function BranchLocationMap({
   initialView,
   selected,
+  phoneLocation,
+  checkInRadiusMeters,
   disabled,
   onSelect,
 }: {
   initialView: BranchMapView;
   selected?: BranchCoordinates;
+  phoneLocation?: GeolocationCoordinates;
+  checkInRadiusMeters: number;
   disabled: boolean;
   onSelect: (coordinates: BranchCoordinates) => void;
 }) {
@@ -60,7 +71,8 @@ export function BranchLocationMap({
   const center = project(view, worldSize);
   const left = center.x - size.width / 2;
   const top = center.y - size.height / 2;
-  const pin = selected && project(selected, worldSize);
+  const pin = selected && mapMarker(selected, checkInRadiusMeters);
+  const phone = phoneLocation && mapMarker(phoneLocation, phoneLocation.accuracy);
 
   useEffect(() => {
     const element = surface.current;
@@ -72,6 +84,14 @@ export function BranchLocationMap({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  function mapMarker(coordinates: BranchCoordinates, radiusMeters: number) {
+    const point = project(coordinates, worldSize);
+    const distanceFromCenter = point.x - center.x;
+    const wrappedX = point.x - Math.round(distanceFromCenter / worldSize) * worldSize;
+    const diameter = diameterPixels(radiusMeters, coordinates.latitude, worldSize);
+    return { left: wrappedX - left, top: point.y - top, width: diameter, height: diameter };
+  }
 
   function move(point: Point, zoom = view.zoom) {
     setMapMessage("");
@@ -182,7 +202,7 @@ export function BranchLocationMap({
           ref={surface}
           type="button"
           aria-label="Branch location map"
-          aria-describedby="branch-map-help"
+          aria-describedby="branch-map-help branch-map-legend"
           disabled={disabled}
           className="bg-muted focus-visible:ring-ring relative block h-64 w-full cursor-crosshair touch-none overflow-hidden rounded-md focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:cursor-grabbing"
           onKeyDown={handleArrowKey}
@@ -206,8 +226,26 @@ export function BranchLocationMap({
             {tiles}
             {pin && (
               <span
-                className="bg-primary ring-background absolute size-4 -translate-1/2 rounded-full ring-2"
-                style={{ left: pin.x - left, top: pin.y - top }}
+                className="border-primary bg-primary/10 absolute -translate-1/2 rounded-full border-2"
+                style={pin}
+              />
+            )}
+            {phone && (
+              <span
+                className="border-status-info-fg bg-status-info-fg/15 absolute -translate-1/2 rounded-full border border-dashed"
+                style={phone}
+              />
+            )}
+            {pin && (
+              <span
+                className="bg-primary ring-background absolute size-4 -translate-x-1/2 -translate-y-[120%] rotate-45 rounded-tl-full rounded-tr-full rounded-bl-full ring-2"
+                style={{ left: pin.left, top: pin.top }}
+              />
+            )}
+            {phone && (
+              <span
+                className="bg-status-info-fg ring-background absolute size-3 -translate-1/2 rounded-full ring-2"
+                style={{ left: phone.left, top: phone.top }}
               />
             )}
           </span>
@@ -227,6 +265,26 @@ export function BranchLocationMap({
           © OpenStreetMap contributors
         </a>
       </div>
+      <ul id="branch-map-legend" className="text-muted-foreground grid gap-1 text-sm empty:hidden">
+        {pin && (
+          <li className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="border-primary size-3 shrink-0 rounded-full border-2"
+            />
+            Shop pin and {checkInRadiusMeters}-metre check-in area
+          </li>
+        )}
+        {phoneLocation && (
+          <li className="flex items-center gap-2">
+            <span aria-hidden="true" className="bg-status-info-fg size-3 shrink-0 rounded-full" />
+            Your location and estimated accuracy of {formatMetres.format(
+              phoneLocation.accuracy,
+            )}{" "}
+            metres
+          </li>
+        )}
+      </ul>
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"

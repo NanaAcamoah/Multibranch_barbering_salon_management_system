@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { requireSuperAdmin } from "@/server/auth/require-active-user";
+import { attendanceRadiusMeters } from "@/server/services/attendance";
 import { BranchForm } from "../branch-form";
 
 async function NewBranchContent() {
@@ -9,7 +10,7 @@ async function NewBranchContent() {
   return (
     <div className="max-w-2xl space-y-6">
       <PageHeader title="Add branch" />
-      <BranchForm />
+      <BranchForm attendanceRadiusMeters={attendanceRadiusMeters} />
     </div>
   );
 }
