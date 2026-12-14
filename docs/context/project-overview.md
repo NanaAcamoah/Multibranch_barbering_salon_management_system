@@ -150,7 +150,7 @@ Barbers can view their own deductions, including the amount, reason and effectiv
 
 ### 5.13 Staff attendance
 
-Staff sign in to the web portal and check in from a phone at an assigned branch. The server checks the submitted location against the branch’s configured coordinates and records the server arrival time against the Ghana business date. Check-in allows locations reported within 150 metres of the branch with accuracy of 100 metres or better. Phone coordinates are used for the check and are discarded afterward.
+Staff sign in to the web portal and check in from a phone at an assigned branch. The server checks the submitted location against the branch’s configured coordinates and records the server arrival time against the Ghana business date. Check-in allows locations reported within 100 metres of the branch with accuracy of 100 metres or better. Phone coordinates are used for the check and are discarded afterward.
 
 Staff can see recent arrivals or request a missed check-in with the actual arrival time and a reason. Each worker has one recorded arrival or pending request per business day. The Super Admin can review all branches, and managers can review their currently assigned branches. A manager’s own request requires a different reviewer. Review decisions are audited. The first release covers arrivals. Shift scheduling, lateness, absences and clock-out are future enhancements.
 

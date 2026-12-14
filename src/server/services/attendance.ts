@@ -4,8 +4,8 @@ import { attendance, auditLogs, branchMemberships, branches, workerProfiles } fr
 import { requireActiveUser } from "@/server/auth/require-active-user";
 
 const uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
-const radiusMeters = 150;
-const maxAccuracyMeters = 100;
+export const attendanceRadiusMeters = 100;
+export const attendanceMaxAccuracyMeters = 100;
 
 type CheckIn =
   | { kind: "clock-in"; branchId: string; latitude: number; longitude: number; accuracy: number }
@@ -190,12 +190,15 @@ export async function submitAttendance(input: CheckIn) {
           Math.abs(latitude) <= 90 &&
           Math.abs(longitude) <= 180 &&
           accuracy >= 0 &&
-          accuracy <= maxAccuracyMeters
+          accuracy <= attendanceMaxAccuracyMeters
         )) {
           return "Your location is too imprecise. Try again near the entrance, or request a correction.";
         }
-        if (distanceMeters(latitude, longitude, branch.latitude, branch.longitude) > radiusMeters) {
-          return "You appear to be too far from this branch. Check your branch selection and try again.";
+        if (
+          distanceMeters(latitude, longitude, branch.latitude, branch.longitude) >
+          attendanceRadiusMeters
+        ) {
+          return `You appear to be outside the ${attendanceRadiusMeters}-metre check-in area. Move closer to the shop entrance and try again.`;
         }
       }
 

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/page-header";
+import { attendanceRadiusMeters } from "@/server/services/attendance";
 import { getBranch } from "@/server/services/branches";
 import { BranchForm } from "../branch-form";
 import { BranchStatusAction } from "../branch-status-action";
@@ -19,6 +20,7 @@ async function BranchEditor({ params }: { params: BranchRouteParams }) {
       <PageHeader title={`Edit ${name}`} />
       <BranchForm
         branchId={id}
+        attendanceRadiusMeters={attendanceRadiusMeters}
         initialValues={{
           name,
           code,

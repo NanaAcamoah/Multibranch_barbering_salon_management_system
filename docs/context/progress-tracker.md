@@ -35,6 +35,10 @@
 
 ## Documentation updates
 
+- Worker check-in waits for a more accurate reading when the first phone reading is too rough. The server still checks phone accuracy and distance from the saved branch. Worker phone verification is pending.
+
+- Added a phone location dot, an accuracy circle, and a shop check-in boundary to the branch map. The server and map use the same 100-metre check-in radius. Staff phone verification at the entrance and inside the shop is pending.
+
 - Branch location capture fills readings within 50 metres. If a good reading does not arrive within 20 seconds or location access is denied, the branch form opens a map. Owners can also open the map directly and tap the shop entrance to fill the coordinates before saving. Phone browser verification is pending.
 
 - Added **Use current location** to the branch form. An owner at the shop can fill the attendance coordinates from their phone, then save the branch. Manual entry remains available. Phone browser verification is pending.
