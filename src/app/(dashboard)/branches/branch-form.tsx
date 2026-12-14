@@ -7,6 +7,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { type BranchFormState, saveBranchDetails } from "./actions";
+import {
+  type BranchCoordinates,
+  type BranchMapView,
+  BranchLocationMap,
+} from "./branch-location-map";
 
 const fields = [
   { name: "name", label: "Branch name", type: "text" },
@@ -31,13 +36,12 @@ const emptyValues: BranchFormValues = {
 };
 
 type LocationCapture =
-  | { status: "idle" | "pending" | "captured" }
-  | { status: "approximate"; coords: GeolocationCoordinates }
-  | { status: "error"; message: string };
+  { status: "idle" | "pending" | "captured" } | { status: "map"; message: string };
 
 const setupAccuracyMeters = 50;
-const approximateAccuracyMeters = 100;
 const captureTimeoutMs = 20_000;
+const ghanaMapView: BranchMapView = { latitude: 7.95, longitude: -1.02, zoom: 6 };
+const equatorialCircumferenceMeters = 40_075_000;
 
 export function BranchForm({
   branchId = null,
@@ -52,8 +56,18 @@ export function BranchForm({
   );
   const [values, setValues] = useState(initialValues);
   const [locationCapture, setLocationCapture] = useState<LocationCapture>({ status: "idle" });
+  const [mapView, setMapView] = useState<BranchMapView | null>(null);
   const stopCapture = useRef<(() => void) | null>(null);
   const locating = locationCapture.status === "pending";
+  const latitude = Number(values.attendanceLatitude);
+  const longitude = Number(values.attendanceLongitude);
+  const selectedCoordinates =
+    values.attendanceLatitude &&
+    values.attendanceLongitude &&
+    Math.abs(latitude) <= 90 &&
+    Math.abs(longitude) <= 180
+      ? { latitude, longitude }
+      : undefined;
   const dirty = Object.entries(values).some(
     ([name, value]) => value !== initialValues[name as keyof BranchFormValues],
   );
@@ -72,7 +86,7 @@ export function BranchForm({
 
   useEffect(() => () => stopCapture.current?.(), []);
 
-  function fillCoordinates(coords: GeolocationCoordinates) {
+  function fillCoordinates(coords: BranchCoordinates) {
     setValues((current) => ({
       ...current,
       attendanceLatitude: coords.latitude.toFixed(6),
@@ -81,17 +95,32 @@ export function BranchForm({
     setLocationCapture({ status: "captured" });
   }
 
+  function openMap(message = "", hint?: GeolocationCoordinates) {
+    stopCapture.current?.();
+    if (selectedCoordinates) {
+      setMapView({ ...selectedCoordinates, zoom: 19 });
+    } else if (hint && hint.accuracy <= 30_000) {
+      // Give the reported accuracy radius room on a phone-sized map.
+      const zoom = Math.floor(Math.log2(equatorialCircumferenceMeters / (4 * hint.accuracy)));
+      setMapView({
+        latitude: hint.latitude,
+        longitude: hint.longitude,
+        zoom: Math.min(17, zoom),
+      });
+    } else {
+      setMapView(ghanaMapView);
+    }
+    setLocationCapture({ status: "map", message });
+  }
+
   function captureLocation() {
     const geolocation = navigator.geolocation;
     if (!geolocation) {
-      setLocationCapture({
-        status: "error",
-        message:
-          "Location is unavailable in this browser. Use the staff portal over HTTPS on your phone or enter the coordinates below.",
-      });
+      openMap("This browser couldn’t access your location.");
       return;
     }
 
+    setMapView(null);
     setLocationCapture({ status: "pending" });
     let best: GeolocationCoordinates | undefined;
     let active = true;
@@ -106,27 +135,15 @@ export function BranchForm({
       },
       (error) => {
         if (!active || error.code !== error.PERMISSION_DENIED) return;
-        stopCapture.current?.();
-        setLocationCapture({
-          status: "error",
-          message:
-            "Allow location access and enable precise location for your browser, then try again.",
-        });
+        openMap("This browser couldn’t access your location.", best);
       },
       { enableHighAccuracy: true, maximumAge: 0 },
     );
     const timer = window.setTimeout(() => {
-      stopCapture.current?.();
-      if (best && best.accuracy <= approximateAccuracyMeters) {
-        setLocationCapture({ status: "approximate", coords: best });
-        return;
-      }
-      setLocationCapture({
-        status: "error",
-        message: best
-          ? `Your best reading had an estimated accuracy of ${Math.ceil(best.accuracy)} metres. Enable precise location for your browser and retry, or enter the shop’s map coordinates below.`
-          : "No location reading came through. Check that location is enabled on your phone, or enter the shop’s map coordinates below.",
-      });
+      openMap(
+        best ? "Your phone couldn’t pinpoint the shop." : "Your phone couldn’t find your location.",
+        best,
+      );
     }, captureTimeoutMs);
 
     stopCapture.current = () => {
@@ -185,45 +202,46 @@ export function BranchForm({
       <fieldset className="grid gap-3" aria-describedby="attendance-location-help">
         <legend className="mb-2 text-sm font-medium">Attendance location (optional)</legend>
         <p id="attendance-location-help" className="text-muted-foreground text-sm">
-          Open this page on your phone at the shop and use your current location, or enter the
-          coordinates below.
+          Use your current location when you’re at the shop, or choose the shop entrance on the map.
         </p>
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-11 justify-self-start"
-          disabled={locating || pending}
-          onClick={captureLocation}
-        >
-          {locating ? "Finding location…" : "Use current location"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            disabled={locating || pending}
+            onClick={captureLocation}
+          >
+            {locating ? "Finding location…" : "Use current location"}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            aria-expanded={Boolean(mapView)}
+            disabled={pending}
+            onClick={() => (mapView ? setMapView(null) : openMap())}
+          >
+            {mapView ? "Close map" : "Choose on map"}
+          </Button>
+        </div>
         {locationCapture.status === "captured" && (
           <p role="status" className="text-sm">
             Location filled in. Save the branch to use it for check-in.
           </p>
         )}
-        {locationCapture.status === "approximate" && (
-          <div className="grid gap-2">
-            <p role="status" className="text-muted-foreground text-sm">
-              The best reading had an estimated accuracy of{" "}
-              {Math.ceil(locationCapture.coords.accuracy)} metres. Only use it if you’re at the
-              shop.
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-11 justify-self-start"
-              disabled={pending}
-              onClick={() => fillCoordinates(locationCapture.coords)}
-            >
-              Use approximate location
-            </Button>
-          </div>
-        )}
-        {locationCapture.status === "error" && (
-          <p role="alert" className="text-destructive text-sm">
+        {mapView && locationCapture.status === "map" && locationCapture.message && (
+          <p role="status" className="text-muted-foreground text-sm">
             {locationCapture.message}
           </p>
+        )}
+        {mapView && (
+          <BranchLocationMap
+            initialView={mapView}
+            selected={selectedCoordinates}
+            disabled={pending}
+            onSelect={fillCoordinates}
+          />
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           {[

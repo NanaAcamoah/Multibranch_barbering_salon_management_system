@@ -51,7 +51,8 @@ Record the reason an existing primitive cannot satisfy a requirement before intr
 
 ## Maintenance
 
-- Attendance is available in the dashboard sidebar. The staff page reuses Button, Select, Input and Textarea for location check-in and missed arrival requests. Owners and managers see daily arrivals and pending requests in their authorized scope. The branch form provides optional attendance coordinates. **Use current location** waits for a precise reading and offers a separate confirmation when only an approximate reading is available.
+- Attendance is available in the dashboard sidebar. The staff page reuses Button, Select, Input and Textarea for location check-in and missed arrival requests. Owners and managers see daily arrivals and pending requests in their authorized scope.
+- The branch form fills optional attendance coordinates from a precise phone reading or a tap on the branch location map. The map opens automatically if phone capture fails, and **Choose on map** opens it directly. The feature-local [BranchLocationMap](<../../src/app/(dashboard)/branches/branch-location-map.tsx>) uses OpenStreetMap tiles and shared Button controls. The installed primitives do not provide an interactive geographic map.
 
 - Follow the [local setup instructions](../../README.md#local-setup) to run the app and check UI changes.
 - Pull requests run lint, formatting, and build checks through the [PR Checks workflow](../../.github/workflows/pr-checks.yml).
