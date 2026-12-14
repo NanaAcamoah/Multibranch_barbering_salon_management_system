@@ -15,11 +15,11 @@ async function BranchEditor({ params }: { params: BranchRouteParams }) {
   if (!branch) notFound();
 
   const { id, name, code, location, contactNumber, description, status } = branch;
-  let locationName = location === branchPinLabel ? "" : location;
-  if (!locationName && branch.attendanceLatitude !== null && branch.attendanceLongitude !== null) {
-    locationName =
-      (await lookupBranchAddress(branch.attendanceLatitude, branch.attendanceLongitude)) ?? "";
-  }
+  const savedName = location === branchPinLabel ? "" : location.trim();
+  const lookup =
+    !savedName && branch.attendanceLatitude !== null && branch.attendanceLongitude !== null
+      ? await lookupBranchAddress(branch.attendanceLatitude, branch.attendanceLongitude)
+      : null;
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -28,10 +28,11 @@ async function BranchEditor({ params }: { params: BranchRouteParams }) {
         branchId={id}
         attendanceRadiusMeters={attendanceRadiusMeters}
         canLookupAddress={Boolean(process.env.GEOAPIFY_API_KEY)}
+        initialLookupError={lookup?.error}
         initialValues={{
           name,
           code,
-          location: locationName,
+          location: savedName || lookup?.address || "",
           contactNumber,
           description: description ?? "",
           attendanceLatitude: branch.attendanceLatitude?.toString() ?? "",

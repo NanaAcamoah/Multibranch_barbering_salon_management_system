@@ -35,7 +35,9 @@
 
 ## Documentation updates
 
-- Added street, neighbourhood and town suggestions for new and previously unnamed shop pins. The Super Admin can save a location name without changing the pin or attendance radius. Live Geoapify and browser verification are pending.
+- Branch lookup checks up to five results, skips unrelated amenities and selects the nearest named street or locality. Verified the directory and editor with the saved pin and a live Geoapify response. Lookup failures now show a reason. Removed the address lookup credit line from the directory, form and sidebar. Browser verification and review of [provider attribution requirements](library-docs.md#geoapify) are pending.
+
+- Added street, neighbourhood and town suggestions for new and previously unnamed shop pins. The Super Admin can save a location name without changing the pin or attendance radius. Verified the branch lookup with the encrypted local configuration and a live Geoapify response for a public location in Accra. Browser verification on Vercel is pending.
 
 - The shop map, staff form and server now share a 50-metre check-in radius. Both forms use the best available location within 20 seconds. The server checks distance without a separate phone accuracy requirement. Staff who cannot check in get retry and missed check-in guidance. On-site phone verification is pending.
 

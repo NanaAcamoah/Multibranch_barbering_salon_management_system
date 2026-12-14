@@ -29,7 +29,9 @@ async function BranchLocation({
     return savedName || "Location not set";
   }
 
-  const label = savedName || (await lookupBranchAddress(attendanceLatitude, attendanceLongitude));
+  const lookup = savedName
+    ? null
+    : await lookupBranchAddress(attendanceLatitude, attendanceLongitude);
   return (
     <div className="grid justify-items-start gap-1">
       <a
@@ -38,13 +40,16 @@ async function BranchLocation({
         target="_blank"
         rel="noreferrer"
       >
-        {label || "View on map"}
+        {savedName || lookup?.address || "View on map"}
         <span className="sr-only"> (opens {name} on the map in a new tab)</span>
       </a>
-      {!label && (
-        <Link href={`/branches/${id}#location`} className="text-primary underline">
-          Add location name<span className="sr-only"> for {name}</span>
-        </Link>
+      {lookup?.error && (
+        <>
+          <span className="text-muted-foreground text-sm">{lookup.error}</span>
+          <Link href={`/branches/${id}#location`} className="text-primary underline">
+            Add location name<span className="sr-only"> for {name}</span>
+          </Link>
+        </>
       )}
     </div>
   );
@@ -54,11 +59,6 @@ async function BranchDirectory({ searchParams }: { searchParams: BranchSearchPar
   const [branches, { branch }] = await Promise.all([listBranches(), searchParams]);
   const selected = branches.find(({ id }) => id === branch);
   const visibleBranches = selected ? [selected] : branches;
-  const hasPinnedAddress = visibleBranches.some(
-    (branch) =>
-      branch.attendanceLatitude !== null &&
-      (branch.location !== branchPinLabel || Boolean(process.env.GEOAPIFY_API_KEY)),
-  );
 
   return (
     <div className="space-y-6">
@@ -130,18 +130,6 @@ async function BranchDirectory({ searchParams }: { searchParams: BranchSearchPar
               </TableBody>
             </Table>
           </div>
-          {hasPinnedAddress && (
-            <p className="text-muted-foreground text-xs">
-              Address lookup powered by{" "}
-              <a className="underline" href="https://www.geoapify.com/">
-                Geoapify
-              </a>
-              {" · "}
-              <a className="underline" href="https://www.openstreetmap.org/copyright">
-                © OpenStreetMap contributors
-              </a>
-            </p>
-          )}
         </BranchSwitcher>
       )}
     </div>
