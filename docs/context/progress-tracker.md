@@ -35,6 +35,10 @@
 
 ## Documentation updates
 
+- Reduced the shared check-in radius from 10 to 5 metres. With simulated locations and a mock database, the clock-in action accepted 4.99 and 5 metres. At 5.01, 7 and 10 metres it asked staff to move closer and saved nothing. On-site phone verification is pending.
+
+- Reduced the check-in radius from 50 to 10 metres around the shop pin for the branch map, staff form and server. On-site phone verification is pending.
+
 - Branch lookup checks up to five results, skips unrelated amenities and selects the nearest named street or locality. Verified the directory and editor with the saved pin and a live Geoapify response. Lookup failures now show a reason. Removed the address lookup credit line from the directory, form and sidebar. Browser verification and review of [provider attribution requirements](library-docs.md#geoapify) are pending.
 
 - Added street, neighbourhood and town suggestions for new and previously unnamed shop pins. The Super Admin can save a location name without changing the pin or attendance radius. Verified the branch lookup with the encrypted local configuration and a live Geoapify response for a public location in Accra. Browser verification on Vercel is pending.

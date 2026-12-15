@@ -4,7 +4,7 @@ import { attendance, auditLogs, branchMemberships, branches, workerProfiles } fr
 import { requireActiveUser } from "@/server/auth/require-active-user";
 
 const uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
-export const attendanceRadiusMeters = 50;
+export const attendanceRadiusMeters = 5;
 
 type CheckIn =
   | { kind: "clock-in"; branchId: string; latitude: number; longitude: number }
