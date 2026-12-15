@@ -35,6 +35,8 @@
 
 ## Documentation updates
 
+- Simplified the branch directory to show a linked location name or **View on map** for saved pins. Tested the location cell with saved names, successful lookups, unavailable credentials, service failures and missing coordinates. The local key also returned a name for public coordinates in Accra.
+
 - Reduced the shared check-in radius from 10 to 5 metres. With simulated locations and a mock database, the clock-in action accepted 4.99 and 5 metres. At 5.01, 7 and 10 metres it asked staff to move closer and saved nothing. On-site phone verification is pending.
 
 - Reduced the check-in radius from 50 to 10 metres around the shop pin for the branch map, staff form and server. On-site phone verification is pending.
