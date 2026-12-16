@@ -32,7 +32,6 @@ async function AttendanceContent({ searchParams }: { searchParams: SearchParams 
     typeof filter === "string" ? filter : undefined,
   );
   const todayEntry = own.find((entry) => entry.day === today && entry.status !== "REJECTED");
-  const checkInBranches = assignments.filter((branch) => branch.active && branch.configured);
   const dailyArrivals = rows.filter(
     (entry) => entry.status === "CLOCKED_IN" || entry.status === "APPROVED",
   );
@@ -55,15 +54,8 @@ async function AttendanceContent({ searchParams }: { searchParams: SearchParams 
                 {statusLabels[todayEntry.status]} · {arrivalTime.format(todayEntry.arrivedAt)} ·{" "}
                 {todayEntry.branch}
               </p>
-            ) : checkInBranches.length ? (
-              <ClockInForm
-                options={checkInBranches}
-                attendanceRadiusMeters={attendanceRadiusMeters}
-              />
             ) : (
-              <p className="text-muted-foreground text-sm">
-                Phone check-in is unavailable for your assigned branches.
-              </p>
+              <ClockInForm attendanceRadiusMeters={attendanceRadiusMeters} />
             )}
             {assignments.length > 0 && (
               <details className="border-border border-t pt-4">

@@ -5,21 +5,12 @@ import { reviewAttendance, submitAttendance } from "@/server/services/attendance
 
 export type AttendanceState = { error?: string; success?: string };
 
-export async function clockIn(
-  branchId: string,
-  latitude: number,
-  longitude: number,
-): Promise<AttendanceState> {
-  if (
-    typeof branchId !== "string" ||
-    typeof latitude !== "number" ||
-    typeof longitude !== "number"
-  ) {
+export async function clockIn(latitude: number, longitude: number): Promise<AttendanceState> {
+  if (typeof latitude !== "number" || typeof longitude !== "number") {
     return { error: "Couldn’t determine your location. Move closer to the shop and try again." };
   }
   const error = await submitAttendance({
     kind: "clock-in",
-    branchId,
     latitude,
     longitude,
   });

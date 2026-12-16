@@ -1,8 +1,8 @@
 # Project progress tracker
 
-**Current phase:** Direct worker enrollment and sign-in
+**Current phase:** Phase 3 verification for barber profiles, branch switching and attendance
 
-**Feature implementation:** In progress
+**Next phase:** Haircut recording and approvals
 
 ## Setup
 
@@ -20,20 +20,28 @@
 
 ## MVP implementation
 
-| Milestone                                                                                                              | Status                                                                                                               |
-| ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Authentication, Super Admin bootstrap and authorization                                                                | Development bootstrap and dashboard access verified                                                                  |
-| Branch management and switching                                                                                        | Super Admin branch workflow verified in the browser. Staff branch switching is pending.                              |
-| Worker and barber enrollment by the Super Admin                                                                        | Worker ID sign-in and two-step activation work in development. Only the Super Admin enrolls workers.                 |
-| Barber profiles and multi-branch assignments                                                                           | Super Admin can assign and rotate workers across branches. Barber-specific profiles and staff switching are pending. |
-| Haircut recording, approval, corrections and aggregation                                                               | Not started                                                                                                          |
-| Revenue, expenses and operational profit/loss                                                                          | Not started                                                                                                          |
-| Barber deductions recorded by the Super Admin with required reasons, plus read access for each barber's own deductions | Not started                                                                                                          |
-| Role-specific dashboards and reporting                                                                                 | Not started                                                                                                          |
-| Audit logging, security verification and automated tests                                                               | Not started                                                                                                          |
-| Production release                                                                                                     | Not started                                                                                                          |
+| Milestone                                                                                                              | Status                                                                                                    |
+| ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Authentication, Super Admin bootstrap and authorization                                                                | Development bootstrap and dashboard access verified                                                       |
+| Branch management and switching                                                                                        | Owner, manager and barber switching implemented. Browser verification pending.                            |
+| Worker and barber enrollment by the Super Admin                                                                        | Worker ID sign-in and two-step activation work in development. Only the Super Admin enrolls workers.      |
+| Barber profiles and multi-branch assignments                                                                           | Automatic profiles, scoped directory, optional employment start dates and assignment history implemented. |
+| Attendance                                                                                                             | Live GPS check-in at any active shop within 5 metres. On-site phone verification pending.                 |
+| Haircut recording, approval, corrections and aggregation                                                               | Not started                                                                                               |
+| Revenue, expenses and operational profit/loss                                                                          | Not started                                                                                               |
+| Barber deductions recorded by the Super Admin with required reasons, plus read access for each barber's own deductions | Not started                                                                                               |
+| Role-specific dashboards and reporting                                                                                 | Branch overview and barber self-view available. Operational reports pending.                              |
+| Audit logging, security verification and automated tests                                                               | Branch, worker and attendance changes audited. Full review and automated suite pending.                   |
+| Production release                                                                                                     | Not started                                                                                               |
 
 ## Documentation updates
+
+- Fixed the PR and preview build failure on `/barbers`. Branch selection now waits for the authenticated request before loading the database client. Prerendering can run without `DATABASE_URL`. Protected requests still require the database connection.
+
+- Applied migration 0011 to Neon development and verified existing barbers have profiles. Enrollment and role changes maintain the profile. Branch selection is scoped to each account. The owner may select all branches. Managers see active barbers in the selected assigned branch. Barbers see their own profile and history.
+- Live clock-in records the closest active shop within 5 metres regardless of assignment. It preserves the selected branch and access rights. Missed check-ins still require a valid assignment at the arrival time. Checks with temporary tables and simulated users and locations covered enrollment, edits, branch switching, ended assignments, directory and review scope, inactive shops, the 5-metre boundary, duplicate arrivals and audit writes. Lint, TypeScript and the production build passed. Browser and on-site phone checks remain pending.
+
+- Retired previous worker IDs for sign-in, activation and password reset. Updated all three linked Clerk development usernames without changing passwords. Verified each EHS username resolves to its original account and each prior username is absent. Applied migration 0010 to Neon development. Form tests with simulated Clerk and temporary database tests confirmed rejection of old IDs without consuming valid codes. Live browser sign-in verification is pending.
 
 - Changed worker IDs to `EHS-IT-01` format. Migrated and checked three existing profiles in Neon development, preserving their numbers and prior sign-in IDs. The next number is 04. Tests on temporary tables with simulated Clerk accounts covered matching initials, name edits, sign-in mapping, activation, password resets and rejection of incorrect IDs. Live browser sign-in verification is pending.
 

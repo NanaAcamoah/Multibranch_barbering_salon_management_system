@@ -1,9 +1,27 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { requireSuperAdmin } from "@/server/auth/require-active-user";
-import { branchPinLabel, saveBranch } from "@/server/services/branches";
+import { branchPinLabel, getBranchContext, saveBranch } from "@/server/services/branches";
+
+export async function switchBranch(id: string) {
+  const { options, owner, role, cookieName } = await getBranchContext();
+  if (
+    role === "CASHIER" ||
+    (!(owner && id === "all") && !options.some((branch) => branch.id === id))
+  ) {
+    return "This branch is unavailable. Refresh and choose another branch.";
+  }
+  const store = await cookies();
+  store.set(cookieName, id, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+  });
+}
 
 export type BranchFormState = {
   error?: string;

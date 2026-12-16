@@ -1,0 +1,1 @@
+ALTER TABLE "worker_profiles" DROP COLUMN "legacy_worker_id";

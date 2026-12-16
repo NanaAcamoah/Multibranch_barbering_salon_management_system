@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { normalizeWorkerAccessCode } from "./access-code";
-import { checkWorkerAccessCode, resolveWorkerSignIn, setWorkerPassword } from "./actions";
+import { checkWorkerAccessCode, setWorkerPassword } from "./actions";
 
 type SetupFeedback = { step?: "code" | "password"; error?: string };
 
@@ -28,13 +28,12 @@ export function WorkerSignInForm() {
       setPasswordSaved(false);
       const workerId = normalizeWorkerId(data.get("workerId"));
       const password = data.get("password");
-      if (!workerId || typeof password !== "string" || !password) {
+      if (!workerId) return "Enter a worker ID in the format EHS-IT-01.";
+      if (typeof password !== "string" || !password) {
         return "Enter your worker ID and password.";
       }
       try {
-        const identifier = await resolveWorkerSignIn(workerId);
-        if (!identifier) return "The worker ID or password could not be verified.";
-        const { error } = await signIn.password({ identifier, password });
+        const { error } = await signIn.password({ identifier: workerId.toLowerCase(), password });
         if (error) {
           if (isClerkAPIResponseError(error)) {
             const code = error.errors[0]?.code;

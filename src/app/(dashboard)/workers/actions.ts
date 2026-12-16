@@ -22,6 +22,7 @@ export type WorkerFormState = {
       | "guarantorPhoneNumber"
       | "profilePicture"
       | "role"
+      | "employmentStartDate"
       | "branchIds",
       string
     >
@@ -53,6 +54,8 @@ export async function saveWorker(
   const file = data.get("profilePicture");
   const profilePicture = file instanceof File && file.size ? file : undefined;
   const role = readText(data, "role");
+  const employmentStartDate =
+    role === "BARBER" ? readText(data, "employmentStartDate") || null : null;
   const branchIds = readBranchIds(data);
   const fieldErrors: NonNullable<WorkerFormState["fieldErrors"]> = {};
 
@@ -74,6 +77,17 @@ export async function saveWorker(
     }
   }
   if (!isWorkerRole(role)) fieldErrors.role = "Choose a worker role.";
+  if (employmentStartDate) {
+    const date = new Date(employmentStartDate + "T00:00:00Z");
+    if (
+      !/^[0-9]{4}-\d{2}-\d{2}$/.test(employmentStartDate) ||
+      employmentStartDate.startsWith("0000") ||
+      Number.isNaN(date.getTime()) ||
+      date.toISOString().slice(0, 10) !== employmentStartDate
+    ) {
+      fieldErrors.employmentStartDate = "Enter a valid start date.";
+    }
+  }
   const pictureError = profilePicture ? getProfilePictureError(profilePicture) : undefined;
   if (pictureError) fieldErrors.profilePicture = pictureError;
   if (mode === "enroll" && !branchIds.length)
@@ -85,7 +99,15 @@ export async function saveWorker(
     return { fieldErrors };
   }
 
-  const values = { id, fullName, phoneNumber, guarantorName, guarantorPhoneNumber, role };
+  const values = {
+    id,
+    fullName,
+    phoneNumber,
+    guarantorName,
+    guarantorPhoneNumber,
+    role,
+    employmentStartDate,
+  };
   const result =
     mode === "enroll"
       ? await enrollWorker({ ...values, profilePicture, branchIds })
@@ -124,6 +146,7 @@ export async function saveWorker(
   }
 
   revalidatePath("/workers");
+  revalidatePath("/barbers");
   revalidatePath(`/workers/${id}`);
   const confirmation = new URLSearchParams();
   if (mode === "enroll") confirmation.set("enrolled", "1");
@@ -139,6 +162,7 @@ export async function removeWorker(id: string): Promise<WorkerFormState> {
   }
   if (result !== "deleted") return { error: "Could not delete the worker. Try again." };
   revalidatePath("/workers");
+  revalidatePath("/barbers");
   revalidatePath(`/workers/${id}`);
   revalidatePath(`/workers/${id}/edit`);
   return {};
@@ -160,6 +184,7 @@ export async function saveWorkerBranches(
   const result = await updateWorkerBranches(id, expectedIds, readBranchIds(data));
   switch (result) {
     case "saved":
+      revalidatePath("/barbers");
       revalidatePath(`/workers/${id}`);
       revalidatePath(`/workers/${id}/edit`);
       return {};
