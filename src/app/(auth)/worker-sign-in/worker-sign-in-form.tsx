@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { normalizeWorkerAccessCode } from "./access-code";
-import { checkWorkerAccessCode, setWorkerPassword } from "./actions";
+import { checkWorkerAccessCode, resolveWorkerSignIn, setWorkerPassword } from "./actions";
 
 type SetupFeedback = { step?: "code" | "password"; error?: string };
 
@@ -32,7 +32,9 @@ export function WorkerSignInForm() {
         return "Enter your worker ID and password.";
       }
       try {
-        const { error } = await signIn.password({ identifier: workerId.toLowerCase(), password });
+        const identifier = await resolveWorkerSignIn(workerId);
+        if (!identifier) return "The worker ID or password could not be verified.";
+        const { error } = await signIn.password({ identifier, password });
         if (error) {
           if (isClerkAPIResponseError(error)) {
             const code = error.errors[0]?.code;
@@ -148,10 +150,10 @@ export function WorkerSignInForm() {
               id="workerId"
               name="workerId"
               autoComplete="username"
-              placeholder="EG-0001"
+              placeholder="EHS-IT-01"
               autoCapitalize="characters"
               spellCheck={false}
-              maxLength={7}
+              maxLength={129}
               required
               value={id}
               onChange={(event) => setId(event.target.value)}

@@ -3,23 +3,33 @@
 import { auth } from "@clerk/nextjs/server";
 import { isClerkAPIResponseError } from "@clerk/nextjs/errors";
 import { normalizeWorkerId } from "@/app/(dashboard)/workers/worker-id";
-import { redeemWorkerAccessCode, verifyWorkerAccessCode } from "@/server/services/worker-access";
+import {
+  getWorkerSignInIdentifier,
+  redeemWorkerAccessCode,
+  verifyWorkerAccessCode,
+} from "@/server/services/worker-access";
 import { normalizeWorkerAccessCode } from "./access-code";
 
 const accessCodeError =
   "This worker ID and code could not be verified. Check them or ask the Super Admin for a fresh code.";
+
+export async function resolveWorkerSignIn(value: string) {
+  const workerId = normalizeWorkerId(value);
+  if (!workerId || (await auth()).userId) return;
+  return getWorkerSignInIdentifier(workerId);
+}
 
 export async function checkWorkerAccessCode(formData: FormData) {
   if ((await auth()).userId) return { error: "Sign out before using a worker access code." };
 
   const workerId = normalizeWorkerId(formData.get("workerId"));
   const code = normalizeWorkerAccessCode(formData.get("accessCode"));
-  if (!workerId) return { error: "Enter a worker ID in the format EG-0001." };
+  if (!workerId) return { error: "Enter a worker ID in the format EHS-IT-01." };
   if (!code)
     return { error: "Enter the full activation or reset code provided by the Super Admin." };
 
   try {
-    const verified = await verifyWorkerAccessCode(Number(workerId.slice(3)), code);
+    const verified = await verifyWorkerAccessCode(workerId, code);
     return verified ? { verified: true } : { error: accessCodeError };
   } catch {
     console.error("Could not verify a worker access code.");
@@ -33,7 +43,7 @@ export async function setWorkerPassword(formData: FormData) {
   const workerId = normalizeWorkerId(formData.get("workerId"));
   const code = normalizeWorkerAccessCode(formData.get("accessCode"));
   const password = formData.get("password");
-  if (!workerId) return { error: "Enter a worker ID in the format EG-0001." };
+  if (!workerId) return { error: "Enter a worker ID in the format EHS-IT-01." };
   if (!code) {
     return { error: "Enter the full activation or reset code provided by the Super Admin." };
   }
@@ -43,7 +53,7 @@ export async function setWorkerPassword(formData: FormData) {
   if (password !== formData.get("confirmPassword")) return { error: "The passwords must match." };
 
   try {
-    const saved = await redeemWorkerAccessCode(Number(workerId.slice(3)), code, password);
+    const saved = await redeemWorkerAccessCode(workerId, code, password);
     if (!saved) return { error: accessCodeError, verifyAgain: true };
     return { saved: true };
   } catch (error) {

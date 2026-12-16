@@ -1,5 +1,6 @@
 import "server-only";
 import { and, asc, DrizzleQueryError, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { workerInitials } from "@/app/(dashboard)/workers/worker-id";
 import { auditLogs, branchMemberships, branches, users, workerProfiles } from "@/db/schema";
 import { requireSuperAdmin } from "@/server/auth/require-active-user";
 import { deleteWorkerPicture, getWorkerPictureUrl, uploadWorkerPicture } from "./worker-pictures";
@@ -9,11 +10,18 @@ export type WorkerRole = Exclude<(typeof users.$inferSelect)["role"], "SUPER_ADM
 const workerFields = {
   id: workerProfiles.userId,
   workerNumber: workerProfiles.workerNumber,
+  workerInitials: workerProfiles.workerInitials,
   fullName: workerProfiles.fullName,
   phoneNumber: workerProfiles.phoneNumber,
   pictureKey: workerProfiles.pictureKey,
   role: users.role,
   status: users.status,
+};
+
+const workerDetailFields = {
+  ...workerFields,
+  guarantorName: workerProfiles.guarantorName,
+  guarantorPhoneNumber: workerProfiles.guarantorPhoneNumber,
 };
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -41,7 +49,7 @@ export async function getWorker(id: string) {
 
   const { db } = await import("@/db");
   const [worker] = await db
-    .select(workerFields)
+    .select(workerDetailFields)
     .from(workerProfiles)
     .innerJoin(users, eq(users.id, workerProfiles.userId))
     .where(and(eq(workerProfiles.userId, id), ne(users.status, "INACTIVE")));
@@ -60,12 +68,16 @@ export async function enrollWorker(values: {
   id: string;
   fullName: string;
   phoneNumber: string;
+  guarantorName: string | null;
+  guarantorPhoneNumber: string | null;
   profilePicture?: File;
   role: WorkerRole;
   branchIds: string[];
 }) {
   const { id: actorId } = await requireSuperAdmin();
   const { id, fullName, phoneNumber, role, branchIds, profilePicture } = values;
+  const initials = workerInitials(fullName);
+  if (!initials) return "invalid-name";
   if (!uuidPattern.test(id)) return "save-failed";
   if (
     !branchIds.length ||
@@ -105,7 +117,16 @@ export async function enrollWorker(values: {
 
       const [{ workerNumber }] = await tx
         .insert(workerProfiles)
-        .values({ userId: id, fullName, phoneNumber, pictureKey, enrolledBy: actorId })
+        .values({
+          userId: id,
+          workerInitials: initials,
+          fullName,
+          phoneNumber,
+          guarantorName: values.guarantorName,
+          guarantorPhoneNumber: values.guarantorPhoneNumber,
+          pictureKey,
+          enrolledBy: actorId,
+        })
         .returning({ workerNumber: workerProfiles.workerNumber });
       await tx
         .insert(branchMemberships)
@@ -145,7 +166,7 @@ type Transaction = Parameters<Parameters<(typeof import("@/db"))["db"]["transact
 
 async function lockWorker(tx: Transaction, id: string) {
   const [worker] = await tx
-    .select(workerFields)
+    .select(workerDetailFields)
     .from(users)
     .innerJoin(workerProfiles, eq(workerProfiles.userId, users.id))
     .where(and(eq(users.id, id), ne(users.status, "INACTIVE"), ne(users.role, "SUPER_ADMIN")))
@@ -164,6 +185,8 @@ export async function editWorker(values: {
   id: string;
   fullName: string;
   phoneNumber: string;
+  guarantorName: string | null;
+  guarantorPhoneNumber: string | null;
   role: WorkerRole;
   profilePicture?: File;
 }) {
@@ -188,9 +211,13 @@ export async function editWorker(values: {
           .limit(2);
         if (assigned.length > 1) return { status: "cashier-branches" } as const;
       }
+      const guarantorChanged =
+        worker.guarantorName !== values.guarantorName ||
+        worker.guarantorPhoneNumber !== values.guarantorPhoneNumber;
       if (
         worker.fullName === fullName &&
         worker.phoneNumber === phoneNumber &&
+        !guarantorChanged &&
         worker.role === role &&
         !pictureKey
       ) {
@@ -202,6 +229,8 @@ export async function editWorker(values: {
         .set({
           fullName,
           phoneNumber,
+          guarantorName: values.guarantorName,
+          guarantorPhoneNumber: values.guarantorPhoneNumber,
           ...(pictureKey ? { pictureKey } : {}),
         })
         .where(eq(workerProfiles.userId, id));
@@ -216,6 +245,7 @@ export async function editWorker(values: {
           role,
           nameChanged: worker.fullName !== fullName,
           phoneChanged: worker.phoneNumber !== phoneNumber,
+          guarantorChanged,
           pictureChanged: Boolean(pictureKey),
         },
       });

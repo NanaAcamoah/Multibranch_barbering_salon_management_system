@@ -78,7 +78,14 @@ export function WorkerForm({
 }: {
   id: string;
   branches?: Branch[];
-  initial?: { fullName: string; phoneNumber: string; role: string; pictureUrl?: string };
+  initial?: {
+    fullName: string;
+    phoneNumber: string;
+    guarantorName: string | null;
+    guarantorPhoneNumber: string | null;
+    role: string;
+    pictureUrl?: string;
+  };
 }) {
   const pictureInput = useRef<HTMLInputElement>(null);
   const errorSummary = useRef<HTMLDivElement>(null);
@@ -98,6 +105,10 @@ export function WorkerForm({
   }, {});
   const [fullName, setFullName] = useState(initial?.fullName ?? "");
   const [phoneNumber, setPhoneNumber] = useState(initial?.phoneNumber ?? "");
+  const [guarantorName, setGuarantorName] = useState(initial?.guarantorName ?? "");
+  const [guarantorPhoneNumber, setGuarantorPhoneNumber] = useState(
+    initial?.guarantorPhoneNumber ?? "",
+  );
   const [role, setRole] = useState(initial?.role ?? "");
   const [branchIds, setBranchIds] = useState<string[]>([]);
   const errors = state.fieldErrors;
@@ -260,6 +271,49 @@ export function WorkerForm({
         </Select>
         {errors?.role && <FieldError id="role-error">{errors.role}</FieldError>}
       </div>
+      <fieldset className="grid gap-4 sm:grid-cols-2">
+        <legend className="mb-2 text-sm font-medium">Guarantor (optional)</legend>
+        <p className="text-muted-foreground text-sm sm:col-span-2">
+          Enter both details or leave both fields blank.
+        </p>
+        <div className="grid content-start gap-2">
+          <Label htmlFor="guarantorName">Guarantor name</Label>
+          <Input
+            id="guarantorName"
+            name="guarantorName"
+            autoComplete="off"
+            maxLength={120}
+            required={Boolean(guarantorPhoneNumber.trim())}
+            value={guarantorName}
+            onChange={(event) => setGuarantorName(event.target.value)}
+            aria-invalid={Boolean(errors?.guarantorName)}
+            aria-describedby={errors?.guarantorName ? "guarantorName-error" : undefined}
+          />
+          {errors?.guarantorName && (
+            <FieldError id="guarantorName-error">{errors.guarantorName}</FieldError>
+          )}
+        </div>
+        <div className="grid content-start gap-2">
+          <Label htmlFor="guarantorPhoneNumber">Guarantor phone number</Label>
+          <Input
+            id="guarantorPhoneNumber"
+            name="guarantorPhoneNumber"
+            type="tel"
+            autoComplete="off"
+            maxLength={32}
+            required={Boolean(guarantorName.trim())}
+            value={guarantorPhoneNumber}
+            onChange={(event) => setGuarantorPhoneNumber(event.target.value)}
+            aria-invalid={Boolean(errors?.guarantorPhoneNumber)}
+            aria-describedby={
+              errors?.guarantorPhoneNumber ? "guarantorPhoneNumber-error" : undefined
+            }
+          />
+          {errors?.guarantorPhoneNumber && (
+            <FieldError id="guarantorPhoneNumber-error">{errors.guarantorPhoneNumber}</FieldError>
+          )}
+        </div>
+      </fieldset>
       {!editing && (
         <BranchOptions
           branches={branches}

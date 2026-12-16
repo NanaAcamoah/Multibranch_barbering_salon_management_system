@@ -103,8 +103,12 @@ export const workerProfiles = pgTable(
       .primaryKey()
       .references(() => users.id),
     workerNumber: integer("worker_number").generatedAlwaysAsIdentity({ maxValue: 9999 }).unique(),
+    workerInitials: text("worker_initials").notNull(),
+    legacyWorkerId: text("legacy_worker_id"),
     fullName: text("full_name").notNull(),
     phoneNumber: text("phone_number").notNull(),
+    guarantorName: text("guarantor_name"),
+    guarantorPhoneNumber: text("guarantor_phone_number"),
     pictureKey: text("picture_key"),
     enrolledBy: uuid("enrolled_by")
       .notNull()
@@ -117,6 +121,12 @@ export const workerProfiles = pgTable(
     check(
       "worker_profiles_required_details",
       sql`btrim(${table.fullName}) <> '' AND btrim(${table.phoneNumber}) <> ''`,
+    ),
+    check(
+      "worker_profiles_guarantor_pair",
+      sql`(${table.guarantorName} IS NULL AND ${table.guarantorPhoneNumber} IS NULL) OR
+          (nullif(btrim(${table.guarantorName}), '') IS NOT NULL AND
+           nullif(btrim(${table.guarantorPhoneNumber}), '') IS NOT NULL)`,
     ),
     check(
       "worker_profiles_access_code_pair",
