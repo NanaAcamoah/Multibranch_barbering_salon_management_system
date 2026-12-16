@@ -104,7 +104,6 @@ export const workerProfiles = pgTable(
       .references(() => users.id),
     workerNumber: integer("worker_number").generatedAlwaysAsIdentity({ maxValue: 9999 }).unique(),
     workerInitials: text("worker_initials").notNull(),
-    legacyWorkerId: text("legacy_worker_id"),
     fullName: text("full_name").notNull(),
     phoneNumber: text("phone_number").notNull(),
     guarantorName: text("guarantor_name"),

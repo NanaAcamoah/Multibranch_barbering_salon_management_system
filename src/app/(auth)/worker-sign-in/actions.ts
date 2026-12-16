@@ -3,21 +3,11 @@
 import { auth } from "@clerk/nextjs/server";
 import { isClerkAPIResponseError } from "@clerk/nextjs/errors";
 import { normalizeWorkerId } from "@/app/(dashboard)/workers/worker-id";
-import {
-  getWorkerSignInIdentifier,
-  redeemWorkerAccessCode,
-  verifyWorkerAccessCode,
-} from "@/server/services/worker-access";
+import { redeemWorkerAccessCode, verifyWorkerAccessCode } from "@/server/services/worker-access";
 import { normalizeWorkerAccessCode } from "./access-code";
 
 const accessCodeError =
   "This worker ID and code could not be verified. Check them or ask the Super Admin for a fresh code.";
-
-export async function resolveWorkerSignIn(value: string) {
-  const workerId = normalizeWorkerId(value);
-  if (!workerId || (await auth()).userId) return;
-  return getWorkerSignInIdentifier(workerId);
-}
 
 export async function checkWorkerAccessCode(formData: FormData) {
   if ((await auth()).userId) return { error: "Sign out before using a worker access code." };

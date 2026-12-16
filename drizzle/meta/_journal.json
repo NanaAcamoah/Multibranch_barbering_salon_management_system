@@ -71,6 +71,13 @@
       "when": 1797383525678,
       "tag": "0009_worker_id_initials",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797384517655,
+      "tag": "0010_remove_legacy_worker_ids",
+      "breakpoints": true
     }
   ]
 }

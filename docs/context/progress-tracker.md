@@ -35,6 +35,8 @@
 
 ## Documentation updates
 
+- Retired previous worker IDs for sign-in, activation and password reset. Updated all three linked Clerk development usernames without changing passwords. Verified each EHS username resolves to its original account and each prior username is absent. Applied migration 0010 to Neon development. Form tests with simulated Clerk and temporary database tests confirmed rejection of old IDs without consuming valid codes. Live browser sign-in verification is pending.
+
 - Changed worker IDs to `EHS-IT-01` format. Migrated and checked three existing profiles in Neon development, preserving their numbers and prior sign-in IDs. The next number is 04. Tests on temporary tables with simulated Clerk accounts covered matching initials, name edits, sign-in mapping, activation, password resets and rejection of incorrect IDs. Live browser sign-in verification is pending.
 
 - Added optional guarantor name and phone number to worker enrollment, editing and details. Applied the migration to Neon development. Tests on temporary tables covered enrollment with and without a guarantor, incomplete and invalid entries, edits, removal and audit privacy. Browser verification is pending.

@@ -14,28 +14,11 @@ function hashCode(code: string) {
   return createHash("sha256").update(code).digest("hex");
 }
 
-function matchWorkerId(workerId: string) {
-  if (workerId.startsWith("EG-")) return eq(workerProfiles.legacyWorkerId, workerId);
+function matchAccessCode(workerId: string, code: string) {
   const [, initials, number] = workerId.split("-");
   return and(
     eq(workerProfiles.workerNumber, Number(number)),
     eq(workerProfiles.workerInitials, initials),
-  );
-}
-
-export async function getWorkerSignInIdentifier(workerId: string) {
-  const { db } = await import("@/db");
-  const [profile] = await db
-    .select({ legacyWorkerId: workerProfiles.legacyWorkerId })
-    .from(workerProfiles)
-    .where(matchWorkerId(workerId));
-  if (!profile) return;
-  return (profile.legacyWorkerId ?? workerId).toLowerCase();
-}
-
-function matchAccessCode(workerId: string, code: string) {
-  return and(
-    matchWorkerId(workerId),
     eq(workerProfiles.accessCodeHash, hashCode(code)),
     gt(workerProfiles.accessCodeExpiresAt, sql`clock_timestamp()`),
   );
@@ -46,11 +29,7 @@ function findWorkerForAccessCode(
   codeMatch: ReturnType<typeof matchAccessCode>,
 ) {
   return db
-    .select({
-      id: users.id,
-      clerkUserId: users.clerkUserId,
-      legacyWorkerId: workerProfiles.legacyWorkerId,
-    })
+    .select({ id: users.id, clerkUserId: users.clerkUserId })
     .from(users)
     .innerJoin(workerProfiles, eq(workerProfiles.userId, users.id))
     .where(
@@ -146,13 +125,14 @@ export async function redeemWorkerAccessCode(workerId: string, code: string, pas
     const {
       data: [existing],
     } = await clerk.users.getUserList({ externalId: [externalId] });
+    const username = workerId.toLowerCase();
     const identity = existing
-      ? await clerk.users.updateUser(existing.id, { password, signOutOfOtherSessions: true })
-      : await clerk.users.createUser({
-          externalId,
-          username: (worker.legacyWorkerId ?? workerId).toLowerCase(),
+      ? await clerk.users.updateUser(existing.id, {
+          username,
           password,
-        });
+          signOutOfOtherSessions: true,
+        })
+      : await clerk.users.createUser({ externalId, username, password });
 
     await tx
       .update(users)
