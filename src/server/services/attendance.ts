@@ -2,12 +2,13 @@
 import { and, asc, desc, eq, exists, gt, isNull, lte, or } from "drizzle-orm";
 import { attendance, auditLogs, branchMemberships, branches, workerProfiles } from "@/db/schema";
 import { requireActiveUser } from "@/server/auth/require-active-user";
+import { getBranchContext } from "./branches";
 
 const uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 export const attendanceRadiusMeters = 5;
 
 type CheckIn =
-  | { kind: "clock-in"; branchId: string; latitude: number; longitude: number }
+  | { kind: "clock-in"; latitude: number; longitude: number }
   | { kind: "request"; branchId: string; arrivedAt: string; reason: string };
 
 export async function getAttendancePage(dayFilter?: string) {
@@ -39,49 +40,28 @@ export async function getAttendancePage(dayFilter?: string) {
       .orderBy(desc(attendance.day), desc(attendance.createdAt))
       .limit(30),
     db
-      .select({
-        id: branches.id,
-        name: branches.name,
-        status: branches.status,
-        endedAt: branchMemberships.endedAt,
-        startedAt: branchMemberships.startedAt,
-        latitude: branches.attendanceLatitude,
-      })
+      .selectDistinct({ id: branches.id, name: branches.name })
       .from(branchMemberships)
       .innerJoin(branches, eq(branches.id, branchMemberships.branchId))
-      .where(eq(branchMemberships.userId, id))
+      .where(and(eq(branchMemberships.userId, id), lte(branchMemberships.startedAt, now)))
       .orderBy(asc(branches.name)),
     role === "MANAGER" ? listBranchAttendance(day, id) : [],
   ]);
-
-  const options = new Map<
-    string,
-    { id: string; name: string; active: boolean; configured: boolean }
-  >();
-  for (const branch of assignments) {
-    const active = branch.status === "ACTIVE" && !branch.endedAt && branch.startedAt <= now;
-    const previous = options.get(branch.id);
-    if (previous?.active) continue;
-    options.set(branch.id, {
-      id: branch.id,
-      name: branch.name,
-      active,
-      configured: branch.latitude !== null,
-    });
-  }
 
   return {
     today,
     day,
     rows,
     own,
-    assignments: Array.from(options.values()),
+    assignments,
     canReview: role === "MANAGER",
     isOwner: false,
   };
 }
 
 async function listBranchAttendance(day: string, managerId?: string) {
+  const { selected } = await getBranchContext();
+  if (managerId && !selected) return [];
   const { db } = await import("@/db");
   const managerScope = managerId
     ? exists(
@@ -112,7 +92,13 @@ async function listBranchAttendance(day: string, managerId?: string) {
     .from(attendance)
     .innerJoin(workerProfiles, eq(workerProfiles.userId, attendance.userId))
     .innerJoin(branches, eq(branches.id, attendance.branchId))
-    .where(and(or(eq(attendance.day, day), eq(attendance.status, "PENDING")), managerScope))
+    .where(
+      and(
+        or(eq(attendance.day, day), eq(attendance.status, "PENDING")),
+        managerScope,
+        selected ? eq(attendance.branchId, selected.id) : undefined,
+      ),
+    )
     .orderBy(asc(branches.name), asc(attendance.arrivedAt));
 }
 
@@ -140,8 +126,8 @@ function distanceMeters(
 
 export async function submitAttendance(input: CheckIn) {
   const { id, role } = await requireActiveUser();
-  if (role === "SUPER_ADMIN") return "Only assigned staff can clock in or request a correction.";
-  if (!uuidPattern.test(input.branchId)) return "Choose a branch.";
+  if (role === "SUPER_ADMIN") return "Only staff can clock in or request a correction.";
+  if (input.kind === "request" && !uuidPattern.test(input.branchId)) return "Choose a branch.";
   const now = new Date();
   const arrivedAt = input.kind === "request" ? parseArrival(input.arrivedAt) : now;
   const reason = input.kind === "request" ? input.reason.trim() : null;
@@ -153,53 +139,60 @@ export async function submitAttendance(input: CheckIn) {
   const { db } = await import("@/db");
   return db
     .transaction(async (tx) => {
-      const [branch] = await tx
-        .select({
-          status: branches.status,
-          latitude: branches.attendanceLatitude,
-          longitude: branches.attendanceLongitude,
-        })
-        .from(branches)
-        .where(eq(branches.id, input.branchId))
-        .for("share");
-      const [assignment] = await tx
-        .select({ id: branchMemberships.id })
-        .from(branchMemberships)
-        .where(
-          and(
-            eq(branchMemberships.userId, id),
-            eq(branchMemberships.branchId, input.branchId),
-            lte(branchMemberships.startedAt, arrivedAt),
-            input.kind === "clock-in"
-              ? isNull(branchMemberships.endedAt)
-              : or(isNull(branchMemberships.endedAt), gt(branchMemberships.endedAt, arrivedAt)),
-          ),
-        )
-        .limit(1)
-        .for("share");
-      if (!branch || !assignment)
-        return "You were not assigned to this branch at the arrival time.";
-
+      let branchId: string | undefined;
       if (input.kind === "clock-in") {
-        if (branch.status !== "ACTIVE") return "This branch is inactive.";
-        if (branch.latitude === null || branch.longitude === null)
-          return "This branch’s check-in location has not been set.";
         const { latitude, longitude } = input;
         if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) {
           return "Couldn’t determine your location. Move closer to the shop entrance and try again.";
         }
-        const distance = distanceMeters(latitude, longitude, branch.latitude, branch.longitude);
-        // Allow for floating-point error at the inclusive boundary (one ten-millionth of a metre).
-        if (distance > attendanceRadiusMeters + 1e-7) {
-          return `Your phone places you outside the ${attendanceRadiusMeters}-metre check-in area. Move closer to the shop and try again, or request a missed check-in below.`;
+        // A visit never changes a worker’s assignments.
+        const shops = await tx
+          .select({
+            id: branches.id,
+            latitude: branches.attendanceLatitude,
+            longitude: branches.attendanceLongitude,
+          })
+          .from(branches)
+          .where(eq(branches.status, "ACTIVE"))
+          .orderBy(asc(branches.id))
+          .for("share");
+        let nearest = Infinity;
+        for (const shop of shops) {
+          if (shop.latitude === null || shop.longitude === null) continue;
+          const distance = distanceMeters(latitude, longitude, shop.latitude, shop.longitude);
+          if (distance < nearest) {
+            nearest = distance;
+            branchId = shop.id;
+          }
         }
+        if (!branchId) return "No active shop has a saved location. Contact the Super Admin.";
+        // Allow for floating-point error at the inclusive boundary.
+        if (nearest > attendanceRadiusMeters + 1e-7) {
+          return `Move within ${attendanceRadiusMeters} metres of an active shop and try again.`;
+        }
+      } else {
+        branchId = input.branchId;
+        const [assignment] = await tx
+          .select({ id: branchMemberships.id })
+          .from(branchMemberships)
+          .where(
+            and(
+              eq(branchMemberships.userId, id),
+              eq(branchMemberships.branchId, branchId),
+              lte(branchMemberships.startedAt, arrivedAt),
+              or(isNull(branchMemberships.endedAt), gt(branchMemberships.endedAt, arrivedAt)),
+            ),
+          )
+          .limit(1)
+          .for("share");
+        if (!assignment) return "You were not assigned to this branch at the arrival time.";
       }
 
       const status = input.kind === "clock-in" ? "CLOCKED_IN" : "PENDING";
       const day = arrivedAt.toISOString().slice(0, 10);
       const [record] = await tx
         .insert(attendance)
-        .values({ userId: id, branchId: input.branchId, day, arrivedAt, status, reason })
+        .values({ userId: id, branchId, day, arrivedAt, status, reason })
         .onConflictDoNothing()
         .returning({ id: attendance.id });
       if (!record) return "An arrival or pending correction already exists for this day.";
@@ -208,7 +201,7 @@ export async function submitAttendance(input: CheckIn) {
         actorId: id,
         entityType: "ATTENDANCE",
         entityId: record.id,
-        branchId: input.branchId,
+        branchId,
         action:
           input.kind === "clock-in" ? "ATTENDANCE_CLOCKED_IN" : "ATTENDANCE_CORRECTION_REQUESTED",
         newValues: { arrivedAt, status },

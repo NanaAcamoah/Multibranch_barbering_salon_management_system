@@ -51,6 +51,12 @@ Record the reason an existing primitive cannot satisfy a requirement before intr
 
 ## Maintenance
 
+- The header branch selector loads its options after the server resolves the signed-in account and request cookies. Its controls and permissions are unchanged.
+
+- The dashboard header shows the current branch on Dashboard, Barbers and Attendance. The Super Admin can select any branch or All branches. Managers and barbers with multiple active assignments use the same Select. The previous content is hidden while the selection changes. Branch administration keeps its own directory filter.
+- The Barbers directory uses the shared worker avatar and a barber profile with contact details, status, employment start date and assignment history. Managers see active barbers and history for the selected assigned branch. The Super Admin can edit a profile through Edit worker. Barbers see their own profile on the dashboard.
+- Live clock-in automatically uses the nearest active shop within 5 metres. The branch selector inside the attendance form is only for missed check-ins.
+
 - Attendance is available in the dashboard sidebar. The staff page reuses Button, Select, Input and Textarea for location check-in and missed arrival requests. Owners and managers see daily arrivals and pending requests in their authorized scope.
 - Branch setup and worker check-in both use the best available reading within 20 seconds. Staff can clock in at a reported distance of up to 5 metres from the saved shop location. Outside that area, the form asks staff to move closer and try again or request a missed check-in.
 - On both branch forms, **Use my location** selects the device location even when the map is open. Saving the branch applies the selection. New branches require a location. The optional **Location name** field accepts a street, neighbourhood or town. Editing the name leaves the pin in place.
@@ -71,7 +77,7 @@ Record the reason an existing primitive cannot satisfy a requirement before intr
 - Enrollment and editing start with a circular avatar preview and a photo button for JPEG, PNG, or WebP images up to 5 MB. The form explains that anyone with the photo link can view it. The detail page shows the avatar, worker ID and current assignments. Changes to branch assignments are made on the edit page. See the [UploadThing setup](library-docs.md#uploadthing) for storage settings.
 - Enrollment accepts an optional photo, surfaces save errors above the form, and opens the saved profile with a success message and worker ID. A failed photo upload can be retried or skipped without re-entering the worker's details.
 - Enrollment and editing include an optional Guarantor section with name and phone inputs. Both fields must be filled or cleared together. The worker detail page shows the saved values or “Not provided” for each field.
-- The worker directory, profile, enrollment confirmation and access code panel display IDs such as `EHS-IT-01`. The worker sign-in and password setup forms use the same example and accept lowercase input. Existing workers can also use their previous `EG-` IDs.
+- The worker directory, profile, enrollment confirmation and access code panel display IDs such as `EHS-IT-01`. Worker sign-in, activation and password reset accept only EHS IDs, including lowercase input. An invalid ID shows the expected format.
 - The staff portal links to `/worker-sign-in`. For setup and reset, workers verify their ID and one-time code before the new password fields appear. The password must contain 8 to 64 characters. An eye icon in the password field shows or hides the password. The Super Admin generates the 12-character code from the worker detail page.
 - The avatar picker announces when a photo is selected or uploading. The worker profile confirms when the uploaded photo has been saved.
 - Use `bunx --bun shadcn@latest add <component>` for missing primitives.

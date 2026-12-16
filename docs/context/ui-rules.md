@@ -65,7 +65,8 @@ Use Lucide icons, active route indicators and meaningful pending counts. Hide un
 ## 6. Branch context
 
 - Super Admin can select individual branches or All Branches; managers can select only assigned branches.
-- Barbers and cashiers see their assigned branch without an unnecessary selector.
+- Barbers and managers with multiple active assignments can switch between them. Staff with one active assignment see the branch name. Cashiers cannot switch.
+- Clock-in uses the nearest active shop within 5 metres, independent of the header selection.
 - Use Select or Combobox; support search for long branch lists.
 - On branch changes, mask old branch data until the new authorized data is ready. Preserve selection where appropriate.
 - Require a specific eligible branch for haircut and expense creation; All Branches is a reporting context only.

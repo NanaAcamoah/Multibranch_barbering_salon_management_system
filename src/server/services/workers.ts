@@ -1,7 +1,14 @@
 import "server-only";
 import { and, asc, DrizzleQueryError, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { workerInitials } from "@/app/(dashboard)/workers/worker-id";
-import { auditLogs, branchMemberships, branches, users, workerProfiles } from "@/db/schema";
+import {
+  auditLogs,
+  barberProfiles,
+  branchMemberships,
+  branches,
+  users,
+  workerProfiles,
+} from "@/db/schema";
 import { requireSuperAdmin } from "@/server/auth/require-active-user";
 import { deleteWorkerPicture, getWorkerPictureUrl, uploadWorkerPicture } from "./worker-pictures";
 
@@ -20,6 +27,7 @@ const workerFields = {
 
 const workerDetailFields = {
   ...workerFields,
+  employmentStartDate: barberProfiles.employmentStartDate,
   guarantorName: workerProfiles.guarantorName,
   guarantorPhoneNumber: workerProfiles.guarantorPhoneNumber,
 };
@@ -52,6 +60,7 @@ export async function getWorker(id: string) {
     .select(workerDetailFields)
     .from(workerProfiles)
     .innerJoin(users, eq(users.id, workerProfiles.userId))
+    .leftJoin(barberProfiles, eq(barberProfiles.userId, users.id))
     .where(and(eq(workerProfiles.userId, id), ne(users.status, "INACTIVE")));
   if (!worker) return;
 
@@ -66,6 +75,7 @@ export async function getWorker(id: string) {
 
 export async function enrollWorker(values: {
   id: string;
+  employmentStartDate: string | null;
   fullName: string;
   phoneNumber: string;
   guarantorName: string | null;
@@ -128,6 +138,11 @@ export async function enrollWorker(values: {
           enrolledBy: actorId,
         })
         .returning({ workerNumber: workerProfiles.workerNumber });
+      if (role === "BARBER") {
+        await tx
+          .insert(barberProfiles)
+          .values({ userId: id, employmentStartDate: values.employmentStartDate });
+      }
       await tx
         .insert(branchMemberships)
         .values(branchIds.map((branchId) => ({ userId: id, branchId, startedBy: actorId })));
@@ -169,6 +184,7 @@ async function lockWorker(tx: Transaction, id: string) {
     .select(workerDetailFields)
     .from(users)
     .innerJoin(workerProfiles, eq(workerProfiles.userId, users.id))
+    .leftJoin(barberProfiles, eq(barberProfiles.userId, users.id))
     .where(and(eq(users.id, id), ne(users.status, "INACTIVE"), ne(users.role, "SUPER_ADMIN")))
     .for("update", { of: users });
   return worker;
@@ -183,6 +199,7 @@ async function assignmentChangeTime(tx: Transaction) {
 
 export async function editWorker(values: {
   id: string;
+  employmentStartDate: string | null;
   fullName: string;
   phoneNumber: string;
   guarantorName: string | null;
@@ -214,10 +231,13 @@ export async function editWorker(values: {
       const guarantorChanged =
         worker.guarantorName !== values.guarantorName ||
         worker.guarantorPhoneNumber !== values.guarantorPhoneNumber;
+      const startDateChanged =
+        role === "BARBER" && worker.employmentStartDate !== values.employmentStartDate;
       if (
         worker.fullName === fullName &&
         worker.phoneNumber === phoneNumber &&
         !guarantorChanged &&
+        !startDateChanged &&
         worker.role === role &&
         !pictureKey
       ) {
@@ -235,6 +255,13 @@ export async function editWorker(values: {
         })
         .where(eq(workerProfiles.userId, id));
       await tx.update(users).set({ role, updatedAt: new Date() }).where(eq(users.id, id));
+      if (role === "BARBER" && (worker.role !== role || startDateChanged)) {
+        const employmentStartDate = values.employmentStartDate;
+        await tx
+          .insert(barberProfiles)
+          .values({ userId: id, employmentStartDate })
+          .onConflictDoUpdate({ target: barberProfiles.userId, set: { employmentStartDate } });
+      }
       await tx.insert(auditLogs).values({
         actorId,
         action: "WORKER_UPDATED",
@@ -246,6 +273,7 @@ export async function editWorker(values: {
           nameChanged: worker.fullName !== fullName,
           phoneChanged: worker.phoneNumber !== phoneNumber,
           guarantorChanged,
+          startDateChanged,
           pictureChanged: Boolean(pictureKey),
         },
       });

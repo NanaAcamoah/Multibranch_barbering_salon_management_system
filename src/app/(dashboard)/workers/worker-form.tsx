@@ -80,6 +80,7 @@ export function WorkerForm({
   branches?: Branch[];
   initial?: {
     fullName: string;
+    employmentStartDate: string | null;
     phoneNumber: string;
     guarantorName: string | null;
     guarantorPhoneNumber: string | null;
@@ -110,6 +111,7 @@ export function WorkerForm({
     initial?.guarantorPhoneNumber ?? "",
   );
   const [role, setRole] = useState(initial?.role ?? "");
+  const [startDate, setStartDate] = useState(initial?.employmentStartDate ?? "");
   const [branchIds, setBranchIds] = useState<string[]>([]);
   const errors = state.fieldErrors;
   const avatarError =
@@ -271,6 +273,23 @@ export function WorkerForm({
         </Select>
         {errors?.role && <FieldError id="role-error">{errors.role}</FieldError>}
       </div>
+      {role === "BARBER" && (
+        <div className="grid gap-2">
+          <Label htmlFor="employmentStartDate">Employment start date (optional)</Label>
+          <Input
+            id="employmentStartDate"
+            name="employmentStartDate"
+            type="date"
+            value={startDate}
+            onChange={(event) => setStartDate(event.target.value)}
+            aria-invalid={Boolean(errors?.employmentStartDate)}
+            aria-describedby={errors?.employmentStartDate ? "start-date-error" : undefined}
+          />
+          {errors?.employmentStartDate && (
+            <FieldError id="start-date-error">{errors.employmentStartDate}</FieldError>
+          )}
+        </div>
+      )}
       <fieldset className="grid gap-4 sm:grid-cols-2">
         <legend className="mb-2 text-sm font-medium">Guarantor (optional)</legend>
         <p className="text-muted-foreground text-sm sm:col-span-2">

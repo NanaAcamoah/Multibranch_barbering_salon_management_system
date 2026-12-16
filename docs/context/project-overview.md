@@ -152,9 +152,9 @@ Barbers can view their own deductions, including the amount, reason and effectiv
 
 ### 5.13 Staff attendance
 
-Staff sign in to the web portal and check in from a phone at an assigned branch. The server checks the submitted location against the branch’s configured coordinates and records the server arrival time against the Ghana business date. Staff can clock in when their reported location is 5 metres or less from the saved shop location. The phone’s estimated accuracy does not determine eligibility. Staff coordinates are used for the check and discarded afterward.
+Staff can clock in from a phone at any active branch, regardless of their assignments or selected branch. The server records the arrival at the nearest saved shop location within 5 metres, including the boundary, using server time and the Ghana business date. The phone’s estimated accuracy does not determine eligibility. Staff coordinates are used for the check and discarded afterward. Clocking in leaves branch permissions and assignments unchanged.
 
-Staff can see recent arrivals or request a missed check-in with the actual arrival time and a reason. Each worker has one recorded arrival or pending request per business day. The Super Admin can review all branches, and managers can review their currently assigned branches. A manager’s own request requires a different reviewer. Review decisions are audited. The first release covers arrivals. Shift scheduling, lateness, absences and clock-out are future enhancements.
+Staff can see recent arrivals or request a missed check-in with the actual arrival time and a reason for a branch where they were assigned at that time. Each worker has one recorded arrival or pending request per business day. The Super Admin can review all branches, and managers can review their currently assigned branches. A manager’s own request requires a different reviewer. Review decisions are audited. The first release covers arrivals. Shift scheduling, lateness, absences and clock-out are future enhancements.
 
 ## 6. Dashboards and reporting
 
