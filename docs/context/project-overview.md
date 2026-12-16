@@ -72,9 +72,11 @@ The owner can select any branch or All Branches. Managers and barbers can switch
 
 ### 5.4 Worker enrollment
 
-Only the Super Admin can enroll a worker. The Super Admin enters the worker's full name and phone number, selects their role and sets their initial branch assignments. The profile picture can be added during enrollment or later. The confirmation shows a worker ID with the `EG-` prefix and four digits, such as `EG-0001`. This ID stays with the worker across branches. Managers and barbers may have more than one current branch assignment. Cashiers can rotate by ending their current assignment and starting another. The Super Admin gives the worker their ID and an activation code. The worker uses the code to set a password before accessing protected features.
+Only the Super Admin can enroll a worker. The Super Admin enters the worker's full name and phone number, selects their role and sets their initial branch assignments. The profile picture can be added during enrollment or later. The confirmation shows a worker ID such as `EHS-IT-01` for Ibrahim Tetteh. It combines the studio prefix, initials at enrollment and a unique number starting at 01. The ID stays with the worker across branches and name changes. Managers and barbers may have more than one current branch assignment. Cashiers can rotate by ending their current assignment and starting another. The Super Admin gives the worker their ID and an activation code. The worker uses the code to set a password before accessing protected features.
 
 The Super Admin can view and edit workers from the directory. Deleting a worker permanently removes their local account, profile and branch assignments. The audit log retains the deletion event. A worker referenced by other records cannot be deleted while those references exist.
+
+The Super Admin can add a guarantor during enrollment or later from Edit worker. A guarantor requires a full name and phone number. The Super Admin can view both on the worker profile and clear both to remove the contact.
 
 Account statuses are `PENDING`, `ACTIVE`, `REJECTED`, `SUSPENDED` and `INACTIVE`. Record which Super Admin enrolled the worker and when. Save the enrollment and initial assignments together.
 

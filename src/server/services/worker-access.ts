@@ -6,7 +6,6 @@ import {
   workerAccessCodeAlphabet,
   workerAccessCodeLength,
 } from "@/app/(auth)/worker-sign-in/access-code";
-import { formatWorkerId } from "@/app/(dashboard)/workers/worker-id";
 import { auditLogs, users, workerProfiles } from "@/db/schema";
 import { requireSuperAdmin } from "@/server/auth/require-active-user";
 import { workerClerkExternalId } from "@/server/auth/sync-clerk-user";
@@ -15,9 +14,28 @@ function hashCode(code: string) {
   return createHash("sha256").update(code).digest("hex");
 }
 
-function matchAccessCode(workerNumber: number, code: string) {
+function matchWorkerId(workerId: string) {
+  if (workerId.startsWith("EG-")) return eq(workerProfiles.legacyWorkerId, workerId);
+  const [, initials, number] = workerId.split("-");
   return and(
-    eq(workerProfiles.workerNumber, workerNumber),
+    eq(workerProfiles.workerNumber, Number(number)),
+    eq(workerProfiles.workerInitials, initials),
+  );
+}
+
+export async function getWorkerSignInIdentifier(workerId: string) {
+  const { db } = await import("@/db");
+  const [profile] = await db
+    .select({ legacyWorkerId: workerProfiles.legacyWorkerId })
+    .from(workerProfiles)
+    .where(matchWorkerId(workerId));
+  if (!profile) return;
+  return (profile.legacyWorkerId ?? workerId).toLowerCase();
+}
+
+function matchAccessCode(workerId: string, code: string) {
+  return and(
+    matchWorkerId(workerId),
     eq(workerProfiles.accessCodeHash, hashCode(code)),
     gt(workerProfiles.accessCodeExpiresAt, sql`clock_timestamp()`),
   );
@@ -28,7 +46,11 @@ function findWorkerForAccessCode(
   codeMatch: ReturnType<typeof matchAccessCode>,
 ) {
   return db
-    .select({ id: users.id, clerkUserId: users.clerkUserId })
+    .select({
+      id: users.id,
+      clerkUserId: users.clerkUserId,
+      legacyWorkerId: workerProfiles.legacyWorkerId,
+    })
     .from(users)
     .innerJoin(workerProfiles, eq(workerProfiles.userId, users.id))
     .where(
@@ -41,9 +63,9 @@ function findWorkerForAccessCode(
     );
 }
 
-export async function verifyWorkerAccessCode(workerNumber: number, code: string) {
+export async function verifyWorkerAccessCode(workerId: string, code: string) {
   const { db } = await import("@/db");
-  const [worker] = await findWorkerForAccessCode(db, matchAccessCode(workerNumber, code));
+  const [worker] = await findWorkerForAccessCode(db, matchAccessCode(workerId, code));
   return Boolean(worker);
 }
 
@@ -97,9 +119,9 @@ export async function issueWorkerAccessCode(workerId: string) {
     });
 }
 
-export async function redeemWorkerAccessCode(workerNumber: number, code: string, password: string) {
+export async function redeemWorkerAccessCode(workerId: string, code: string, password: string) {
   const { db } = await import("@/db");
-  const codeMatch = matchAccessCode(workerNumber, code);
+  const codeMatch = matchAccessCode(workerId, code);
 
   return db.transaction(async (tx) => {
     const [worker] = await findWorkerForAccessCode(tx, codeMatch).for("update", { of: users });
@@ -128,7 +150,7 @@ export async function redeemWorkerAccessCode(workerNumber: number, code: string,
       ? await clerk.users.updateUser(existing.id, { password, signOutOfOtherSessions: true })
       : await clerk.users.createUser({
           externalId,
-          username: formatWorkerId(workerNumber).toLowerCase(),
+          username: (worker.legacyWorkerId ?? workerId).toLowerCase(),
           password,
         });
 

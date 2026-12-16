@@ -17,7 +17,7 @@ async function WorkerDetails({ params, searchParams }: PageProps<"/workers/[work
   if (!worker) notFound();
 
   const assignedBranches = branches.filter(({ id }) => worker.branchIds.includes(id));
-  const workerIdLabel = formatWorkerId(worker.workerNumber);
+  const workerIdLabel = formatWorkerId(worker.workerInitials, worker.workerNumber);
   const photoUploaded = photo === "uploaded" && Boolean(worker.pictureUrl);
   return (
     <div className="max-w-2xl space-y-6">
@@ -64,6 +64,16 @@ async function WorkerDetails({ params, searchParams }: PageProps<"/workers/[work
           <dt className="text-muted-foreground">Account status</dt>
           <dd className="font-medium capitalize">
             {worker.status === "PENDING" ? "Awaiting sign-in setup" : worker.status.toLowerCase()}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Guarantor name</dt>
+          <dd className="font-medium wrap-anywhere">{worker.guarantorName ?? "Not provided"}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Guarantor phone number</dt>
+          <dd className="font-medium wrap-anywhere">
+            {worker.guarantorPhoneNumber ?? "Not provided"}
           </dd>
         </div>
         <div className="sm:col-span-2">

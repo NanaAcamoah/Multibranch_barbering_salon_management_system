@@ -57,6 +57,20 @@
       "when": 1797191638795,
       "tag": "0007_attendance",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797382782675,
+      "tag": "0008_worker_guarantor",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797383525678,
+      "tag": "0009_worker_id_initials",
+      "breakpoints": true
     }
   ]
 }
