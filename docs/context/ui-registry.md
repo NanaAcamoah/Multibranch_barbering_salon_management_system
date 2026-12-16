@@ -51,6 +51,8 @@ Record the reason an existing primitive cannot satisfy a requirement before intr
 
 ## Maintenance
 
+- The header branch selector loads its options after the server resolves the signed-in account and request cookies. Its controls and permissions are unchanged.
+
 - The dashboard header shows the current branch on Dashboard, Barbers and Attendance. The Super Admin can select any branch or All branches. Managers and barbers with multiple active assignments use the same Select. The previous content is hidden while the selection changes. Branch administration keeps its own directory filter.
 - The Barbers directory uses the shared worker avatar and a barber profile with contact details, status, employment start date and assignment history. Managers see active barbers and history for the selected assigned branch. The Super Admin can edit a profile through Edit worker. Barbers see their own profile on the dashboard.
 - Live clock-in automatically uses the nearest active shop within 5 metres. The branch selector inside the attendance form is only for missed check-ins.

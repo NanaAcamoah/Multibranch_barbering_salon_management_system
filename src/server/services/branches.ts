@@ -37,11 +37,9 @@ const branchIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 export const branchPinLabel = "Pinned on map";
 
 export const getBranchContext = cache(async function getBranchContext() {
-  const [account, store, { db }] = await Promise.all([
-    requireActiveUser(),
-    cookies(),
-    import("@/db"),
-  ]);
+  const [account, store] = await Promise.all([requireActiveUser(), cookies()]);
+  // Keep database initialization out of build-time prerendering.
+  const { db } = await import("@/db");
   const owner = account.role === "SUPER_ADMIN";
   const query = db
     .select({ id: branches.id, name: branches.name, code: branches.code, status: branches.status })

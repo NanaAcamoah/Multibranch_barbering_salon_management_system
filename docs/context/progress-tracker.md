@@ -36,6 +36,8 @@
 
 ## Documentation updates
 
+- Fixed the PR and preview build failure on `/barbers`. Branch selection now waits for the authenticated request before loading the database client. Prerendering can run without `DATABASE_URL`. Protected requests still require the database connection.
+
 - Applied migration 0011 to Neon development and verified existing barbers have profiles. Enrollment and role changes maintain the profile. Branch selection is scoped to each account. The owner may select all branches. Managers see active barbers in the selected assigned branch. Barbers see their own profile and history.
 - Live clock-in records the closest active shop within 5 metres regardless of assignment. It preserves the selected branch and access rights. Missed check-ins still require a valid assignment at the arrival time. Checks with temporary tables and simulated users and locations covered enrollment, edits, branch switching, ended assignments, directory and review scope, inactive shops, the 5-metre boundary, duplicate arrivals and audit writes. Lint, TypeScript and the production build passed. Browser and on-site phone checks remain pending.
 
