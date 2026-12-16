@@ -1,7 +1,16 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { type ReactNode, useState, useTransition } from "react";
+import { switchBranch } from "@/app/(dashboard)/branches/actions";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -20,7 +29,14 @@ function AppBreadcrumbs() {
   const workers = pathname === "/workers" || pathname.startsWith("/workers/");
   const attendance = pathname === "/attendance";
   const sectionHref = workers ? "/workers" : "/branches";
-  const sectionLabel = attendance ? "Attendance" : workers ? "Workers" : "Branches";
+  const sectionLabel =
+    pathname === "/barbers"
+      ? "Barbers"
+      : attendance
+        ? "Attendance"
+        : workers
+          ? "Workers"
+          : "Branches";
   const detail = pathname.startsWith(`${sectionHref}/`);
   const detailLabel = workers
     ? pathname === "/workers/new"
@@ -72,16 +88,42 @@ function AppBreadcrumbs() {
 }
 
 export function AppHeader({
+  branches,
+  selectedBranch,
+  owner,
+  canSwitch,
   roleLabel,
   accountMenu,
 }: {
+  branches: { id: string; name: string; code: string; status: "ACTIVE" | "INACTIVE" }[];
+  selectedBranch?: string;
+  owner: boolean;
+  canSwitch: boolean;
   roleLabel: string;
   accountMenu: ReactNode;
 }) {
   const { isMobile, open, openMobile } = useSidebar();
+  const pathname = usePathname();
+  const showBranch = ["/dashboard", "/barbers", "/attendance"].includes(pathname);
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string>();
+
+  function changeBranch(id: string) {
+    setError(undefined);
+    startTransition(async () => {
+      try {
+        setError(await switchBranch(id));
+      } catch {
+        setError("Could not switch branches. Try again.");
+      }
+    });
+  }
 
   return (
-    <header className="bg-card border-border sticky top-0 z-20 border-b">
+    <header
+      data-switching={pending}
+      className="peer bg-card border-border sticky top-0 z-20 border-b"
+    >
       <div className="mx-auto flex min-h-16 w-full max-w-screen-2xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-10">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <SidebarTrigger
@@ -96,6 +138,46 @@ export function AppHeader({
           {accountMenu}
         </div>
       </div>
+      {showBranch && (
+        <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center gap-3 px-4 pb-3 text-sm sm:px-6 lg:px-10">
+          {canSwitch && branches.length > (owner ? 0 : 1) ? (
+            <>
+              <Label htmlFor="working-branch">Branch</Label>
+              <Select
+                value={selectedBranch ?? "all"}
+                onValueChange={changeBranch}
+                disabled={pending}
+              >
+                <SelectTrigger id="working-branch" className="min-h-11 min-w-0 flex-1 sm:max-w-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {owner && <SelectItem value="all">All branches</SelectItem>}
+                  {branches.map(({ id, name, code, status }) => (
+                    <SelectItem key={id} value={id}>
+                      {name} ({code}){status === "INACTIVE" ? " · Inactive" : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </>
+          ) : (
+            <span className="text-muted-foreground wrap-anywhere">
+              {branches[0]
+                ? `${branches[0].name} (${branches[0].code})`
+                : owner
+                  ? "No branches yet"
+                  : "No active branch assignment"}
+            </span>
+          )}
+          {pending && <span role="status">Switching branch…</span>}
+          {error && (
+            <span role="alert" className="text-destructive">
+              {error}
+            </span>
+          )}
+        </div>
+      )}
     </header>
   );
 }

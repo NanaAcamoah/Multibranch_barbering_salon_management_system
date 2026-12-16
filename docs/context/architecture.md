@@ -148,6 +148,10 @@ Authorize deduction reads for the Super Admin and for barbers viewing their own 
 
 ## 7. Database integrity and workflows
 
+The dashboard stores a per-account branch preference in a session cookie. Each server request resolves it against current permissions. Managers and barbers use active assignments. Only the Super Admin has an all-branches view. Live clock-in independently matches the closest active shop pin within 5 metres. A visit does not create an assignment. Missed check-ins require an assignment at the requested time.
+
+Migration 0011 adds one barber profile per barber keyed by the worker ID in the database. The Super Admin can enter an optional employment start date. Name, phone, picture, account status and assignments come from existing records. Changing roles retains the profile and hides it from the barber directory until the worker becomes a barber again.
+
 Use Drizzle migrations and review generated SQL before applying it. The proposed table names in section 3 are canonical for this design. Add `transaction_reviews` for append-only review history, including reviewer, decision, reason and timestamp. Use `SUPER_ADMIN`, `MANAGER`, `BARBER`, `CASHIER` consistently as role values. Use database enums or check constraints for statuses. Preserve original branch IDs on transactions.
 
 Store membership start and end as timezone-aware timestamps. Treat a period as inclusive of its start and exclusive of its end. A missing end represents an open-ended assignment. Require the end to be after the start when present. Allow a barber or manager to hold overlapping memberships at different branches. Prevent overlapping periods for the same user and branch, and across branches for cashiers. Serialize membership changes for the same worker by locking the worker row in the transaction before checking period overlaps and writing changes.

@@ -71,14 +71,7 @@ function BranchSelect({
   );
 }
 
-export function ClockInForm({
-  options,
-  attendanceRadiusMeters,
-}: {
-  options: BranchOption[];
-  attendanceRadiusMeters: number;
-}) {
-  const [branchId, setBranchId] = useState(options.length === 1 ? options[0].id : "");
+export function ClockInForm({ attendanceRadiusMeters }: { attendanceRadiusMeters: number }) {
   const [state, setState] = useState<AttendanceState>({});
   const [pending, startTransition] = useTransition();
   const cancelLocation = useRef<(() => void) | null>(null);
@@ -90,7 +83,7 @@ export function ClockInForm({
     if (!geolocation) {
       setState({
         error:
-          "Location is unavailable in this browser. Try another browser or request a missed check-in below.",
+          "Location is unavailable in this browser. Try another browser or contact your manager.",
       });
       return;
     }
@@ -121,8 +114,7 @@ export function ClockInForm({
             (error) => {
               if (error.code === error.PERMISSION_DENIED) {
                 finish({
-                  error:
-                    "Allow location access for this site and try again, or request a missed check-in below.",
+                  error: "Allow location access for this site and try again.",
                 });
               }
             },
@@ -132,7 +124,7 @@ export function ClockInForm({
             finish(
               best ?? {
                 error:
-                  "Couldn’t determine your location. Move closer to the shop entrance and try again, or request a missed check-in below.",
+                  "Couldn’t determine your location. Move closer to the shop entrance and try again.",
               },
             );
           }, 20_000);
@@ -146,7 +138,7 @@ export function ClockInForm({
       }
       const { latitude, longitude } = result;
       try {
-        setState(await clockIn(branchId, latitude, longitude));
+        setState(await clockIn(latitude, longitude));
       } catch {
         setState({ error: "Could not reach the server. Try again." });
       }
@@ -155,22 +147,16 @@ export function ClockInForm({
 
   return (
     <div className="grid gap-4">
-      <BranchSelect
-        id="clock-in-branch"
-        options={options}
-        value={branchId}
-        onValueChange={setBranchId}
-        disabled={pending}
-      />
       <p className="text-muted-foreground text-sm">
-        Clock in within {attendanceRadiusMeters} metres of the shop. Allow location access when
-        prompted. The check can take up to 20 seconds.
+        Allow location access to clock in at the nearest active shop within {attendanceRadiusMeters}{" "}
+        metres. You can use any branch, even if you usually work elsewhere. This can take up to 20
+        seconds.
       </p>
       <Button
         type="button"
         className="min-h-11 justify-self-start"
         onClick={requestLocation}
-        disabled={!branchId || pending}
+        disabled={pending}
       >
         {pending ? "Checking location…" : "Clock in"}
       </Button>
@@ -197,6 +183,10 @@ export function CorrectionForm({ options }: { options: BranchOption[] }) {
 
   return (
     <form action={submit} className="mt-4 grid gap-4">
+      <p className="text-muted-foreground text-sm">
+        Choose a branch you were assigned to when you arrived. For a visit to another shop, contact
+        the Super Admin.
+      </p>
       <BranchSelect
         id="correction-branch"
         options={options}

@@ -1,14 +1,17 @@
 import { Building2, CircleCheck, CirclePause } from "lucide-react";
+import Link from "next/link";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
-import { requireActiveUser } from "@/server/auth/require-active-user";
-import { listBranches } from "@/server/services/branches";
+import { getBarberProfiles } from "@/server/services/barbers";
+import { getBranchContext } from "@/server/services/branches";
+import { BarberProfile } from "../barbers/barber-profile";
 
 const formatCount = new Intl.NumberFormat("en-GH");
 
 async function BranchSummary() {
-  const branches = await listBranches();
+  const { options, selected } = await getBranchContext();
+  const branches = selected ? [selected] : options;
   const active = branches.filter((branch) => branch.status === "ACTIVE").length;
 
   return (
@@ -33,8 +36,8 @@ async function BranchSummary() {
 }
 
 async function DashboardContent() {
-  const { role } = await requireActiveUser();
-  const owner = role === "SUPER_ADMIN";
+  const { role, selected, owner } = await getBranchContext();
+  const [profile] = role === "BARBER" ? await getBarberProfiles(true) : [];
 
   return (
     <div className="space-y-8">
@@ -55,7 +58,23 @@ async function DashboardContent() {
             <BranchSummary />
           </Suspense>
         </section>
-      ) : null}
+      ) : (
+        <div className="max-w-2xl space-y-4">
+          {profile && <BarberProfile profile={profile} />}
+          {!selected && (
+            <p className="text-muted-foreground text-sm">
+              Contact the Super Admin for a branch assignment. You can still clock in at any active
+              shop.
+            </p>
+          )}
+          <Link
+            href="/attendance"
+            className="text-primary text-sm font-medium underline underline-offset-4"
+          >
+            Open attendance
+          </Link>
+        </div>
+      )}
     </div>
   );
 }

@@ -51,6 +51,10 @@ Record the reason an existing primitive cannot satisfy a requirement before intr
 
 ## Maintenance
 
+- The dashboard header shows the current branch on Dashboard, Barbers and Attendance. The Super Admin can select any branch or All branches. Managers and barbers with multiple active assignments use the same Select. The previous content is hidden while the selection changes. Branch administration keeps its own directory filter.
+- The Barbers directory uses the shared worker avatar and a barber profile with contact details, status, employment start date and assignment history. Managers see active barbers and history for the selected assigned branch. The Super Admin can edit a profile through Edit worker. Barbers see their own profile on the dashboard.
+- Live clock-in automatically uses the nearest active shop within 5 metres. The branch selector inside the attendance form is only for missed check-ins.
+
 - Attendance is available in the dashboard sidebar. The staff page reuses Button, Select, Input and Textarea for location check-in and missed arrival requests. Owners and managers see daily arrivals and pending requests in their authorized scope.
 - Branch setup and worker check-in both use the best available reading within 20 seconds. Staff can clock in at a reported distance of up to 5 metres from the saved shop location. Outside that area, the form asks staff to move closer and try again or request a missed check-in.
 - On both branch forms, **Use my location** selects the device location even when the map is open. Saving the branch applies the selection. New branches require a location. The optional **Location name** field accepts a street, neighbourhood or town. Editing the name leaves the pin in place.

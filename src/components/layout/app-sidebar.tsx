@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, Clock, LayoutDashboard, Users } from "lucide-react";
+import { Building2, Clock, LayoutDashboard, Scissors, Users } from "lucide-react";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
@@ -20,9 +20,16 @@ const destinations = [
   { href: "/attendance", label: "Attendance", icon: Clock },
   { href: "/branches", label: "Branches", icon: Building2, ownerOnly: true },
   { href: "/workers", label: "Workers", icon: Users, ownerOnly: true },
+  { href: "/barbers", label: "Barbers", icon: Scissors },
 ] as const;
 
-export function AppSidebar({ isSuperAdmin }: { isSuperAdmin: boolean }) {
+export function AppSidebar({
+  isSuperAdmin,
+  canViewBarbers,
+}: {
+  isSuperAdmin: boolean;
+  canViewBarbers: boolean;
+}) {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
 
@@ -58,6 +65,7 @@ export function AppSidebar({ isSuperAdmin }: { isSuperAdmin: boolean }) {
             <SidebarMenu>
               {destinations.map((destination) => {
                 if ("ownerOnly" in destination && !isSuperAdmin) return null;
+                if (destination.href === "/barbers" && !canViewBarbers) return null;
                 const { href, label, icon: Icon } = destination;
                 const current = pathname === href;
                 const active = current || pathname.startsWith(`${href}/`);

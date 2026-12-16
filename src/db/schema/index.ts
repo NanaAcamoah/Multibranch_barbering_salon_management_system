@@ -134,6 +134,13 @@ export const workerProfiles = pgTable(
   ],
 );
 
+export const barberProfiles = pgTable("barber_profiles", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => workerProfiles.userId, { onDelete: "cascade" }),
+  employmentStartDate: date("employment_start_date"),
+});
+
 export const branchMemberships = pgTable(
   "branch_memberships",
   {

@@ -1,7 +1,9 @@
 import "server-only";
-import { asc, DrizzleQueryError, eq } from "drizzle-orm";
-import { auditLogs, branches } from "@/db/schema";
-import { requireSuperAdmin } from "@/server/auth/require-active-user";
+import { and, asc, DrizzleQueryError, eq, isNull, lte } from "drizzle-orm";
+import { cookies } from "next/headers";
+import { cache } from "react";
+import { auditLogs, branches, branchMemberships } from "@/db/schema";
+import { requireActiveUser, requireSuperAdmin } from "@/server/auth/require-active-user";
 
 type BranchDetails = Pick<
   typeof branches.$inferInsert,
@@ -33,6 +35,35 @@ const branchFields = {
 
 const branchIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const branchPinLabel = "Pinned on map";
+
+export const getBranchContext = cache(async function getBranchContext() {
+  const [account, store, { db }] = await Promise.all([
+    requireActiveUser(),
+    cookies(),
+    import("@/db"),
+  ]);
+  const owner = account.role === "SUPER_ADMIN";
+  const query = db
+    .select({ id: branches.id, name: branches.name, code: branches.code, status: branches.status })
+    .from(branches);
+  const options = owner
+    ? await query.orderBy(asc(branches.name), asc(branches.code))
+    : await query
+        .innerJoin(branchMemberships, eq(branchMemberships.branchId, branches.id))
+        .where(
+          and(
+            eq(branchMemberships.userId, account.id),
+            eq(branches.status, "ACTIVE"),
+            isNull(branchMemberships.endedAt),
+            lte(branchMemberships.startedAt, new Date()),
+          ),
+        )
+        .orderBy(asc(branches.name), asc(branches.code));
+  const cookieName = `branch_${account.id}`;
+  const preference = store.get(cookieName)?.value;
+  const selected = options.find(({ id }) => id === preference) ?? (owner ? undefined : options[0]);
+  return { options, selected, owner, cookieName, role: account.role };
+});
 
 export async function listBranches() {
   await requireSuperAdmin();

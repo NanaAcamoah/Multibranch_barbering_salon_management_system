@@ -6,6 +6,7 @@ import { AppSidebar } from "@/components/layout/app-sidebar";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { requireActiveUser } from "@/server/auth/require-active-user";
+import { getBranchContext } from "@/server/services/branches";
 import { getWorkerPictureUrl } from "@/server/services/worker-pictures";
 
 const roleLabels = {
@@ -16,7 +17,11 @@ const roleLabels = {
 };
 
 async function DashboardShell({ children }: { children: ReactNode }) {
-  const [{ role, pictureKey }, cookieStore] = await Promise.all([requireActiveUser(), cookies()]);
+  const [{ role, pictureKey }, cookieStore, { options, selected, owner }] = await Promise.all([
+    requireActiveUser(),
+    cookies(),
+    getBranchContext(),
+  ]);
   const pictureUrl = pictureKey ? await getWorkerPictureUrl(pictureKey) : undefined;
 
   return (
@@ -28,10 +33,14 @@ async function DashboardShell({ children }: { children: ReactNode }) {
         Skip to main content
       </a>
       <TooltipProvider>
-        <AppSidebar isSuperAdmin={role === "SUPER_ADMIN"} />
+        <AppSidebar isSuperAdmin={owner} canViewBarbers={owner || role === "MANAGER"} />
       </TooltipProvider>
       <div className="bg-background flex min-w-0 flex-1 flex-col">
         <AppHeader
+          branches={options}
+          selectedBranch={selected?.id}
+          owner={owner}
+          canSwitch={role !== "CASHIER"}
           roleLabel={roleLabels[role]}
           accountMenu={
             <UserButton
@@ -62,7 +71,7 @@ async function DashboardShell({ children }: { children: ReactNode }) {
         <main
           id="dashboard-content"
           tabIndex={-1}
-          className="mx-auto w-full max-w-screen-2xl scroll-mt-16 px-4 py-8 sm:px-6 lg:px-10 lg:py-10"
+          className="mx-auto w-full max-w-screen-2xl scroll-mt-32 px-4 py-8 peer-data-[switching=true]:hidden sm:px-6 lg:px-10 lg:py-10"
         >
           {children}
         </main>
