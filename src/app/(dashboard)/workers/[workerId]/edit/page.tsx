@@ -20,6 +20,8 @@ async function EditWorkerContent({ params }: PageProps<"/workers/[workerId]/edit
         initial={{
           fullName: worker.fullName,
           phoneNumber: worker.phoneNumber,
+          guarantorName: worker.guarantorName,
+          guarantorPhoneNumber: worker.guarantorPhoneNumber,
           role: worker.role,
           pictureUrl: worker.pictureUrl,
         }}

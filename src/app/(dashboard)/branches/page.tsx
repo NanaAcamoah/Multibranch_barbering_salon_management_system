@@ -23,7 +23,7 @@ async function BranchLocation({
 }: {
   branch: Awaited<ReturnType<typeof listBranches>>[number];
 }) {
-  const { id, name, location, attendanceLatitude, attendanceLongitude } = branch;
+  const { name, location, attendanceLatitude, attendanceLongitude } = branch;
   const savedName = location === branchPinLabel ? "" : location.trim();
   if (attendanceLatitude === null || attendanceLongitude === null) {
     return savedName || "Location not set";
@@ -33,25 +33,15 @@ async function BranchLocation({
     ? null
     : await lookupBranchAddress(attendanceLatitude, attendanceLongitude);
   return (
-    <div className="grid justify-items-start gap-1">
-      <a
-        className="underline"
-        href={`https://www.openstreetmap.org/?mlat=${attendanceLatitude}&mlon=${attendanceLongitude}#map=19/${attendanceLatitude}/${attendanceLongitude}`}
-        target="_blank"
-        rel="noreferrer"
-      >
-        {savedName || lookup?.address || "View on map"}
-        <span className="sr-only"> (opens {name} on the map in a new tab)</span>
-      </a>
-      {lookup?.error && (
-        <>
-          <span className="text-muted-foreground text-sm">{lookup.error}</span>
-          <Link href={`/branches/${id}#location`} className="text-primary underline">
-            Add location name<span className="sr-only"> for {name}</span>
-          </Link>
-        </>
-      )}
-    </div>
+    <a
+      className="hover:text-primary underline"
+      href={`https://www.openstreetmap.org/?mlat=${attendanceLatitude}&mlon=${attendanceLongitude}#map=19/${attendanceLatitude}/${attendanceLongitude}`}
+      target="_blank"
+      rel="noreferrer"
+    >
+      {savedName || lookup?.address || "View on map"}
+      <span className="sr-only"> (opens {name} on the map in a new tab)</span>
+    </a>
   );
 }
 

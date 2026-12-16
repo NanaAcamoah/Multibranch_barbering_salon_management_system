@@ -15,13 +15,26 @@ import { isWorkerRole } from "./worker-roles";
 export type WorkerFormState = {
   error?: string;
   fieldErrors?: Partial<
-    Record<"fullName" | "phoneNumber" | "profilePicture" | "role" | "branchIds", string>
+    Record<
+      | "fullName"
+      | "phoneNumber"
+      | "guarantorName"
+      | "guarantorPhoneNumber"
+      | "profilePicture"
+      | "role"
+      | "branchIds",
+      string
+    >
   >;
 };
 
 function readText(data: FormData, field: string) {
   const entry = data.get(field);
   return typeof entry === "string" ? entry.trim() : "";
+}
+
+function isValidPhoneNumber(value: string) {
+  return /^\+?[\d ().-]{7,32}$/.test(value) && value.replace(/\D/g, "").length >= 7;
 }
 
 function readBranchIds(data: FormData) {
@@ -35,6 +48,8 @@ export async function saveWorker(
 ): Promise<WorkerFormState> {
   const fullName = readText(data, "fullName");
   const phoneNumber = readText(data, "phoneNumber");
+  const guarantorName = readText(data, "guarantorName") || null;
+  const guarantorPhoneNumber = readText(data, "guarantorPhoneNumber") || null;
   const file = data.get("profilePicture");
   const profilePicture = file instanceof File && file.size ? file : undefined;
   const role = readText(data, "role");
@@ -43,8 +58,20 @@ export async function saveWorker(
 
   if (!fullName || fullName.length > 120)
     fieldErrors.fullName = "Enter a name up to 120 characters.";
-  if (!/^\+?[\d ().-]{7,32}$/.test(phoneNumber) || phoneNumber.replace(/\D/g, "").length < 7) {
+  if (!isValidPhoneNumber(phoneNumber)) {
     fieldErrors.phoneNumber = "Enter a valid phone number.";
+  }
+  if (guarantorName || guarantorPhoneNumber) {
+    if (!guarantorName || guarantorName.length > 120) {
+      fieldErrors.guarantorName = "Enter the guarantor’s full name, up to 120 characters.";
+    }
+    if (
+      !guarantorPhoneNumber ||
+      guarantorPhoneNumber.length > 32 ||
+      !isValidPhoneNumber(guarantorPhoneNumber)
+    ) {
+      fieldErrors.guarantorPhoneNumber = "Enter a valid phone number for the guarantor.";
+    }
   }
   if (!isWorkerRole(role)) fieldErrors.role = "Choose a worker role.";
   const pictureError = profilePicture ? getProfilePictureError(profilePicture) : undefined;
@@ -58,7 +85,7 @@ export async function saveWorker(
     return { fieldErrors };
   }
 
-  const values = { id, fullName, phoneNumber, role };
+  const values = { id, fullName, phoneNumber, guarantorName, guarantorPhoneNumber, role };
   const result =
     mode === "enroll"
       ? await enrollWorker({ ...values, profilePicture, branchIds })
@@ -67,8 +94,11 @@ export async function saveWorker(
     return { fieldErrors: { branchIds: "Choose branches that are still active." } };
   }
   if (result === "save-failed") return { error: "Could not save the worker. Try again." };
-  if (result === "worker-id-limit")
-    return { error: "All four-digit worker IDs have been allocated." };
+  if (result === "invalid-name")
+    return {
+      fieldErrors: { fullName: "Enter a name with at least one letter for the worker ID." },
+    };
+  if (result === "worker-id-limit") return { error: "All worker numbers have been allocated." };
   if (result === "not-found") return { error: "This worker could not be found." };
   if (result === "cashier-branches") {
     return {

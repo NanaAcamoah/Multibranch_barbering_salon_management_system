@@ -43,7 +43,7 @@ async function WorkerDirectory() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {workers.map(({ id, fullName, workerNumber, role, pictureUrl }) => (
+              {workers.map(({ id, fullName, workerInitials, workerNumber, role, pictureUrl }) => (
                 <TableRow key={id}>
                   <TableHead scope="row">
                     <div className="flex items-center gap-3">
@@ -56,7 +56,9 @@ async function WorkerDirectory() {
                       </Link>
                     </div>
                   </TableHead>
-                  <TableCell className="tabular-nums">{formatWorkerId(workerNumber)}</TableCell>
+                  <TableCell className="tabular-nums">
+                    {formatWorkerId(workerInitials, workerNumber)}
+                  </TableCell>
                   <TableCell>{isWorkerRole(role) ? workerRoleLabels[role] : "—"}</TableCell>
                   <TableCell>
                     <WorkerActions id={id} name={fullName} />
