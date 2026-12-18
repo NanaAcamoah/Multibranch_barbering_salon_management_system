@@ -190,6 +190,12 @@ export const attendance = pgTable(
       .references(() => branches.id),
     day: date("day").notNull(),
     arrivedAt: timestamp("arrived_at", { withTimezone: true }).notNull(),
+    departedAt: timestamp("departed_at", { withTimezone: true }),
+    departureRequestId: uuid("departure_request_id"),
+    requestedDepartureAt: timestamp("requested_departure_at", { withTimezone: true }),
+    departureReason: text("departure_reason"),
+    departureReviewedAt: timestamp("departure_reviewed_at", { withTimezone: true }),
+    departureReviewedBy: uuid("departure_reviewed_by").references(() => users.id),
     status: attendanceStatus("status").notNull(),
     reason: text("reason"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -197,6 +203,13 @@ export const attendance = pgTable(
     reviewedBy: uuid("reviewed_by").references(() => users.id),
   },
   (table) => [
+    check(
+      "attendance_departure_times",
+      sql`(${table.departedAt} IS NULL OR ${table.departedAt} >= ${table.arrivedAt})
+        AND (${table.requestedDepartureAt} IS NULL OR ${table.requestedDepartureAt} >= ${table.arrivedAt})
+        AND ((${table.departedAt} IS NULL AND ${table.requestedDepartureAt} IS NULL)
+          OR ${table.status} IN ('CLOCKED_IN', 'APPROVED'))`,
+    ),
     uniqueIndex("attendance_open_day_unique")
       .on(table.userId, table.day)
       .where(sql`${table.status} <> 'REJECTED'`),

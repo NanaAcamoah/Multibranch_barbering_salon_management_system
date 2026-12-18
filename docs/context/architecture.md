@@ -150,6 +150,8 @@ Authorize deduction reads for the Super Admin and for barbers viewing their own 
 
 The dashboard stores a per-account branch preference in a session cookie. Each server request resolves it against current permissions. Managers and barbers use active assignments. Only the Super Admin has an all-branches view. Live clock-in independently matches the closest active shop pin within 5 metres. A visit does not create an assignment. Missed check-ins require an assignment at the requested time.
 
+Migration 0012 adds departure and missed clock-out review fields to the attendance record. Live clock-out checks the worker’s original active branch on the same Ghana business day. The server discards device coordinates after the distance check. Departure submissions and reviews lock the arrival row and write the audit event in the same transaction. Each resubmission gets a new request ID so an earlier review cannot approve a replacement request.
+
 Migration 0011 adds one barber profile per barber keyed by the worker ID in the database. The Super Admin can enter an optional employment start date. Name, phone, picture, account status and assignments come from existing records. Changing roles retains the profile and hides it from the barber directory until the worker becomes a barber again.
 
 Use Drizzle migrations and review generated SQL before applying it. The proposed table names in section 3 are canonical for this design. Add `transaction_reviews` for append-only review history, including reviewer, decision, reason and timestamp. Use `SUPER_ADMIN`, `MANAGER`, `BARBER`, `CASHIER` consistently as role values. Use database enums or check constraints for statuses. Preserve original branch IDs on transactions.
