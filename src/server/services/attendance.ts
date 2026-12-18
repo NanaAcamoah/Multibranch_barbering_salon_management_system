@@ -1,5 +1,5 @@
 ﻿import "server-only";
-import { and, asc, desc, eq, exists, gt, isNull, lte, or } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { attendance, auditLogs, branchMemberships, branches, workerProfiles } from "@/db/schema";
 import { requireActiveUser } from "@/server/auth/require-active-user";
 import { getBranchContext } from "./branches";
@@ -11,12 +11,29 @@ type CheckIn =
   | { kind: "clock-in"; latitude: number; longitude: number }
   | { kind: "request"; branchId: string; arrivedAt: string; reason: string };
 
+type CheckOut =
+  | { kind: "clock-out"; latitude: number; longitude: number }
+  | { kind: "request"; time: string; reason: string };
+
+const attendanceFields = {
+  id: attendance.id,
+  day: attendance.day,
+  arrivedAt: attendance.arrivedAt,
+  departedAt: attendance.departedAt,
+  requestedDepartureAt: attendance.requestedDepartureAt,
+  departureReviewedAt: attendance.departureReviewedAt,
+  status: attendance.status,
+  branch: branches.name,
+};
+
 export async function getAttendancePage(dayFilter?: string) {
   const account = await requireActiveUser();
   const { db } = await import("@/db");
   const today = new Date().toISOString().slice(0, 10);
   const day =
-    dayFilter && parseArrival(dayFilter + "T00:00") && dayFilter <= today ? dayFilter : today;
+    dayFilter && parseAttendanceTime(dayFilter + "T00:00") && dayFilter <= today
+      ? dayFilter
+      : today;
   const { role, id } = account;
   const now = new Date();
 
@@ -27,13 +44,7 @@ export async function getAttendancePage(dayFilter?: string) {
 
   const [own, assignments, rows] = await Promise.all([
     db
-      .select({
-        id: attendance.id,
-        day: attendance.day,
-        arrivedAt: attendance.arrivedAt,
-        status: attendance.status,
-        branch: branches.name,
-      })
+      .select(attendanceFields)
       .from(attendance)
       .innerJoin(branches, eq(branches.id, attendance.branchId))
       .where(eq(attendance.userId, id))
@@ -81,20 +92,23 @@ async function listBranchAttendance(day: string, managerId?: string) {
 
   return db
     .select({
-      id: attendance.id,
+      ...attendanceFields,
       userId: attendance.userId,
       worker: workerProfiles.fullName,
-      branch: branches.name,
-      arrivedAt: attendance.arrivedAt,
-      status: attendance.status,
       reason: attendance.reason,
+      departureRequestId: attendance.departureRequestId,
+      departureReason: attendance.departureReason,
     })
     .from(attendance)
     .innerJoin(workerProfiles, eq(workerProfiles.userId, attendance.userId))
     .innerJoin(branches, eq(branches.id, attendance.branchId))
     .where(
       and(
-        or(eq(attendance.day, day), eq(attendance.status, "PENDING")),
+        or(
+          eq(attendance.day, day),
+          eq(attendance.status, "PENDING"),
+          and(isNotNull(attendance.requestedDepartureAt), isNull(attendance.departureReviewedAt)),
+        ),
         managerScope,
         selected ? eq(attendance.branchId, selected.id) : undefined,
       ),
@@ -102,7 +116,7 @@ async function listBranchAttendance(day: string, managerId?: string) {
     .orderBy(asc(branches.name), asc(attendance.arrivedAt));
 }
 
-function parseArrival(value: string) {
+function parseAttendanceTime(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return;
   // Ghana uses UTC year-round.
   const date = new Date(value + ":00Z");
@@ -124,12 +138,23 @@ function distanceMeters(
   return 12_742_000 * Math.asin(Math.sqrt(Math.min(a, 1)));
 }
 
+function distanceError(distance: number, shop: string) {
+  // Allow for floating-point error at the inclusive boundary.
+  if (distance <= attendanceRadiusMeters + 1e-7) return;
+  const metres = Math.round(distance);
+  const estimate =
+    metres === attendanceRadiusMeters
+      ? `just over ${attendanceRadiusMeters}`
+      : `about ${metres.toLocaleString("en-GH")}`;
+  return `Your device places you ${estimate} metres from ${shop}. Move within ${attendanceRadiusMeters} metres and try again.`;
+}
+
 export async function submitAttendance(input: CheckIn) {
   const { id, role } = await requireActiveUser();
   if (role === "SUPER_ADMIN") return "Only staff can clock in or request a correction.";
   if (input.kind === "request" && !uuidPattern.test(input.branchId)) return "Choose a branch.";
   const now = new Date();
-  const arrivedAt = input.kind === "request" ? parseArrival(input.arrivedAt) : now;
+  const arrivedAt = input.kind === "request" ? parseAttendanceTime(input.arrivedAt) : now;
   const reason = input.kind === "request" ? input.reason.trim() : null;
   if (!arrivedAt || arrivedAt > now)
     return "Enter an arrival date and time that has already passed.";
@@ -166,10 +191,8 @@ export async function submitAttendance(input: CheckIn) {
           }
         }
         if (!branchId) return "No active shop has a saved location. Contact the Super Admin.";
-        // Allow for floating-point error at the inclusive boundary.
-        if (nearest > attendanceRadiusMeters + 1e-7) {
-          return `Move within ${attendanceRadiusMeters} metres of an active shop and try again.`;
-        }
+        const error = distanceError(nearest, "the nearest active shop");
+        if (error) return error;
       } else {
         branchId = input.branchId;
         const [assignment] = await tx
@@ -213,9 +236,118 @@ export async function submitAttendance(input: CheckIn) {
     });
 }
 
-export async function reviewAttendance(id: string, decision: "APPROVED" | "REJECTED") {
+export async function submitDeparture(id: string, input: CheckOut) {
   const account = await requireActiveUser();
-  if (!uuidPattern.test(id) || (account.role !== "SUPER_ADMIN" && account.role !== "MANAGER")) {
+  if (account.role === "SUPER_ADMIN" || !uuidPattern.test(id)) {
+    return "You cannot clock out for this attendance record.";
+  }
+  const { db } = await import("@/db");
+  return db
+    .transaction(async (tx) => {
+      // Serialize live clock-out, correction submissions and reviews on the same arrival.
+      const [entry] = await tx
+        .select({
+          branchId: attendance.branchId,
+          day: attendance.day,
+          arrivedAt: attendance.arrivedAt,
+          departedAt: attendance.departedAt,
+          requestedDepartureAt: attendance.requestedDepartureAt,
+          departureReviewedAt: attendance.departureReviewedAt,
+        })
+        .from(attendance)
+        .where(
+          and(
+            eq(attendance.id, id),
+            eq(attendance.userId, account.id),
+            or(eq(attendance.status, "CLOCKED_IN"), eq(attendance.status, "APPROVED")),
+          ),
+        )
+        .for("update");
+      if (!entry) return "A confirmed clock-in is required before you can clock out.";
+      if (entry.departedAt) return "You have already clocked out.";
+      if (entry.requestedDepartureAt && !entry.departureReviewedAt)
+        return "Your clock-out request is already awaiting review.";
+
+      const now = new Date();
+      const audit = {
+        actorId: account.id,
+        entityType: "ATTENDANCE",
+        entityId: id,
+        branchId: entry.branchId,
+      };
+      if (input.kind === "request") {
+        const requestedDepartureAt = parseAttendanceTime(`${entry.day}T${input.time}`);
+        if (
+          !requestedDepartureAt ||
+          requestedDepartureAt < entry.arrivedAt ||
+          requestedDepartureAt > now
+        )
+          return "Enter a departure time after clock-in that has already passed.";
+        const departureReason = input.reason.trim();
+        if (!departureReason || departureReason.length > 500)
+          return "Enter a reason of up to 500 characters.";
+        const departureRequestId = crypto.randomUUID();
+        await tx
+          .update(attendance)
+          .set({
+            departureRequestId,
+            requestedDepartureAt,
+            departureReason,
+            departureReviewedAt: null,
+            departureReviewedBy: null,
+          })
+          .where(eq(attendance.id, id));
+        await tx.insert(auditLogs).values({
+          ...audit,
+          action: "ATTENDANCE_CLOCK_OUT_REQUESTED",
+          newValues: { departureRequestId, requestedDepartureAt },
+        });
+        return;
+      }
+
+      if (entry.day !== now.toISOString().slice(0, 10))
+        return "Request a missed clock-out for this date in Recent attendance.";
+      const { latitude, longitude } = input;
+      if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180))
+        return "Couldn’t determine your location. Move closer to the shop entrance and try again.";
+      const [shop] = await tx
+        .select({
+          name: branches.name,
+          latitude: branches.attendanceLatitude,
+          longitude: branches.attendanceLongitude,
+        })
+        .from(branches)
+        .where(and(eq(branches.id, entry.branchId), eq(branches.status, "ACTIVE")))
+        .for("share");
+      if (!shop || shop.latitude === null || shop.longitude === null)
+        return "Your clock-in branch is unavailable for location checks. Request a missed clock-out.";
+      const distance = distanceMeters(latitude, longitude, shop.latitude, shop.longitude);
+      const error = distanceError(distance, shop.name);
+      if (error) return error;
+      await tx.update(attendance).set({ departedAt: now }).where(eq(attendance.id, id));
+      await tx.insert(auditLogs).values({
+        ...audit,
+        action: "ATTENDANCE_CLOCKED_OUT",
+        newValues: { departedAt: now },
+      });
+    })
+    .catch(() => {
+      console.error("Could not record departure.");
+      return "Could not save your departure. Try again.";
+    });
+}
+
+export async function reviewAttendance(
+  id: string,
+  decision: "APPROVED" | "REJECTED",
+  departureRequestId?: string,
+) {
+  const account = await requireActiveUser();
+  if (
+    !uuidPattern.test(id) ||
+    (departureRequestId !== undefined && !uuidPattern.test(departureRequestId)) ||
+    (account.role !== "SUPER_ADMIN" && account.role !== "MANAGER")
+  ) {
     return "You cannot review this request.";
   }
   const { db } = await import("@/db");
@@ -226,9 +358,22 @@ export async function reviewAttendance(id: string, decision: "APPROVED" | "REJEC
           id: attendance.id,
           branchId: attendance.branchId,
           userId: attendance.userId,
+          requestedDepartureAt: attendance.requestedDepartureAt,
         })
         .from(attendance)
-        .where(and(eq(attendance.id, id), eq(attendance.status, "PENDING")))
+        .where(
+          and(
+            eq(attendance.id, id),
+            departureRequestId
+              ? and(
+                  eq(attendance.departureRequestId, departureRequestId),
+                  isNotNull(attendance.requestedDepartureAt),
+                  isNull(attendance.departureReviewedAt),
+                  isNull(attendance.departedAt),
+                )
+              : eq(attendance.status, "PENDING"),
+          ),
+        )
         .for("update");
       if (!record) return "This request has already been reviewed or is unavailable.";
       if (record.userId === account.id) return "Another reviewer must review your correction.";
@@ -248,18 +393,31 @@ export async function reviewAttendance(id: string, decision: "APPROVED" | "REJEC
         if (!assignment) return "You cannot review this branch’s requests.";
       }
 
+      const reviewedAt = new Date();
       await tx
         .update(attendance)
-        .set({ status: decision, reviewedAt: new Date(), reviewedBy: account.id })
+        .set(
+          departureRequestId
+            ? {
+                departureReviewedAt: reviewedAt,
+                departureReviewedBy: account.id,
+                departedAt: decision === "APPROVED" ? record.requestedDepartureAt : null,
+              }
+            : { status: decision, reviewedAt, reviewedBy: account.id },
+        )
         .where(eq(attendance.id, id));
       await tx.insert(auditLogs).values({
         actorId: account.id,
         entityType: "ATTENDANCE",
         entityId: id,
         branchId: record.branchId,
-        action: "ATTENDANCE_CORRECTION_REVIEWED",
+        action: departureRequestId
+          ? "ATTENDANCE_CLOCK_OUT_REVIEWED"
+          : "ATTENDANCE_CORRECTION_REVIEWED",
         previousValues: { status: "PENDING" },
-        newValues: { status: decision },
+        newValues: departureRequestId
+          ? { departureRequestId, status: decision }
+          : { status: decision },
       });
     })
     .catch(() => {
