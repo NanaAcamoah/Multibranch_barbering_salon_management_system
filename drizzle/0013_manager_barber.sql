@@ -1,0 +1,1 @@
+ALTER TABLE "worker_profiles" ADD COLUMN "manager_barber" boolean DEFAULT false NOT NULL;

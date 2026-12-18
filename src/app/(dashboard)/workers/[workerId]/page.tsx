@@ -58,6 +58,7 @@ async function WorkerDetails({ params, searchParams }: PageProps<"/workers/[work
           <dt className="text-muted-foreground">Role</dt>
           <dd className="font-medium">
             {isWorkerRole(worker.role) ? workerRoleLabels[worker.role] : "—"}
+            {worker.role === "MANAGER" && worker.managerBarber && " · Barber"}
           </dd>
         </div>
         <div>

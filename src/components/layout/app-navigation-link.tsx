@@ -10,7 +10,7 @@ export function AppNavigationLink({ onNavigate, ...props }: ComponentProps<typeo
       onNavigate={(event) => {
         if (
           document.querySelector("form[data-unsaved-changes]") &&
-          !window.confirm("Discard your unsaved branch changes?")
+          !window.confirm("Discard your unsaved changes?")
         ) {
           event.preventDefault();
           return;

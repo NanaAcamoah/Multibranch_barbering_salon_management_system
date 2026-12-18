@@ -37,7 +37,7 @@ async function BranchSummary() {
 
 async function DashboardContent() {
   const { role, selected, owner } = await getBranchContext();
-  const [profile] = role === "BARBER" ? await getBarberProfiles(true) : [];
+  const [profile] = role === "BARBER" || role === "MANAGER" ? await getBarberProfiles(true) : [];
 
   return (
     <div className="space-y-8">

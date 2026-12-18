@@ -1,0 +1,248 @@
+import "server-only";
+import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
+import {
+  auditLogs,
+  branches,
+  serviceBranchSettings,
+  serviceCategories,
+  services,
+} from "@/db/schema";
+import { requireSuperAdmin } from "@/server/auth/require-active-user";
+import { requirePosOperator } from "./pos";
+import {
+  deleteWorkerPicture as deletePicture,
+  getWorkerPictureUrl as getPictureUrl,
+  uploadWorkerPicture as uploadPicture,
+} from "./worker-pictures";
+
+const categoryFields = {
+  id: serviceCategories.id,
+  name: serviceCategories.name,
+  active: serviceCategories.active,
+  updatedAt: serviceCategories.updatedAt,
+};
+const serviceFields = {
+  id: services.id,
+  name: services.name,
+  active: services.active,
+  categoryId: services.categoryId,
+  description: services.description,
+  pricePesewas: services.pricePesewas,
+  pictureKey: services.pictureKey,
+  updatedAt: services.updatedAt,
+};
+
+async function withPicture<T extends { pictureKey: string | null }>({ pictureKey, ...row }: T) {
+  return {
+    ...row,
+    pictureUrl: pictureKey ? await getPictureUrl(pictureKey) : undefined,
+  };
+}
+
+export async function getCatalogue() {
+  await requireSuperAdmin();
+  const { db } = await import("@/db");
+  const [categories, rows, settings, locations] = await Promise.all([
+    db.select(categoryFields).from(serviceCategories).orderBy(asc(serviceCategories.name)),
+    db.select(serviceFields).from(services).orderBy(asc(services.name)),
+    db.select().from(serviceBranchSettings),
+    db
+      .select({
+        id: branches.id,
+        name: branches.name,
+        code: branches.code,
+        status: branches.status,
+      })
+      .from(branches)
+      .orderBy(asc(branches.name), asc(branches.code)),
+  ]);
+  return {
+    categories,
+    services: await Promise.all(rows.map(withPicture)),
+    settings,
+    branches: locations,
+  };
+}
+
+export async function getBranchCatalogue(branchId: string) {
+  await requirePosOperator(branchId);
+  const { db } = await import("@/db");
+  const settings = serviceBranchSettings;
+  const rows = await db
+    .select({
+      id: services.id,
+      name: services.name,
+      description: services.description,
+      categoryId: services.categoryId,
+      categoryName: serviceCategories.name,
+      pictureKey: services.pictureKey,
+      pricePesewas: sql<number>`coalesce(${settings.pricePesewas}, ${services.pricePesewas})`,
+    })
+    .from(services)
+    .innerJoin(serviceCategories, eq(serviceCategories.id, services.categoryId))
+    .leftJoin(settings, and(eq(settings.serviceId, services.id), eq(settings.branchId, branchId)))
+    .where(
+      and(
+        eq(services.active, true),
+        eq(serviceCategories.active, true),
+        or(isNull(settings.serviceId), eq(settings.available, true)),
+      ),
+    )
+    .orderBy(asc(serviceCategories.name), asc(services.name));
+  return Promise.all(rows.map(withPicture));
+}
+
+type CategoryInput = {
+  id: string;
+  version: string | null;
+  name: string;
+  active: boolean;
+};
+
+type ServiceInput = CategoryInput & {
+  categoryId: string;
+  description: string | null;
+  pricePesewas: number;
+  picture?: File;
+  removePicture: boolean;
+  settings: Omit<typeof serviceBranchSettings.$inferSelect, "serviceId">[];
+};
+
+export async function saveCategory({ id, version, name, active }: CategoryInput) {
+  const { id: actorId } = await requireSuperAdmin();
+  const { db } = await import("@/db");
+  return db
+    .transaction(async (tx) => {
+      const values = { name, active };
+      let previousValues;
+      if (version === null) {
+        await tx.insert(serviceCategories).values({ id, ...values });
+      } else {
+        const [current] = await tx
+          .select(categoryFields)
+          .from(serviceCategories)
+          .where(eq(serviceCategories.id, id))
+          .for("update");
+        if (!current || current.updatedAt.toISOString() !== version) return "changed" as const;
+        previousValues = { name: current.name, active: current.active };
+        await tx
+          .update(serviceCategories)
+          .set({ ...values, updatedAt: new Date() })
+          .where(eq(serviceCategories.id, id));
+      }
+      await tx.insert(auditLogs).values({
+        actorId,
+        action: previousValues ? "SERVICE_CATEGORY_UPDATED" : "SERVICE_CATEGORY_CREATED",
+        entityType: "SERVICE_CATEGORY",
+        entityId: id,
+        previousValues,
+        newValues: values,
+      });
+      return "saved" as const;
+    })
+    .catch(() => "save-failed" as const);
+}
+
+export async function saveService(input: ServiceInput) {
+  const { id: actorId } = await requireSuperAdmin();
+  const { db } = await import("@/db");
+  const { id, version, picture, removePicture, settings, ...values } = input;
+  const upload = picture ? await uploadPicture(picture, "service") : undefined;
+  if (upload?.error) return upload.error;
+
+  try {
+    const result = await db.transaction(async (tx) => {
+      const [category] = await tx
+        .select({ id: serviceCategories.id })
+        .from(serviceCategories)
+        .where(eq(serviceCategories.id, values.categoryId));
+      if (!category) return { status: "invalid-category" } as const;
+
+      // Replace only a complete branch form so stale tabs cannot clear newer settings.
+      const locations = await tx.select({ id: branches.id }).from(branches);
+      const submitted = new Set(settings.map((row) => row.branchId));
+      if (locations.length !== settings.length || locations.some((row) => !submitted.has(row.id))) {
+        return { status: "changed" } as const;
+      }
+      const overrides = settings.filter((row) => !row.available || row.pricePesewas !== null);
+      const forService = eq(serviceBranchSettings.serviceId, id);
+      let previousValues;
+      let oldPicture: string | null = null;
+      if (version !== null) {
+        const [current] = await tx
+          .select(serviceFields)
+          .from(services)
+          .where(eq(services.id, id))
+          .for("update");
+        if (!current || current.updatedAt.toISOString() !== version)
+          return { status: "changed" } as const;
+        oldPicture = current.pictureKey;
+        previousValues = {
+          name: current.name,
+          active: current.active,
+          categoryId: current.categoryId,
+          description: current.description,
+          pricePesewas: current.pricePesewas,
+          hasPicture: Boolean(oldPicture),
+          settings: await tx
+            .select({
+              branchId: serviceBranchSettings.branchId,
+              available: serviceBranchSettings.available,
+              pricePesewas: serviceBranchSettings.pricePesewas,
+            })
+            .from(serviceBranchSettings)
+            .where(forService),
+        };
+      }
+      const pictureKey = upload?.key ?? (removePicture ? null : oldPicture);
+      if (version === null) {
+        await tx.insert(services).values({ id, ...values, pictureKey });
+      } else {
+        await tx
+          .update(services)
+          .set({ ...values, pictureKey, updatedAt: new Date() })
+          .where(eq(services.id, id));
+        await tx.delete(serviceBranchSettings).where(forService);
+      }
+      if (overrides.length) {
+        await tx
+          .insert(serviceBranchSettings)
+          .values(overrides.map((row) => ({ ...row, serviceId: id })));
+      }
+      await tx.insert(auditLogs).values({
+        actorId,
+        action: previousValues ? "SERVICE_UPDATED" : "SERVICE_CREATED",
+        entityType: "SERVICE",
+        entityId: id,
+        previousValues,
+        newValues: {
+          ...values,
+          hasPicture: Boolean(pictureKey),
+          pictureChanged: oldPicture !== pictureKey,
+          settings: overrides,
+        },
+      });
+      return { status: "saved", replaced: oldPicture !== pictureKey ? oldPicture : null } as const;
+    });
+
+    if (result.status === "saved") {
+      if (result.replaced) await deletePicture(result.replaced);
+    } else if (upload?.key) await deletePicture(upload.key);
+    return result.status;
+  } catch {
+    if (upload?.key) {
+      // A dropped connection can hide a successful commit. Check before deleting the file.
+      try {
+        const [current] = await db
+          .select({ pictureKey: services.pictureKey })
+          .from(services)
+          .where(eq(services.id, id));
+        if (current?.pictureKey === upload.key) return "saved";
+        await deletePicture(upload.key);
+      } catch {
+        console.error("Could not verify whether the service photo was saved.");
+      }
+    }
+    return "save-failed";
+  }
+}

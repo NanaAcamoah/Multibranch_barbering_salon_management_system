@@ -36,7 +36,11 @@ function AppBreadcrumbs() {
         ? "Attendance"
         : workers
           ? "Workers"
-          : "Branches";
+          : pathname === "/services"
+            ? "Services"
+            : pathname === "/pos"
+              ? "POS"
+              : "Branches";
   const detail = pathname.startsWith(`${sectionHref}/`);
   const detailLabel = workers
     ? pathname === "/workers/new"
@@ -104,11 +108,17 @@ export function AppHeader({
 }) {
   const { isMobile, open, openMobile } = useSidebar();
   const pathname = usePathname();
-  const showBranch = ["/dashboard", "/barbers", "/attendance"].includes(pathname);
+  const showBranch = ["/dashboard", "/barbers", "/attendance", "/pos"].includes(pathname);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string>();
 
   function changeBranch(id: string) {
+    if (
+      pathname === "/pos" &&
+      document.querySelector("form[data-unsaved-changes]") &&
+      !window.confirm("Discard the current sale and switch branches?")
+    )
+      return;
     setError(undefined);
     startTransition(async () => {
       try {

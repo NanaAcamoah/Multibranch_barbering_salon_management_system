@@ -5,7 +5,10 @@ function workerPictureStorage() {
   return new UTApi({ logLevel: "None" });
 }
 
-export async function uploadWorkerPicture(file: File) {
+export async function uploadWorkerPicture(
+  file: File,
+  name: "profile-picture" | "service" = "profile-picture",
+) {
   const signature = Buffer.from(await file.slice(0, 12).arrayBuffer());
   const matches = {
     "image/jpeg": signature.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])),
@@ -20,13 +23,13 @@ export async function uploadWorkerPicture(file: File) {
   try {
     const api = workerPictureStorage();
     const extension = file.type.split("/")[1];
-    const picture = new File([file], `profile-picture.${extension}`, { type: file.type });
+    const picture = new File([file], `${name}.${extension}`, { type: file.type });
     const { data } = await api.uploadFiles(picture, { acl: "public-read" });
     if (data) return { key: data.key };
   } catch {
     // Keep provider errors and credentials out of the form response.
   }
-  console.error("Could not upload the worker's profile picture.");
+  console.error("Could not upload the picture.");
   return { error: "upload-failed" } as const;
 }
 
@@ -35,15 +38,15 @@ export async function getWorkerPictureUrl(key: string) {
     const { ufsUrl } = await workerPictureStorage().generateSignedURL(key, { expiresIn: "5m" });
     return ufsUrl;
   } catch {
-    console.error("Could not sign the worker's profile picture URL.");
+    console.error("Could not sign the picture URL.");
   }
 }
 
 export async function deleteWorkerPicture(key: string) {
   try {
     const { success } = await workerPictureStorage().deleteFiles(key);
-    if (!success) console.error("Could not remove an unused worker profile picture.");
+    if (!success) console.error("Could not remove an unused picture.");
   } catch {
-    console.error("Could not remove an unused worker profile picture.");
+    console.error("Could not remove an unused picture.");
   }
 }
