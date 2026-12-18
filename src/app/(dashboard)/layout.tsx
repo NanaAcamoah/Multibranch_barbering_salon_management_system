@@ -33,7 +33,11 @@ async function DashboardShell({ children }: { children: ReactNode }) {
         Skip to main content
       </a>
       <TooltipProvider>
-        <AppSidebar isSuperAdmin={owner} canViewBarbers={owner || role === "MANAGER"} />
+        <AppSidebar
+          isSuperAdmin={owner}
+          canViewBarbers={owner || role === "MANAGER"}
+          canUsePos={role !== "BARBER"}
+        />
       </TooltipProvider>
       <div className="bg-background flex min-w-0 flex-1 flex-col">
         <AppHeader

@@ -54,8 +54,9 @@ export async function saveWorker(
   const file = data.get("profilePicture");
   const profilePicture = file instanceof File && file.size ? file : undefined;
   const role = readText(data, "role");
+  const managerBarber = role === "MANAGER" && data.get("managerBarber") === "on";
   const employmentStartDate =
-    role === "BARBER" ? readText(data, "employmentStartDate") || null : null;
+    role === "BARBER" || managerBarber ? readText(data, "employmentStartDate") || null : null;
   const branchIds = readBranchIds(data);
   const fieldErrors: NonNullable<WorkerFormState["fieldErrors"]> = {};
 
@@ -106,6 +107,7 @@ export async function saveWorker(
     guarantorName,
     guarantorPhoneNumber,
     role,
+    managerBarber,
     employmentStartDate,
   };
   const result =
@@ -147,6 +149,7 @@ export async function saveWorker(
 
   revalidatePath("/workers");
   revalidatePath("/barbers");
+  revalidatePath("/dashboard");
   revalidatePath(`/workers/${id}`);
   const confirmation = new URLSearchParams();
   if (mode === "enroll") confirmation.set("enrolled", "1");

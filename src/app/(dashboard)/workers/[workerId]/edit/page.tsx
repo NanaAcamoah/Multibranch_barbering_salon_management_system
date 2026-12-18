@@ -24,6 +24,7 @@ async function EditWorkerContent({ params }: PageProps<"/workers/[workerId]/edit
           guarantorName: worker.guarantorName,
           guarantorPhoneNumber: worker.guarantorPhoneNumber,
           role: worker.role,
+          managerBarber: worker.managerBarber,
           pictureUrl: worker.pictureUrl,
         }}
       />

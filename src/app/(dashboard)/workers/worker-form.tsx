@@ -85,6 +85,7 @@ export function WorkerForm({
     guarantorName: string | null;
     guarantorPhoneNumber: string | null;
     role: string;
+    managerBarber: boolean;
     pictureUrl?: string;
   };
 }) {
@@ -111,6 +112,7 @@ export function WorkerForm({
     initial?.guarantorPhoneNumber ?? "",
   );
   const [role, setRole] = useState(initial?.role ?? "");
+  const [managerBarber, setManagerBarber] = useState(initial?.managerBarber ?? false);
   const [startDate, setStartDate] = useState(initial?.employmentStartDate ?? "");
   const [branchIds, setBranchIds] = useState<string[]>([]);
   const errors = state.fieldErrors;
@@ -273,7 +275,19 @@ export function WorkerForm({
         </Select>
         {errors?.role && <FieldError id="role-error">{errors.role}</FieldError>}
       </div>
-      {role === "BARBER" && (
+      {role === "MANAGER" && (
+        <Label className="min-h-11 cursor-pointer gap-3">
+          <input
+            type="checkbox"
+            name="managerBarber"
+            checked={managerBarber}
+            onChange={(event) => setManagerBarber(event.target.checked)}
+            className="accent-primary size-4 shrink-0"
+          />
+          Also works as a barber
+        </Label>
+      )}
+      {(role === "BARBER" || (role === "MANAGER" && managerBarber)) && (
         <div className="grid gap-2">
           <Label htmlFor="employmentStartDate">Employment start date (optional)</Label>
           <Input

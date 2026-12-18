@@ -18,6 +18,7 @@ const workerFields = {
   id: workerProfiles.userId,
   workerNumber: workerProfiles.workerNumber,
   workerInitials: workerProfiles.workerInitials,
+  managerBarber: workerProfiles.managerBarber,
   fullName: workerProfiles.fullName,
   phoneNumber: workerProfiles.phoneNumber,
   pictureKey: workerProfiles.pictureKey,
@@ -75,6 +76,7 @@ export async function getWorker(id: string) {
 
 export async function enrollWorker(values: {
   id: string;
+  managerBarber: boolean;
   employmentStartDate: string | null;
   fullName: string;
   phoneNumber: string;
@@ -86,6 +88,7 @@ export async function enrollWorker(values: {
 }) {
   const { id: actorId } = await requireSuperAdmin();
   const { id, fullName, phoneNumber, role, branchIds, profilePicture } = values;
+  const managerBarber = role === "MANAGER" && values.managerBarber === true;
   const initials = workerInitials(fullName);
   if (!initials) return "invalid-name";
   if (!uuidPattern.test(id)) return "save-failed";
@@ -130,6 +133,7 @@ export async function enrollWorker(values: {
         .values({
           userId: id,
           workerInitials: initials,
+          managerBarber,
           fullName,
           phoneNumber,
           guarantorName: values.guarantorName,
@@ -138,7 +142,7 @@ export async function enrollWorker(values: {
           enrolledBy: actorId,
         })
         .returning({ workerNumber: workerProfiles.workerNumber });
-      if (role === "BARBER") {
+      if (role === "BARBER" || managerBarber) {
         await tx
           .insert(barberProfiles)
           .values({ userId: id, employmentStartDate: values.employmentStartDate });
@@ -151,7 +155,7 @@ export async function enrollWorker(values: {
         action: "WORKER_DIRECTLY_ENROLLED",
         entityType: "WORKER",
         entityId: id,
-        newValues: { workerNumber, role, branchIds },
+        newValues: { workerNumber, role, managerBarber, branchIds },
       });
       return "enrolled";
     });
@@ -199,6 +203,7 @@ async function assignmentChangeTime(tx: Transaction) {
 
 export async function editWorker(values: {
   id: string;
+  managerBarber: boolean;
   employmentStartDate: string | null;
   fullName: string;
   phoneNumber: string;
@@ -209,6 +214,8 @@ export async function editWorker(values: {
 }) {
   const { id: actorId } = await requireSuperAdmin();
   const { id, fullName, phoneNumber, role, profilePicture } = values;
+  const managerBarber = role === "MANAGER" && values.managerBarber === true;
+  const worksAsBarber = role === "BARBER" || managerBarber;
   if (!uuidPattern.test(id)) return "not-found";
 
   const { db } = await import("@/db");
@@ -232,13 +239,14 @@ export async function editWorker(values: {
         worker.guarantorName !== values.guarantorName ||
         worker.guarantorPhoneNumber !== values.guarantorPhoneNumber;
       const startDateChanged =
-        role === "BARBER" && worker.employmentStartDate !== values.employmentStartDate;
+        worksAsBarber && worker.employmentStartDate !== values.employmentStartDate;
       if (
         worker.fullName === fullName &&
         worker.phoneNumber === phoneNumber &&
         !guarantorChanged &&
         !startDateChanged &&
         worker.role === role &&
+        worker.managerBarber === managerBarber &&
         !pictureKey
       ) {
         return { status: "saved" } as const;
@@ -247,6 +255,7 @@ export async function editWorker(values: {
       await tx
         .update(workerProfiles)
         .set({
+          managerBarber,
           fullName,
           phoneNumber,
           guarantorName: values.guarantorName,
@@ -255,7 +264,10 @@ export async function editWorker(values: {
         })
         .where(eq(workerProfiles.userId, id));
       await tx.update(users).set({ role, updatedAt: new Date() }).where(eq(users.id, id));
-      if (role === "BARBER" && (worker.role !== role || startDateChanged)) {
+      if (
+        worksAsBarber &&
+        (worker.role !== role || worker.managerBarber !== managerBarber || startDateChanged)
+      ) {
         const employmentStartDate = values.employmentStartDate;
         await tx
           .insert(barberProfiles)
@@ -267,9 +279,10 @@ export async function editWorker(values: {
         action: "WORKER_UPDATED",
         entityType: "WORKER",
         entityId: id,
-        previousValues: { role: worker.role },
+        previousValues: { role: worker.role, managerBarber: worker.managerBarber },
         newValues: {
           role,
+          managerBarber,
           nameChanged: worker.fullName !== fullName,
           phoneChanged: worker.phoneNumber !== phoneNumber,
           guarantorChanged,

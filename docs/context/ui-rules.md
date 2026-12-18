@@ -16,7 +16,7 @@ These decisions are approved requirements, not optional recommendations.
 ## 1. Design principles
 
 - Build a professional operational dashboard, not a public barber shop marketing website.
-- Prioritize fast haircut recording, clear branch context, accurate financial information and efficient approvals.
+- Prioritize fast POS entry, clear branch context, accurate financial information and efficient attendance reviews.
 - Prefer simple, reusable patterns over decorative elements or premature abstractions.
 - Use consistent terminology and sentence-case labels.
 
@@ -53,12 +53,12 @@ Use one shared dashboard layout for all roles, with a collapsible shadcn Sidebar
 
 ## 5. Role-based navigation
 
-| Role           | Navigation                                                                                                      |
-| -------------- | --------------------------------------------------------------------------------------------------------------- |
-| Super Admin    | Dashboard, Branches, Workers, Barbers, Haircut Transactions, Approvals, Expenses, Reports, Audit Logs, Settings |
-| Branch Manager | Dashboard, Barbers, Haircut Transactions, Approvals, Expenses, Reports                                          |
-| Barber         | Dashboard, Record Haircut, My Transactions, My Performance                                                      |
-| Cashier        | Dashboard, Record Haircut, Transactions, Barbers                                                                |
+| Role           | Navigation                                                                                                              |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Super Admin    | Dashboard, POS, Transactions, Services, Attendance, Branches, Workers, Barbers, Expenses, Reports, Audit logs, Settings |
+| Branch Manager | Dashboard, POS, Transactions, Attendance, Barbers, My performance if enabled as a barber, Expenses, Reports             |
+| Barber         | Dashboard, Transactions, Attendance, My performance                                                                     |
+| Cashier        | Dashboard, POS, Transactions, Attendance                                                                                |
 
 Use Lucide icons, active route indicators and meaningful pending counts. Hide unauthorized links and actions. Navigation visibility is not an authorization boundary; enforce permissions on the server. Cashier permissions follow the approved business requirements, not this navigation example.
 
@@ -86,7 +86,7 @@ Every dashboard page uses `PageHeader` with title, optional description and acti
 
 Use a reusable `StatCard` with label, value, optional icon, comparison, loading state and destination. Identify the reporting period. Keep cards aligned and avoid fabricated trends. Missing values are not zero. An expense increase is not automatically a positive trend.
 
-Super Admin prioritizes consolidated results; managers prioritize branch operations and approvals; barbers prioritize recording and personal performance; cashiers prioritize transaction entry. Do not show confidential profit or expense summaries to cashiers or barbers.
+The owner sees consolidated figures. Managers see assigned branch operations. Cashiers see today’s branch activity. Barbers see their own results. Restrict expense, profit and barber comparisons to authorized roles. Show sales, service counts, revenue, voids and active barbers where permitted.
 
 ## 10. Buttons and actions
 
@@ -100,22 +100,16 @@ Use shadcn form controls with React Hook Form and Zod where appropriate. Provide
 
 For money inputs, show currency, use decimal input mode, accept at most two decimal places and reject invalid values rather than silently rounding. Follow business rules for allowed amounts.
 
-## 12. Haircut recording
+## 12. POS recording
 
-Optimize for repeated entry on mobile and desktop. Show barber, branch, service description, amount, service date/time and optional notes as required by the business specification.
+- Require a specific active branch. Cashiers and managers need a current assignment and confirmed open attendance there today. The Super Admin is exempt from attendance.
+- Choose one clocked-in barber or opted-in manager by photo, name and today’s sale count. Include visiting providers. Exclude closed visits and pending arrivals.
+- Show searchable service cards with category filters, optional photos, fallback icons, branch prices and quantity controls. Use a bottom summary on phones. Exclude manual price changes, discounts, backdating, payment and receipt controls.
+- Confirm the barber, items and total before submission. Prevent duplicates. Reset for the next customer after success. Preserve the cart during live updates and ask for confirmation if prices change.
 
-- Preselect the authenticated barber and assigned branch when applicable; do not allow unauthorized changes.
-- Authorized staff can select eligible barbers. Default service time to current business time.
-- Make the amount field prominent and explain whether approval is required.
-- Show submission progress, prevent duplicate records, and confirm only after server success.
-- Offer Record another haircut without unnecessary navigation; reset transaction-specific fields safely.
-- Do not add payment method, payroll or commission controls in the initial scope.
+## 13. Transaction status and corrections
 
-## 13. Status badges and approval queues
-
-Use one `StatusBadge` component and the mappings in `theme-and-design-tokens.md`. Always display readable status text, not color alone.
-
-Approval queues show barber, branch, service, amount, service time, recording user and status. Authorized reviewers can approve or reject; rejection requires a reason. Display reviewer and review time for completed decisions. Refresh the queue and related statistics after confirmed success. Do not optimistically count unapproved revenue. Voiding approved records requires confirmation. Follow the approved transaction workflow; do not silently introduce automatic or bulk approval rules.
+Show Approved or Voided using the shared status tokens. Sales are automatically approved. Keep attendance reviews separate. Show reference, operator, branch, service time, barber, items, prices and total in transaction details. Confirm voids with a mandatory reason. Managers can void same-day sales in scope except their own services. The owner can void any sale and correct an existing sale through a linked replacement.
 
 ## 14. Tables and filtering
 
@@ -132,7 +126,7 @@ Use shadcn Table for presentation and TanStack Table for advanced table function
 
 Use shared formatting utilities. Proposed defaults are GHS (`en-GH`), two decimal places, `Africa/Accra` and Monday-to-Sunday reporting weeks. Use readable dates such as `9 Dec 2026, 9:30 AM`. Clearly label reporting periods.
 
-Only approved haircut transactions contribute to official revenue and counts; use service date, not approval date. Distinguish gross revenue, pending amounts, expenses and operational profit. Barber-generated revenue is not personal earnings. Use a minus sign for negative values and a dash for unavailable values. Never calculate authoritative totals in presentation components.
+Only approved haircut transactions contribute to official revenue and counts; use service date, not approval date. Distinguish gross revenue, voids, expenses and operational profit. Barber-generated revenue is not personal earnings. Use a minus sign for negative values and a dash for unavailable values. Never calculate authoritative totals in presentation components.
 
 ## 16. Charts
 
