@@ -1,5 +1,8 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
+  bigint,
+  boolean,
   check,
   date,
   doublePrecision,
@@ -8,6 +11,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -78,6 +82,58 @@ export const branches = pgTable(
   ],
 );
 
+export const serviceCategories = pgTable(
+  "service_categories",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: text("name").notNull(),
+    active: boolean("active").default(true).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [check("service_categories_name_required", sql`btrim(${table.name}) <> ''`)],
+);
+
+export const services = pgTable(
+  "services",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    categoryId: uuid("category_id")
+      .notNull()
+      .references(() => serviceCategories.id),
+    name: text("name").notNull(),
+    description: text("description"),
+    pictureKey: text("picture_key"),
+    pricePesewas: integer("price_pesewas").notNull(),
+    active: boolean("active").default(true).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    check("services_name_required", sql`btrim(${table.name}) <> ''`),
+    check("services_positive_price", sql`${table.pricePesewas} > 0`),
+    index("services_category_idx").on(table.categoryId),
+  ],
+);
+
+export const serviceBranchSettings = pgTable(
+  "service_branch_settings",
+  {
+    serviceId: uuid("service_id")
+      .notNull()
+      .references(() => services.id),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    available: boolean("available").default(true).notNull(),
+    pricePesewas: integer("price_pesewas"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.serviceId, table.branchId] }),
+    check("service_branch_settings_positive_price", sql`${table.pricePesewas} > 0`),
+  ],
+);
+
 export const auditLogs = pgTable(
   "audit_logs",
   {
@@ -104,6 +160,7 @@ export const workerProfiles = pgTable(
       .references(() => users.id),
     workerNumber: integer("worker_number").generatedAlwaysAsIdentity({ maxValue: 9999 }).unique(),
     workerInitials: text("worker_initials").notNull(),
+    managerBarber: boolean("manager_barber").default(false).notNull(),
     fullName: text("full_name").notNull(),
     phoneNumber: text("phone_number").notNull(),
     guarantorName: text("guarantor_name"),
@@ -167,6 +224,78 @@ export const branchMemberships = pgTable(
     check(
       "branch_memberships_valid_period",
       sql`(${table.endedAt} IS NULL AND ${table.endedBy} IS NULL) OR (${table.endedAt} IS NOT NULL AND ${table.endedBy} IS NOT NULL AND ${table.endedAt} > ${table.startedAt})`,
+    ),
+  ],
+);
+
+export const transactionStatus = pgEnum("transaction_status", ["APPROVED", "VOIDED"]);
+
+export const haircutTransactions = pgTable(
+  "haircut_transactions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    referenceNumber: integer("reference_number").generatedAlwaysAsIdentity().unique(),
+    submissionId: uuid("submission_id").notNull().unique(),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    operatorId: uuid("operator_id")
+      .notNull()
+      .references(() => users.id),
+    barberId: uuid("barber_id")
+      .notNull()
+      .references(() => barberProfiles.userId),
+    serviceTime: timestamp("service_time", { withTimezone: true }).notNull(),
+    totalPesewas: bigint("total_pesewas", { mode: "number" }).notNull(),
+    status: transactionStatus("status").default("APPROVED").notNull(),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedBy: uuid("voided_by").references(() => users.id),
+    voidReason: text("void_reason"),
+    replacesId: uuid("replaces_id")
+      .unique()
+      .references((): AnyPgColumn => haircutTransactions.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("transactions_branch_status_time_idx").on(
+      table.branchId,
+      table.status,
+      table.serviceTime,
+    ),
+    index("transactions_barber_status_time_idx").on(
+      table.barberId,
+      table.status,
+      table.serviceTime,
+    ),
+    check("transactions_valid_total", sql`${table.totalPesewas} BETWEEN 1 AND 9007199254740991`),
+    check("transactions_distinct_replacement", sql`${table.id} <> ${table.replacesId}`),
+    check(
+      "transactions_void_details",
+      sql`
+      (${table.status} = 'APPROVED' AND ${table.voidedAt} IS NULL AND ${table.voidedBy} IS NULL AND ${table.voidReason} IS NULL)
+      OR (${table.status} = 'VOIDED' AND ${table.voidedAt} IS NOT NULL AND ${table.voidedBy} IS NOT NULL AND nullif(btrim(${table.voidReason}), '') IS NOT NULL)`,
+    ),
+  ],
+);
+
+export const haircutTransactionItems = pgTable(
+  "haircut_transaction_items",
+  {
+    transactionId: uuid("transaction_id")
+      .notNull()
+      .references(() => haircutTransactions.id),
+    serviceId: uuid("service_id")
+      .notNull()
+      .references(() => services.id),
+    serviceName: text("service_name").notNull(),
+    pricePesewas: integer("price_pesewas").notNull(),
+    quantity: integer("quantity").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.transactionId, table.serviceId] }),
+    check(
+      "transaction_items_valid_details",
+      sql`btrim(${table.serviceName}) <> '' AND ${table.pricePesewas} > 0 AND ${table.quantity} > 0`,
     ),
   ],
 );

@@ -43,28 +43,41 @@ async function WorkerDirectory() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {workers.map(({ id, fullName, workerInitials, workerNumber, role, pictureUrl }) => (
-                <TableRow key={id}>
-                  <TableHead scope="row">
-                    <div className="flex items-center gap-3">
-                      <WorkerAvatar src={pictureUrl} />
-                      <Link
-                        href={`/workers/${id}`}
-                        className="text-primary underline-offset-4 hover:underline focus-visible:underline"
-                      >
-                        {fullName}
-                      </Link>
-                    </div>
-                  </TableHead>
-                  <TableCell className="tabular-nums">
-                    {formatWorkerId(workerInitials, workerNumber)}
-                  </TableCell>
-                  <TableCell>{isWorkerRole(role) ? workerRoleLabels[role] : "—"}</TableCell>
-                  <TableCell>
-                    <WorkerActions id={id} name={fullName} />
-                  </TableCell>
-                </TableRow>
-              ))}
+              {workers.map(
+                ({
+                  id,
+                  fullName,
+                  workerInitials,
+                  workerNumber,
+                  role,
+                  managerBarber,
+                  pictureUrl,
+                }) => (
+                  <TableRow key={id}>
+                    <TableHead scope="row">
+                      <div className="flex items-center gap-3">
+                        <WorkerAvatar src={pictureUrl} />
+                        <Link
+                          href={`/workers/${id}`}
+                          className="text-primary underline-offset-4 hover:underline focus-visible:underline"
+                        >
+                          {fullName}
+                        </Link>
+                      </div>
+                    </TableHead>
+                    <TableCell className="tabular-nums">
+                      {formatWorkerId(workerInitials, workerNumber)}
+                    </TableCell>
+                    <TableCell>
+                      {isWorkerRole(role) ? workerRoleLabels[role] : "—"}
+                      {role === "MANAGER" && managerBarber && " · Barber"}
+                    </TableCell>
+                    <TableCell>
+                      <WorkerActions id={id} name={fullName} />
+                    </TableCell>
+                  </TableRow>
+                ),
+              )}
             </TableBody>
           </Table>
         </div>

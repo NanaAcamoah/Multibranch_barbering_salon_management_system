@@ -1,10 +1,16 @@
 import "server-only";
-import { and, asc, desc, eq, exists, inArray, isNull, lte, ne } from "drizzle-orm";
+import { and, asc, desc, eq, exists, inArray, isNull, lte, ne, or } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { barberProfiles, branchMemberships, branches, users, workerProfiles } from "@/db/schema";
 import { requireActiveUser } from "@/server/auth/require-active-user";
 import { getBranchContext } from "./branches";
 import { getWorkerPictureUrl } from "./worker-pictures";
+
+// Retained profiles alone do not qualify a former barber to provide services.
+export const worksAsBarber = or(
+  eq(users.role, "BARBER"),
+  and(eq(users.role, "MANAGER"), eq(workerProfiles.managerBarber, true)),
+);
 
 const profileFields = {
   id: barberProfiles.userId,
@@ -28,7 +34,7 @@ type Assignment = {
 export async function getBarberProfiles(own = false) {
   const account = await requireActiveUser();
   const owner = account.role === "SUPER_ADMIN";
-  if (own ? account.role !== "BARBER" : !owner && account.role !== "MANAGER")
+  if (account.role !== "MANAGER" && (own ? account.role !== "BARBER" : !owner))
     redirect("/dashboard");
   const { selected } = await getBranchContext();
   if (!owner && !own && !selected) return [];
@@ -43,7 +49,7 @@ export async function getBarberProfiles(own = false) {
     .innerJoin(users, eq(users.id, barberProfiles.userId))
     .where(
       and(
-        eq(users.role, "BARBER"),
+        worksAsBarber,
         owner ? ne(users.status, "INACTIVE") : eq(users.status, "ACTIVE"),
         own ? eq(users.id, account.id) : undefined,
         branchId
@@ -84,7 +90,7 @@ export async function getBarberProfiles(own = false) {
           branchMemberships.userId,
           profiles.map(({ id }) => id),
         ),
-        account.role === "MANAGER" && selected
+        !own && account.role === "MANAGER" && selected
           ? eq(branchMemberships.branchId, selected.id)
           : undefined,
       ),

@@ -1,8 +1,8 @@
 # Project progress tracker
 
-**Current phase:** Phase 3 verification for barber profiles, branch switching and attendance
+**Current phase:** Phase 4 POS. Slice 4.3 covers sale entry and confirmation.
 
-**Next phase:** Haircut recording and approvals
+**Next slice:** 4.4 Transaction history, voids and linked replacements
 
 ## Setup
 
@@ -27,7 +27,7 @@
 | Worker and barber enrollment by the Super Admin                                                                        | Worker ID sign-in and two-step activation work in development. Only the Super Admin enrolls workers.      |
 | Barber profiles and multi-branch assignments                                                                           | Automatic profiles, scoped directory, optional employment start dates and assignment history implemented. |
 | Attendance                                                                                                             | GPS clock-in and clock-out, missed punches and reviews implemented. On-site phone verification pending.   |
-| Haircut recording, approval, corrections and aggregation                                                               | Not started                                                                                               |
+| [Phase 4 POS, service catalogue, sales and reports](../../plan/feature-pos-1.md)                                       | Slices 4.1 through 4.3 implemented. User confirmed Services and POS work.                                 |
 | Revenue, expenses and operational profit/loss                                                                          | Not started                                                                                               |
 | Barber deductions recorded by the Super Admin with required reasons, plus read access for each barber's own deductions | Not started                                                                                               |
 | Role-specific dashboards and reporting                                                                                 | Branch overview and barber self-view available. Operational reports pending.                              |
@@ -35,6 +35,17 @@
 | Production release                                                                                                     | Not started                                                                                               |
 
 ## Documentation updates
+
+- Applied migration 0015 to Neon development. The POS records approved sales with a unique reference, original service names and prices, a submission ID and an audit entry. The user confirmed that POS sale entry works.
+- Temporary-table tests in `verify-pos.mjs` confirmed that three GHS 30 cuts and a GHS 20 trim produce one sale, four services and GHS 110. A new GHS 40 price required reconfirmation and left the original price intact. Tests also covered forged totals, invalid quantities, provider and operator checkout, manager self-service, branch exclusions and failed audit rollback. Two overlapping submissions shared one test connection and returned one reference. Separate database connections remain untested.
+
+- Applied migration 0014 to Neon development. The Super Admin can manage categories, service photos, standard prices, branch availability and overrides in **Services**. The POS catalogue checks operator access and filters inactive or excluded services. The user confirmed that Services works.
+- Temporary-table checks in `verify-pos.mjs` passed for owner-only management, operator access, price validation, branch defaults and exclusions, overrides, reactivation, stale edits and rollback on audit failure. Image validation and cleanup used a simulated UploadThing client.
+
+- Applied migration 0013 to Neon development. A Super Admin can enable **Also works as a barber** for a manager. Turning it off retains the profile. The POS server checks distinguish providers with confirmed open attendance from authorized operators. The POS screen comes in Slice 4.3.
+- Temporary-table tests in `verify-pos.mjs` covered enrollment, edits, audits, branch scope, visiting providers, cashier restrictions, pending and approved arrivals, checkout, duplicate arrivals and midnight expiry. TypeScript, lint and production build passed. Verify the manager checkbox and directory on desktop and mobile.
+
+- The user confirmed that clock-out works. On-site phone verification of the 5-metre boundary remains open.
 
 - Verified migration 0012 on Neon development. Staff can clock out within 5 metres of their original branch on the same Ghana business day. Missed clock-out requests retain the time and reason after validation errors. Approved departures show time worked in personal and daily attendance. Tests with temporary tables and simulated locations covered the distance boundary, wrong and inactive branches, duplicate submissions, prior-day corrections, review permissions, rejection, resubmission, stale reviews and audit privacy. On-site phone verification remains pending.
 

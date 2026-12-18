@@ -1,0 +1,222 @@
+import { randomUUID } from "node:crypto";
+import { Scissors } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { PageHeader } from "@/components/shared/page-header";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { getCatalogue } from "@/server/services/catalogue";
+import { ServiceForm } from "./service-form";
+
+type SearchParams = Promise<{ category?: string; service?: string; saved?: string }>;
+
+const currency = new Intl.NumberFormat("en-GH", {
+  style: "currency",
+  currency: "GHS",
+  currencyDisplay: "code",
+});
+
+function Status({ active }: { active: boolean }) {
+  return (
+    <Badge
+      variant="secondary"
+      className={
+        active
+          ? "bg-status-success-bg text-status-success-fg"
+          : "bg-status-neutral-bg text-status-neutral-fg"
+      }
+    >
+      {active ? "Active" : "Inactive"}
+    </Badge>
+  );
+}
+
+async function Catalogue({ searchParams }: { searchParams: SearchParams }) {
+  const [{ categories, services, branches, settings }, params] = await Promise.all([
+    getCatalogue(),
+    searchParams,
+  ]);
+  if (params.category || params.service) {
+    const editingService = Boolean(params.service);
+    const target = params.service ?? params.category;
+    const service = services.find((item) => item.id === params.service);
+    const initial = editingService
+      ? service
+      : categories.find((item) => item.id === params.category);
+    if (!initial && target !== "new") notFound();
+    const kind = editingService ? "service" : "category";
+    const id = initial?.id ?? randomUUID();
+    const overrides = new Map(
+      settings.filter((row) => row.serviceId === id).map((row) => [row.branchId, row]),
+    );
+    return (
+      <div className="mx-auto max-w-2xl space-y-6">
+        <PageHeader title={(initial ? "Edit " : "Add ") + kind} />
+        {editingService && !categories.length ? (
+          <Button asChild>
+            <Link href="/services?category=new">Add a category first</Link>
+          </Button>
+        ) : (
+          <ServiceForm
+            key={id}
+            id={id}
+            kind={kind}
+            initial={initial}
+            categories={
+              editingService ? categories.map(({ id, name, active }) => ({ id, name, active })) : []
+            }
+            branches={
+              editingService
+                ? branches.map((branch) => ({
+                    ...branch,
+                    available: overrides.get(branch.id)?.available ?? true,
+                    pricePesewas: overrides.get(branch.id)?.pricePesewas ?? null,
+                  }))
+                : []
+            }
+          />
+        )}
+      </div>
+    );
+  }
+
+  const grouped = new Map(categories.map(({ id }) => [id, [] as typeof services]));
+  for (const service of services) grouped.get(service.categoryId)?.push(service);
+  const exceptions = new Map<string, number>();
+  for (const { serviceId } of settings)
+    exceptions.set(serviceId, (exceptions.get(serviceId) ?? 0) + 1);
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Services"
+        actions={
+          <div className="flex flex-wrap gap-3">
+            <Button
+              asChild
+              variant={categories.length ? "outline" : "default"}
+              className="min-h-11"
+            >
+              <Link href="/services?category=new">Add category</Link>
+            </Button>
+            {categories.length > 0 && (
+              <Button asChild className="min-h-11">
+                <Link href="/services?service=new">Add service</Link>
+              </Button>
+            )}
+          </div>
+        }
+      />
+      {(params.saved === "service" || params.saved === "category") && (
+        <p
+          role="status"
+          className="bg-status-success-bg text-status-success-fg rounded-md px-4 py-3 text-sm"
+        >
+          {params.saved === "service" ? "Service saved." : "Category saved."}
+        </p>
+      )}
+      {!categories.length && (
+        <p className="text-muted-foreground text-sm">
+          Add a category to start listing services and setting branch prices.
+        </p>
+      )}
+      {categories.map((category) => {
+        const items = grouped.get(category.id) ?? [];
+        return (
+          <section
+            key={category.id}
+            className="bg-card text-card-foreground border-border divide-border divide-y rounded-lg border"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-6">
+              <div className="flex min-w-0 flex-wrap items-center gap-3">
+                <h2 className="text-lg font-semibold wrap-anywhere">{category.name}</h2>
+                <Status active={category.active} />
+              </div>
+              <Button asChild variant="outline" className="min-h-11">
+                <Link href={"/services?category=" + category.id}>
+                  Edit category<span className="sr-only"> {category.name}</span>
+                </Link>
+              </Button>
+            </div>
+            {!category.active && (
+              <p className="text-muted-foreground px-4 py-3 text-sm sm:px-6">
+                This category hides all its services from the POS.
+              </p>
+            )}
+            {!items.length && (
+              <p className="text-muted-foreground p-4 text-sm sm:px-6">
+                No services in this category yet.
+              </p>
+            )}
+            {items.map((item) => {
+              const count = exceptions.get(item.id) ?? 0;
+              return (
+                <div
+                  key={item.id}
+                  className="grid grid-cols-[auto_1fr_auto] items-center gap-3 p-4 text-sm sm:grid-cols-[auto_1fr_auto_auto] sm:gap-5 sm:px-6"
+                >
+                  <span className="bg-muted text-muted-foreground flex size-12 items-center justify-center overflow-hidden rounded-md">
+                    {item.pictureUrl ? (
+                      <Image
+                        src={item.pictureUrl}
+                        width={48}
+                        height={48}
+                        unoptimized
+                        alt=""
+                        className="size-full object-cover"
+                      />
+                    ) : (
+                      <Scissors aria-hidden="true" className="size-5" />
+                    )}
+                  </span>
+                  <div className="min-w-0 space-y-1 wrap-anywhere">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-medium">{item.name}</h3>
+                      <Status active={item.active} />
+                    </div>
+                    {item.description && (
+                      <p className="text-muted-foreground">{item.description}</p>
+                    )}
+                    <p className="text-muted-foreground">
+                      {count
+                        ? count + (count === 1 ? " branch exception" : " branch exceptions")
+                        : "All branches"}
+                    </p>
+                  </div>
+                  <span className="col-span-2 row-start-2 text-right font-medium tabular-nums sm:col-span-1 sm:row-auto">
+                    {currency.format(item.pricePesewas / 100)}
+                  </span>
+                  <Button
+                    asChild
+                    variant="ghost"
+                    className="col-start-3 row-start-1 min-h-11 sm:col-start-4"
+                  >
+                    <Link href={"/services?service=" + item.id}>
+                      Edit<span className="sr-only"> {item.name}</span>
+                    </Link>
+                  </Button>
+                </div>
+              );
+            })}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+export default function ServicesPage({ searchParams }: { searchParams: SearchParams }) {
+  return (
+    <Suspense
+      fallback={
+        <p role="status" className="text-muted-foreground p-6 text-sm">
+          Loading services…
+        </p>
+      }
+    >
+      <Catalogue searchParams={searchParams} />
+    </Suspense>
+  );
+}
