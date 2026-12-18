@@ -154,7 +154,11 @@ Barbers can view their own deductions, including the amount, reason and effectiv
 
 Staff can clock in from a phone at any active branch, regardless of their assignments or selected branch. The server records the arrival at the nearest saved shop location within 5 metres, including the boundary, using server time and the Ghana business date. The phone’s estimated accuracy does not determine eligibility. Staff coordinates are used for the check and discarded afterward. Clocking in leaves branch permissions and assignments unchanged.
 
-Staff can see recent arrivals or request a missed check-in with the actual arrival time and a reason for a branch where they were assigned at that time. Each worker has one recorded arrival or pending request per business day. The Super Admin can review all branches, and managers can review their currently assigned branches. A manager’s own request requires a different reviewer. Review decisions are audited. The first release covers arrivals. Shift scheduling, lateness, absences and clock-out are future enhancements.
+Staff can see recent arrivals or request a missed check-in with the actual arrival time and a reason for a branch where they were assigned at that time. Each worker has one recorded arrival or pending request per business day.
+
+After a confirmed check-in, staff can clock out on the same Ghana business day within 5 metres of the original active branch. A missed clock-out request uses the arrival date and requires a departure time and a reason. A pending request blocks another submission. Staff can resubmit after rejection. Personal and daily attendance show the time worked once a departure is recorded or approved.
+
+The Super Admin can review all branches, and managers can review their currently assigned branches. A manager’s own request requires a different reviewer. Review decisions are audited. Shift scheduling, lateness and absences are future enhancements.
 
 ## 6. Dashboards and reporting
 

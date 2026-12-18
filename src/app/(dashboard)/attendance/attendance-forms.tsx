@@ -12,7 +12,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { type AttendanceState, clockIn, requestCorrection, reviewCorrection } from "./actions";
+import {
+  type AttendanceState,
+  clockIn,
+  clockOut,
+  requestCorrection,
+  requestDepartureCorrection,
+  reviewCorrection,
+} from "./actions";
 
 type BranchOption = { id: string; name: string };
 
@@ -71,7 +78,13 @@ function BranchSelect({
   );
 }
 
-export function ClockInForm({ attendanceRadiusMeters }: { attendanceRadiusMeters: number }) {
+export function ClockForm({
+  attendanceRadiusMeters,
+  arrival,
+}: {
+  attendanceRadiusMeters: number;
+  arrival?: { id: string; branch: string };
+}) {
   const [state, setState] = useState<AttendanceState>({});
   const [pending, startTransition] = useTransition();
   const cancelLocation = useRef<(() => void) | null>(null);
@@ -138,7 +151,11 @@ export function ClockInForm({ attendanceRadiusMeters }: { attendanceRadiusMeters
       }
       const { latitude, longitude } = result;
       try {
-        setState(await clockIn(latitude, longitude));
+        setState(
+          arrival
+            ? await clockOut(arrival.id, latitude, longitude)
+            : await clockIn(latitude, longitude),
+        );
       } catch {
         setState({ error: "Could not reach the server. Try again." });
       }
@@ -148,9 +165,10 @@ export function ClockInForm({ attendanceRadiusMeters }: { attendanceRadiusMeters
   return (
     <div className="grid gap-4">
       <p className="text-muted-foreground text-sm">
-        Allow location access to clock in at the nearest active shop within {attendanceRadiusMeters}{" "}
-        metres. You can use any branch, even if you usually work elsewhere. This can take up to 20
-        seconds.
+        {arrival
+          ? `Allow location access to clock out within ${attendanceRadiusMeters} metres of ${arrival.branch}, where you clocked in.`
+          : `Allow location access to clock in at the nearest active shop within ${attendanceRadiusMeters} metres. You can use any branch, even if you usually work elsewhere.`}{" "}
+        This can take up to 20 seconds.
       </p>
       <Button
         type="button"
@@ -158,7 +176,7 @@ export function ClockInForm({ attendanceRadiusMeters }: { attendanceRadiusMeters
         onClick={requestLocation}
         disabled={pending}
       >
-        {pending ? "Checking location…" : "Clock in"}
+        {pending ? "Checking location…" : arrival ? "Clock out" : "Clock in"}
       </Button>
       <Feedback {...state} />
     </div>
@@ -228,8 +246,74 @@ export function CorrectionForm({ options }: { options: BranchOption[] }) {
   );
 }
 
-export function ReviewCorrection({ id }: { id: string }) {
-  const [state, submit, pending] = useActionState(reviewCorrection.bind(null, id), {});
+export function DepartureCorrection({
+  id,
+  date,
+  branch,
+}: {
+  id: string;
+  date: string;
+  branch: string;
+}) {
+  const [time, setTime] = useState("");
+  const [reason, setReason] = useState("");
+  const [state, submit, pending] = useActionState(requestDepartureCorrection.bind(null, id), {});
+  return (
+    <details className="border-border border-t pt-3">
+      <summary className="w-fit cursor-pointer text-sm font-medium">
+        Request a missed clock-out
+      </summary>
+      <form action={submit} className="mt-4 grid gap-4">
+        <p className="text-muted-foreground text-sm">
+          {branch} · {date}
+        </p>
+        <div className="grid gap-2">
+          <Label htmlFor={`departure-${id}`}>Departure time (Ghana time)</Label>
+          <Input
+            id={`departure-${id}`}
+            name="time"
+            type="time"
+            required
+            value={time}
+            onChange={(event) => setTime(event.target.value)}
+          />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor={`departure-reason-${id}`}>Why did you miss clock-out?</Label>
+          <Textarea
+            id={`departure-reason-${id}`}
+            name="reason"
+            required
+            maxLength={500}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+        </div>
+        <Button
+          type="submit"
+          variant="outline"
+          className="min-h-11 justify-self-start"
+          disabled={pending}
+        >
+          {pending ? "Sending…" : "Send request"}
+        </Button>
+        <Feedback {...state} />
+      </form>
+    </details>
+  );
+}
+
+export function ReviewCorrection({
+  id,
+  departureRequestId,
+}: {
+  id: string;
+  departureRequestId?: string;
+}) {
+  const [state, submit, pending] = useActionState(
+    reviewCorrection.bind(null, id, departureRequestId),
+    {},
+  );
   return (
     <form action={submit} className="grid gap-2">
       <div className="flex flex-wrap gap-2">
