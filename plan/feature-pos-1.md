@@ -2,7 +2,7 @@
 goal: Phase 4 POS, service catalogue, transactions and live reporting
 version: "1.0"
 date_created: 2026-12-18
-last_updated: 2026-12-18
+last_updated: 2026-12-19
 owner: EDDGIMA Hair Studios
 status: In progress
 tags: [feature, pos, attendance, reporting, realtime]
@@ -65,21 +65,21 @@ The owner approved the Phase 4 POS scope and Pusher dependencies. These six slic
 
 - **GOAL-004**: Deliver scoped transaction history, voids and linked replacements. Pass TEST-004.
 
-| Task     | Description                                                                                                                                                                                                                           | Completed | Date |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ---- |
-| TASK-010 | Add listTransactions and getTransaction in src/server/services/transactions.ts. Apply REQ-007 before search, date, branch, barber and status filters. Paginate by service time and ID. Protect direct detail reads.                   | No        |      |
-| TASK-011 | Implement voidSale and replaceSale in the same service. Lock the original approved sale, enforce REQ-006 and audit each change. Commit the void and replacement together. A failed replacement leaves the original approved.          | No        |      |
-| TASK-012 | Build transactions/page.tsx, transactions/[id]/page.tsx and transactions/actions.ts. Show reference, line items, total, branch, barber, recorder, time, status, reason and linked corrections. Use AlertDialog for void confirmation. | No        |      |
+| Task     | Description                                                                                                                                                                                                                           | Completed | Date       |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ---------- |
+| TASK-010 | Add listTransactions and getTransaction in src/server/services/transactions.ts. Apply REQ-007 before search, date, branch, barber and status filters. Paginate by service time and ID. Protect direct detail reads.                   | Yes       | 2026-12-19 |
+| TASK-011 | Implement voidSale and replaceSale in the same service. Lock the original approved sale, enforce REQ-006 and audit each change. Commit the void and replacement together. A failed replacement leaves the original approved.          | Yes       | 2026-12-19 |
+| TASK-012 | Build transactions/page.tsx, transactions/[id]/page.tsx and transactions/actions.ts. Show reference, line items, total, branch, barber, recorder, time, status, reason and linked corrections. Use AlertDialog for void confirmation. | Yes       | 2026-12-19 |
 
 ### Implementation Phase 5
 
 - **GOAL-005**: Reconcile dashboard and personal statistics with approved sales. Pass TEST-005.
 
-| Task     | Description                                                                                                                                                                                                                                                                                                         | Completed | Date |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ---- |
-| TASK-013 | Implement getSalesSummary and getMyPerformance in src/server/services/reports.ts. Aggregate sale amounts separately from item quantities and hours. Use inclusive start and exclusive end timestamps. Count voids separately.                                                                                       | No        |      |
-| TASK-014 | Extend dashboard/page.tsx and add performance/page.tsx. Default to Today. Offer yesterday, current and previous week and month, current year and custom dates within REQ-007. Show transactions, services, gross revenue and voids. Show active barbers to operators and revenue per barber to owners and managers. | No        |      |
-| TASK-015 | Show own trends by day and week, popular services, branches and worked hours on My performance. Label generated revenue separately from earnings. Update layout.tsx, app-sidebar.tsx and app-header.tsx with role-aware links for POS, Transactions and My performance. Retain existing management permissions.     | No        |      |
+| Task     | Description                                                                                                                                                                                                                                                                                                         | Completed | Date       |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ---------- |
+| TASK-013 | Implement getSalesSummary and getMyPerformance in src/server/services/reports.ts. Aggregate sale amounts separately from item quantities and hours. Use inclusive start and exclusive end timestamps. Count voids separately.                                                                                       | Yes       | 2026-12-19 |
+| TASK-014 | Extend dashboard/page.tsx and add performance/page.tsx. Default to Today. Offer yesterday, current and previous week and month, current year and custom dates within REQ-007. Show transactions, services, gross revenue and voids. Show active barbers to operators and revenue per barber to owners and managers. | Yes       | 2026-12-19 |
+| TASK-015 | Show own trends by day and week, popular services, branches and worked hours on My performance. Label generated revenue separately from earnings. Update layout.tsx, app-sidebar.tsx and app-header.tsx with role-aware links for POS, Transactions and My performance. Retain existing management permissions.     | Yes       | 2026-12-19 |
 
 ### Implementation Phase 6
 

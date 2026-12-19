@@ -1,4 +1,4 @@
-﻿# UI Registry
+# UI Registry
 
 Component inventory for the Multi-Branch Barbering Management System. Maintain this file alongside `ui-rules.md` and `theme-and-design-tokens.md`. Check it before adding components.
 
@@ -50,6 +50,14 @@ Component inventory for the Multi-Branch Barbering Management System. Maintain t
 Record the reason an existing primitive cannot satisfy a requirement before introducing a custom replacement. No exceptions recorded.
 
 ## Maintenance
+
+- In **Transactions**, barbers see **Date** and **To (optional)**. Choose one day or a date range, then **Show transactions**. **Reset** restores personal history across all branches. Reference, branch and status appear in results only. The user confirmed the date filters work.
+
+- **Dashboard** defaults to Today in Ghana. Period links and a custom date form update the URL. StatCard shows approved transactions, service quantities, revenue and voids. The branch selector scopes the figures. Cashiers see today at their current branch. Operators see who is clocked in now. Only owners and managers see revenue by barber.
+- **My performance** appears for barbers and managers enabled as barbers. It covers the signed-in worker across branches, including visits. The page shows generated revenue, completed hours, branch totals, five popular services and daily and Monday-based weekly tables. The shared Table supports horizontal scrolling on small screens. The user confirmed both the dashboard and My performance work.
+
+- **Transactions** opens a role-scoped list with search, status, date, branch and barber filters where applicable. The URL preserves filters and page when returning from details. Each sale shows its reference, Ghana service time, branch, barber, recorder, original prices, quantities, total and status. Voids show the reason and links connect corrected sales.
+- **Void sale** requires a reason in AlertDialog. For the Super Admin, **Correct sale** opens quantity controls for original and additional services. **Review replacement** shows the new total and asks for a reason before saving. The user confirmed Transactions works in the browser.
 
 - **POS** is available to the Super Admin, managers and cashiers. Select an active branch. Managers and cashiers must be clocked in there. Barber buttons show photos, names and today’s approved sale counts for that branch. Service cards include search, category filters, quantity buttons and a scissors fallback for missing photos. The user confirmed that POS works in the browser.
 - The sale summary stays at the bottom on phones and beside the service list on large screens. **Review sale** opens AlertDialog with the branch, barber, service quantities, unit prices and total. **Record sale** confirms the sale. Changed prices require a fresh review. Success shows the reference and clears the cart.

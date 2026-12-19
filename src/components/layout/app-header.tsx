@@ -28,29 +28,36 @@ function AppBreadcrumbs() {
   const dashboard = pathname === "/dashboard";
   const workers = pathname === "/workers" || pathname.startsWith("/workers/");
   const attendance = pathname === "/attendance";
-  const sectionHref = workers ? "/workers" : "/branches";
+  const transactions = pathname === "/transactions" || pathname.startsWith("/transactions/");
+  const sectionHref = transactions ? "/transactions" : workers ? "/workers" : "/branches";
   const sectionLabel =
-    pathname === "/barbers"
-      ? "Barbers"
-      : attendance
-        ? "Attendance"
-        : workers
-          ? "Workers"
-          : pathname === "/services"
-            ? "Services"
-            : pathname === "/pos"
-              ? "POS"
-              : "Branches";
+    pathname === "/performance"
+      ? "My performance"
+      : transactions
+        ? "Transactions"
+        : pathname === "/barbers"
+          ? "Barbers"
+          : attendance
+            ? "Attendance"
+            : workers
+              ? "Workers"
+              : pathname === "/services"
+                ? "Services"
+                : pathname === "/pos"
+                  ? "POS"
+                  : "Branches";
   const detail = pathname.startsWith(`${sectionHref}/`);
-  const detailLabel = workers
-    ? pathname === "/workers/new"
-      ? "Enroll worker"
-      : pathname.endsWith("/edit")
-        ? "Edit worker"
-        : "Worker details"
-    : pathname === "/branches/new"
-      ? "Add branch"
-      : "Edit branch";
+  const detailLabel = transactions
+    ? "Transaction details"
+    : workers
+      ? pathname === "/workers/new"
+        ? "Enroll worker"
+        : pathname.endsWith("/edit")
+          ? "Edit worker"
+          : "Worker details"
+      : pathname === "/branches/new"
+        ? "Add branch"
+        : "Edit branch";
 
   return (
     <Breadcrumb>

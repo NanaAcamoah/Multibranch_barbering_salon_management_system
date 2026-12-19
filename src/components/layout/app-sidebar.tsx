@@ -2,9 +2,11 @@
 
 import {
   Building2,
+  ChartNoAxesCombined,
   Clock,
   LayoutDashboard,
   ListChecks,
+  ReceiptText,
   Scissors,
   ShoppingCart,
   Users,
@@ -26,6 +28,8 @@ import { AppNavigationLink } from "./app-navigation-link";
 const destinations = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/pos", label: "POS", icon: ShoppingCart },
+  { href: "/transactions", label: "Transactions", icon: ReceiptText },
+  { href: "/performance", label: "My performance", icon: ChartNoAxesCombined },
   { href: "/services", label: "Services", icon: ListChecks, ownerOnly: true },
   { href: "/attendance", label: "Attendance", icon: Clock },
   { href: "/branches", label: "Branches", icon: Building2, ownerOnly: true },
@@ -37,10 +41,12 @@ export function AppSidebar({
   isSuperAdmin,
   canViewBarbers,
   canUsePos,
+  canViewPerformance,
 }: {
   isSuperAdmin: boolean;
   canViewBarbers: boolean;
   canUsePos: boolean;
+  canViewPerformance: boolean;
 }) {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
@@ -79,6 +85,7 @@ export function AppSidebar({
                 if ("ownerOnly" in destination && !isSuperAdmin) return null;
                 if (destination.href === "/barbers" && !canViewBarbers) return null;
                 if (destination.href === "/pos" && !canUsePos) return null;
+                if (destination.href === "/performance" && !canViewPerformance) return null;
                 const { href, label, icon: Icon } = destination;
                 const current = pathname === href;
                 const active = current || pathname.startsWith(`${href}/`);

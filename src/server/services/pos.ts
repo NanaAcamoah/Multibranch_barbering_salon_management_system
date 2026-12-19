@@ -20,10 +20,10 @@ import { worksAsBarber } from "./barbers";
 import { getBranchContext } from "./branches";
 import { getWorkerPictureUrl } from "./worker-pictures";
 
-function openAttendance(branchId: string, now: Date) {
+export function openAttendance(branchId: string | undefined, now: Date) {
   // Ghana uses UTC year-round. Yesterday's unclosed visit cannot carry over.
   return and(
-    eq(attendance.branchId, branchId),
+    branchId !== undefined ? eq(attendance.branchId, branchId) : undefined,
     eq(attendance.day, now.toISOString().slice(0, 10)),
     inArray(attendance.status, ["CLOCKED_IN", "APPROVED"]),
     lte(attendance.arrivedAt, now),
@@ -121,7 +121,7 @@ export function saleReference(number: number) {
   return "TXN-" + String(number).padStart(6, "0");
 }
 
-function validSale(input: SaleInput) {
+export function validSale(input: SaleInput) {
   if (
     !input ||
     ![input.branchId, input.barberId, input.submissionId].every(
@@ -217,31 +217,49 @@ async function lockOperator(tx: Transaction, operatorId: string, branchId: strin
   return Boolean(visit);
 }
 
-async function priceItems(tx: Transaction, input: SaleInput) {
-  const ids = input.items.map((line) => line.serviceId);
+export async function priceItems(
+  tx: Transaction,
+  input: SaleInput,
+  original: SaleInput["items"] = [],
+) {
+  const snapshots = new Set(original.map((line) => line.serviceId));
+  const ids = input.items.map((line) => line.serviceId).filter((id) => !snapshots.has(id));
   // Catalogue edits lock the service before replacing overrides, including when no override exists.
-  const rows = await tx
-    .select({ id: services.id, name: services.name, price: services.pricePesewas })
-    .from(services)
-    .innerJoin(serviceCategories, eq(services.categoryId, serviceCategories.id))
-    .where(
-      and(inArray(services.id, ids), eq(services.active, true), eq(serviceCategories.active, true)),
-    )
-    .orderBy(asc(services.id))
-    .for("share");
+  const rows = ids.length
+    ? await tx
+        .select({ id: services.id, name: services.name, price: services.pricePesewas })
+        .from(services)
+        .innerJoin(serviceCategories, eq(services.categoryId, serviceCategories.id))
+        .where(
+          and(
+            inArray(services.id, ids),
+            eq(services.active, true),
+            eq(serviceCategories.active, true),
+          ),
+        )
+        .orderBy(asc(services.id))
+        .for("share")
+    : [];
   if (rows.length !== ids.length) return;
-  const settings = await tx
-    .select()
-    .from(serviceBranchSettings)
-    .where(
-      and(
-        eq(serviceBranchSettings.branchId, input.branchId),
-        inArray(serviceBranchSettings.serviceId, ids),
-      ),
-    )
-    .for("share");
+  const settings = ids.length
+    ? await tx
+        .select()
+        .from(serviceBranchSettings)
+        .where(
+          and(
+            eq(serviceBranchSettings.branchId, input.branchId),
+            inArray(serviceBranchSettings.serviceId, ids),
+          ),
+        )
+        .for("share")
+    : [];
   const overrides = new Map(settings.map((row) => [row.serviceId, row]));
   const quotes = new Map(input.items.map((line) => [line.serviceId, line]));
+  // Only newly added services use the current branch catalogue.
+  for (const line of original) {
+    if (quotes.has(line.serviceId))
+      rows.push({ id: line.serviceId, name: line.serviceName, price: line.pricePesewas });
+  }
   let totalPesewas = 0;
   const items = [];
   for (const row of rows) {

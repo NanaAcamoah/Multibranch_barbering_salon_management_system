@@ -16,6 +16,7 @@ export async function clockIn(latitude: number, longitude: number): Promise<Atte
   });
   if (error) return { error };
   revalidatePath("/attendance");
+  revalidatePath("/dashboard");
   return { success: "Your arrival was recorded." };
 }
 
@@ -46,6 +47,8 @@ export async function clockOut(
   const error = await submitDeparture(id, { kind: "clock-out", latitude, longitude });
   if (error) return { error };
   revalidatePath("/attendance");
+  revalidatePath("/dashboard");
+  revalidatePath("/performance");
   return { success: "Your departure was recorded." };
 }
 
@@ -82,5 +85,7 @@ export async function reviewCorrection(
   const error = await reviewAttendance(id, decision, departureRequestId);
   if (error) return { error };
   revalidatePath("/attendance");
+  revalidatePath("/dashboard");
+  revalidatePath("/performance");
   return {};
 }

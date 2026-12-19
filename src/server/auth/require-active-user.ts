@@ -13,6 +13,7 @@ export async function findAccountForClerkUser(userId: string) {
       role: users.role,
       status: users.status,
       pictureKey: workerProfiles.pictureKey,
+      managerBarber: workerProfiles.managerBarber,
     })
     .from(users)
     .leftJoin(workerProfiles, eq(workerProfiles.userId, users.id))
@@ -33,7 +34,9 @@ export const requireActiveUser = cache(async function requireActiveUser() {
   const account = await requireSignedInAccount();
   if (account?.status !== "ACTIVE" || !account.role) redirect("/pending-approval");
 
-  return { id: account.id, role: account.role, pictureKey: account.pictureKey };
+  const canViewPerformance =
+    account.role === "BARBER" || (account.role === "MANAGER" && account.managerBarber === true);
+  return { id: account.id, role: account.role, pictureKey: account.pictureKey, canViewPerformance };
 });
 
 export async function requireSuperAdmin() {
