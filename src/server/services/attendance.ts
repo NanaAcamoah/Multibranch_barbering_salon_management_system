@@ -1,4 +1,5 @@
 ﻿import "server-only";
+import { notifyChange } from "./realtime";
 import { and, asc, desc, eq, exists, gt, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { attendance, auditLogs, branchMemberships, branches, workerProfiles } from "@/db/schema";
 import { requireActiveUser } from "@/server/auth/require-active-user";
@@ -149,6 +150,11 @@ function distanceError(distance: number, shop: string) {
   return `Your device places you ${estimate} metres from ${shop}. Move within ${attendanceRadiusMeters} metres and try again.`;
 }
 
+function attendanceSaved(result: string | { branchId: string; userId: string }) {
+  if (typeof result === "string") return result;
+  notifyChange({ branchIds: [result.branchId], accountIds: [result.userId] });
+}
+
 export async function submitAttendance(input: CheckIn) {
   const { id, role } = await requireActiveUser();
   if (role === "SUPER_ADMIN") return "Only staff can clock in or request a correction.";
@@ -229,7 +235,9 @@ export async function submitAttendance(input: CheckIn) {
           input.kind === "clock-in" ? "ATTENDANCE_CLOCKED_IN" : "ATTENDANCE_CORRECTION_REQUESTED",
         newValues: { arrivedAt, status },
       });
+      return { branchId, userId: id };
     })
+    .then(attendanceSaved)
     .catch(() => {
       console.error("Could not record attendance.");
       return "Could not save your attendance. Try again.";
@@ -302,7 +310,7 @@ export async function submitDeparture(id: string, input: CheckOut) {
           action: "ATTENDANCE_CLOCK_OUT_REQUESTED",
           newValues: { departureRequestId, requestedDepartureAt },
         });
-        return;
+        return { branchId: entry.branchId, userId: account.id };
       }
 
       if (entry.day !== now.toISOString().slice(0, 10))
@@ -330,7 +338,9 @@ export async function submitDeparture(id: string, input: CheckOut) {
         action: "ATTENDANCE_CLOCKED_OUT",
         newValues: { departedAt: now },
       });
+      return { branchId: entry.branchId, userId: account.id };
     })
+    .then(attendanceSaved)
     .catch(() => {
       console.error("Could not record departure.");
       return "Could not save your departure. Try again.";
@@ -419,7 +429,9 @@ export async function reviewAttendance(
           ? { departureRequestId, status: decision }
           : { status: decision },
       });
+      return { branchId: record.branchId, userId: record.userId };
     })
+    .then(attendanceSaved)
     .catch(() => {
       console.error("Could not review attendance.");
       return "Could not review this request. Try again.";

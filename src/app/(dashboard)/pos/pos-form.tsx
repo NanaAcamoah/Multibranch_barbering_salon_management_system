@@ -174,6 +174,21 @@ export function PosForm({
   const total = items.reduce((sum, item) => sum + item.pricePesewas * item.quantity, 0);
   const count = items.reduce((sum, item) => sum + item.quantity, 0);
   const ready = barber && items.length > 0 && missing.length === 0 && Number.isSafeInteger(total);
+  const staleReview = Boolean(
+    review &&
+    (!ready ||
+      review.barberId !== barberId ||
+      review.items.length !== items.length ||
+      review.items.some((line, index) => {
+        const current = items[index];
+        return (
+          line.serviceId !== current.serviceId ||
+          line.quantity !== current.quantity ||
+          line.pricePesewas !== current.pricePesewas ||
+          line.serviceName !== current.serviceName
+        );
+      })),
+  );
 
   function changeQuantity(service: Service, difference: number) {
     setSuccess("");
@@ -215,7 +230,7 @@ export function PosForm({
   }
 
   function confirm() {
-    if (!review || pending) return;
+    if (!review || pending || staleReview) return;
     startTransition(async () => {
       try {
         const result = await submitSale(review);
@@ -424,6 +439,14 @@ export function PosForm({
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <SaleLines items={review.items} />
+              {staleReview && !pending ? (
+                <p role="alert" className="text-destructive text-sm">
+                  {barber
+                    ? "The services or prices changed."
+                    : "This barber is no longer available."}{" "}
+                  Go back to the sale and review it again.
+                </p>
+              ) : null}
               <div className="flex flex-wrap justify-between gap-3 font-semibold tabular-nums">
                 <span>Total</span>
                 {money(review.totalPesewas)}
@@ -437,7 +460,12 @@ export function PosForm({
                 <AlertDialogCancel disabled={pending} className="min-h-11">
                   Back to sale
                 </AlertDialogCancel>
-                <Button type="button" className="min-h-11" disabled={pending} onClick={confirm}>
+                <Button
+                  type="button"
+                  className="min-h-11"
+                  disabled={pending || staleReview}
+                  onClick={confirm}
+                >
                   {pending ? "Recording…" : "Record sale"}
                 </Button>
               </AlertDialogFooter>

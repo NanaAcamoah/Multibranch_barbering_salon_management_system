@@ -8,6 +8,27 @@ assert.equal(process.env.NODE_ENV, "development");
 assert.ok(connectionString && !new URL(connectionString).hostname.includes("-pooler."));
 const client = new Client({ connectionString });
 delete process.env.DATABASE_URL;
+// Never publish test events to a configured Channels app.
+Object.assign(process.env, {
+  PUSHER_APP_ID: "1234",
+  PUSHER_APP_SECRET: "fixture",
+  NEXT_PUBLIC_PUSHER_APP_KEY: "test",
+  NEXT_PUBLIC_PUSHER_APP_CLUSTER: "eu",
+});
+const scheduled = [];
+const signals = [];
+mock.module("next/server", () => ({ after: (callback) => scheduled.push(callback) }));
+mock.module("pusher", () => ({
+  default: class {
+    async trigger(channels, event, payload) {
+      signals.push({ channels, event, payload });
+    }
+    authorizeChannel(socket, channel) {
+      return { auth: socket + "-" + channel };
+    }
+  },
+}));
+mock.module("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: account?.id }) }));
 const query = async (sql, values = []) => (await client.query(sql, values)).rows;
 const db = drizzle(client);
 const owner = { id: crypto.randomUUID(), role: "SUPER_ADMIN" };
@@ -30,6 +51,7 @@ mock.module("next/navigation", () => ({
   },
 }));
 mock.module("@/server/auth/require-active-user", () => ({
+  findAccountForClerkUser: async () => ({ ...account, status: account.status ?? "ACTIVE" }),
   requireActiveUser: async () => ({
     ...account,
     canViewPerformance:
@@ -69,6 +91,16 @@ const { getBarberProfiles } = await import("./src/server/services/barbers.ts");
 const { getSalesSummary, getMyPerformance } = await import("./src/server/services/reports.ts");
 const { listAvailableBarbers, recordSale } = await import("./src/server/services/pos.ts");
 const { submitSale } = await import("./src/app/(dashboard)/pos/actions.ts");
+const { POST: authorize } = await import("./src/app/api/pusher/auth/route.ts");
+async function subscription(channel, socket = "123.456") {
+  const response = await authorize(
+    new Request("https://example.test/api/pusher/auth", {
+      method: "POST",
+      body: new URLSearchParams({ channel_name: channel, socket_id: socket }),
+    }),
+  );
+  return response.status;
+}
 const { submitAttendance, submitDeparture, reviewAttendance } =
   await import("./src/server/services/attendance.ts");
 const ids = (rows) => rows.map(({ id }) => id).sort();
@@ -293,11 +325,19 @@ async function verifySales(manager, cashier, visitor) {
     1,
   );
   assert.equal((await query("select * from audit_logs where action='SALE_CREATED'")).length, 1);
+  await scheduled.at(-1)();
+  assert.deepEqual(signals.at(-1), {
+    channels: ["private-owner", "private-branch-" + home, "private-account-" + visitor.id],
+    event: "changed",
+    payload: {},
+  });
+  const beforeFailure = scheduled.length;
   await query(
     "alter table audit_logs add constraint block_sale check (action <> 'SALE_CREATED') not valid",
   );
   await fail(another());
   await query("alter table audit_logs drop constraint block_sale");
+  assert.equal(scheduled.length, beforeFailure);
   assert.equal((await query("select * from haircut_transactions")).length, 1);
   assert.equal((await query("select * from haircut_transaction_items")).length, 2);
   const [totals] = await query(
@@ -678,13 +718,33 @@ try {
   await verifySales(manager, cashier, visitor);
   await verifyHistory(manager, cashier, visitor);
   await verifyReports(manager, cashier, visitor, office);
+  account = owner;
+  assert.equal(await subscription("private-owner"), 200);
+  assert.equal(await subscription("private-owner", "bad"), 400);
+  assert.equal(await subscription("public-owner"), 403);
+  account = manager;
+  assert.equal(await subscription("private-owner"), 403);
+  assert.equal(await subscription("private-branch-" + home), 200);
+  assert.equal(await subscription("private-branch-" + other), 403);
+  account = visitor;
+  assert.equal(await subscription("private-account-" + visitor.id), 200);
+  assert.equal(await subscription("private-account-" + manager.id), 403);
+  assert.equal(await subscription("private-branch-" + home), 403);
+  assert.equal(await subscription("private-branch-" + other), 403);
+  account = { ...visitor, status: "SUSPENDED" };
+  assert.equal(await subscription("private-account-" + visitor.id), 403);
+  account = null;
+  assert.equal(await subscription("private-owner"), 401);
   account = cashier;
+  assert.equal(await subscription("private-branch-" + home), 200);
   await query(
     "update branch_memberships set ended_at='2026-12-18T08:55:00Z',ended_by=$1 where user_id=$2",
     [owner.id, cashier.id],
   );
   await assert.rejects(available(), /redirect/);
   assert.deepEqual(await getSalesSummary(), { unassigned: true });
+  assert.equal(await subscription("private-branch-" + home), 403);
+  console.log("Private subscriptions, revocation, signal scope and rollback checks passed");
   console.log(
     "Visiting barber, directory scope, operator attendance and assignment restrictions passed",
   );

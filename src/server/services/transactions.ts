@@ -1,4 +1,5 @@
 import "server-only";
+import { notifyChange } from "./realtime";
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
@@ -248,7 +249,7 @@ async function changeSale(id: string, reason: string, change: Change): Promise<C
   const voidReason = reason.trim();
   const { db } = await import("@/db");
   return db
-    .transaction(async (tx): Promise<ChangeResult> => {
+    .transaction(async (tx) => {
       const [actor] = await tx
         .select({ id: users.id })
         .from(users)
@@ -364,7 +365,12 @@ async function changeSale(id: string, reason: string, change: Change): Promise<C
         },
         newValues: { status: "VOIDED", voidedAt, voidReason, replacementId },
       });
-      return { id: replacementId ?? id };
+      return { id: replacementId ?? id, branchId, barberId };
+    })
+    .then((result): ChangeResult => {
+      if ("error" in result) return result;
+      notifyChange({ branchIds: [result.branchId], accountIds: [result.barberId] });
+      return { id: result.id };
     })
     .catch(() => ({
       error: "Could not confirm the change. Check the transaction before trying again.",

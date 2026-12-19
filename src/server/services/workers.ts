@@ -1,4 +1,5 @@
 import "server-only";
+import { notifyChange } from "./realtime";
 import { and, asc, DrizzleQueryError, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { workerInitials } from "@/app/(dashboard)/workers/worker-id";
 import {
@@ -159,6 +160,7 @@ export async function enrollWorker(values: {
       });
       return "enrolled";
     });
+    if (result === "enrolled") notifyChange({ branchIds });
     if (pictureKey && result !== "enrolled") await deleteWorkerPicture(pictureKey);
     return result === "enrolled" || result === "already-enrolled" ? id : result;
   } catch (error: unknown) {
@@ -296,6 +298,7 @@ export async function editWorker(values: {
       } as const;
     });
     if (result.status === "saved") {
+      if ("replacedPictureKey" in result) notifyChange({ workerId: id });
       if (result.replacedPictureKey) await deleteWorkerPicture(result.replacedPictureKey);
     } else if (pictureKey) {
       await deleteWorkerPicture(pictureKey);
@@ -339,7 +342,11 @@ export async function deleteWorker(id: string) {
         entityId: id,
         previousValues: { status: worker.status },
       });
-      return "deleted";
+      return "removed" as const;
+    })
+    .then((result) => {
+      if (result === "removed") notifyChange({ accountIds: [id] });
+      return "deleted" as const;
     })
     .catch((error: unknown) => {
       const cause = error instanceof DrizzleQueryError ? error.cause : error;
@@ -428,7 +435,12 @@ export async function updateWorkerBranches(id: string, expectedIds: string[], br
         previousValues: { branchIds: [...currentIds] },
         newValues: { branchIds },
       });
-      return "saved";
+      return { changed: [...added, ...removed.map((row) => row.branchId)] };
+    })
+    .then((result) => {
+      if (typeof result === "string") return result;
+      notifyChange({ branchIds: result.changed, accountIds: [id] });
+      return "saved" as const;
     })
     .catch(() => {
       console.error("Could not save the worker's branch assignments.");
