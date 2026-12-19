@@ -113,6 +113,34 @@
       "when": 1797613017305,
       "tag": "0015_pos_sales",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797696017986,
+      "tag": "0016_operational_expenses",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797699446570,
+      "tag": "0017_barber_lateness",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797699898143,
+      "tag": "0018_manager_lateness",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797700564268,
+      "tag": "0019_manual_deductions",
+      "breakpoints": true
     }
   ]
 }

@@ -89,6 +89,11 @@ const { listTransactions, getTransaction, voidSale, replaceSale } =
   await import("./src/server/services/transactions.ts");
 const { getBarberProfiles } = await import("./src/server/services/barbers.ts");
 const { getSalesSummary, getMyPerformance } = await import("./src/server/services/reports.ts");
+const { listExpenses } = await import("./src/server/services/expenses.ts");
+const { saveExpense } = await import("./src/app/(dashboard)/expenses/actions.ts");
+const { saveDeduction } = await import("./src/app/(dashboard)/deductions/actions.ts");
+const { listDeductions, listDeductionWorkers } =
+  await import("./src/server/services/deductions.ts");
 const { listAvailableBarbers, recordSale } = await import("./src/server/services/pos.ts");
 const { submitSale } = await import("./src/app/(dashboard)/pos/actions.ts");
 const { POST: authorize } = await import("./src/app/api/pusher/auth/route.ts");
@@ -525,6 +530,199 @@ async function verifyHistory(manager, cashier, visitor) {
   );
 }
 
+async function verifyDeductions(workers) {
+  const [manager, cashier, barber] = workers;
+  const data = new FormData();
+  data.set("amount", "10.05");
+  data.set("reason", "  Damaged equipment  ");
+  data.set("workerId", barber.id);
+  const save = (id = crypto.randomUUID()) => saveDeduction(id, data);
+  for (const worker of workers) {
+    account = worker;
+    await assert.rejects(save(), /Owner required/);
+    await assert.rejects(listDeductionWorkers(), /Owner required/);
+    const own = await listDeductions({ worker: worker === barber ? cashier.id : barber.id });
+    assert.equal(own.rows.length, 1);
+    assert.equal(own.rows[0].worker.id, worker.id);
+    assert.deepEqual(own.workers, []);
+  }
+  account = owner;
+  assert.deepEqual(ids(await listDeductionWorkers()), ids(workers));
+  const { totals, operations } = await getSalesSummary();
+  selected = undefined;
+  const consolidated = await getSalesSummary();
+  selected = home;
+  for (const invalid of ["", "0", "-5", "0.005", "1e2", "21474836.48"]) {
+    data.set("amount", invalid);
+    assert.ok((await save()).fieldErrors.amount);
+  }
+  data.set("amount", "10.05");
+  for (const invalid of ["  ", "x".repeat(501)]) {
+    data.set("reason", invalid);
+    assert.ok((await save()).fieldErrors.reason);
+  }
+  data.set("reason", "  Damaged equipment  ");
+  data.set("workerId", owner.id);
+  assert.ok((await save()).error);
+  data.set("workerId", manager.id);
+  await query("update users set status='SUSPENDED' where id=$1", [manager.id]);
+  assert.ok((await save()).error);
+  await query("update users set status='ACTIVE' where id=$1", [manager.id]);
+  await query(
+    "alter table audit_logs add constraint block_manual check (action <> 'MANUAL_DEDUCTION_CREATED') not valid",
+  );
+  const before = scheduled.length;
+  assert.ok((await save()).error);
+  assert.equal(scheduled.length, before);
+  await query("alter table audit_logs drop constraint block_manual");
+  assert.equal((await listDeductions()).rows.length, workers.length);
+  for (const worker of workers) {
+    const id = crypto.randomUUID();
+    data.set("workerId", worker.id);
+    await assert.rejects(save(id), { message: "redirect /deductions?saved=1&worker=" + worker.id });
+    assert.ok((await save(id)).error);
+    account = worker;
+    const history = await listDeductions({
+      from: "2026-12-18",
+      to: "2026-12-18",
+      worker: owner.id,
+    });
+    assert.equal(history.rows.length, 2);
+    const manual = history.rows.find((row) => row.id === id);
+    assert.equal(manual.worker.id, worker.id);
+    assert.equal(manual.reason, "Damaged equipment");
+    assert.equal(manual.minutesLate, null);
+    assert.equal(manual.amountPesewas, 1005);
+    assert.equal(history.total, worker === cashier ? 1505n : 4005n);
+    account = owner;
+  }
+  const events = await query(
+    "select actor_id, new_values from audit_logs where action='MANUAL_DEDUCTION_CREATED'",
+  );
+  assert.equal(events.length, workers.length);
+  assert.ok(
+    events.every((row) => row.actor_id === owner.id && row.new_values.amountPesewas === 1005),
+  );
+  assert.equal((await listDeductions({ worker: manager.id })).rows.length, 2);
+  assert.equal((await listDeductions({ to: "2026-12-17" })).rows.length, 0);
+  assert.ok((await listDeductions({ from: "2026-02-30" })).invalidDates);
+  assert.equal((await listDeductions()).rows.length, workers.length * 2);
+  const after = await getSalesSummary();
+  assert.deepEqual(after.totals, totals);
+  assert.deepEqual(after.operations, operations);
+  selected = undefined;
+  const all = await getSalesSummary();
+  assert.deepEqual(all.totals, consolidated.totals);
+  assert.deepEqual(all.operations, consolidated.operations);
+  selected = home;
+  console.log(
+    "Manual deductions for all roles, mixed history, privacy, audit rollback, retries and unchanged financial reports passed",
+  );
+}
+
+async function verifyExpenses(manager, cashier, visitor) {
+  const categoryId = crypto.randomUUID();
+  const category = { kind: "category", id: categoryId, version: null };
+  const categoryData = new FormData();
+  categoryData.set("name", "Supplies");
+  categoryData.set("active", "on");
+  const data = new FormData();
+  data.set("description", "Cleaning supplies");
+  data.set("receiptReference", "R-10");
+  data.set("categoryId", categoryId);
+  data.set("expenseDate", "2027-01-04");
+  const create = { kind: "create", id: crypto.randomUUID(), branchId: home };
+  const save = (action) => saveExpense(action, action.kind === "category" ? categoryData : data);
+  const saved = (action) =>
+    assert.rejects(save(action), { message: "redirect /expenses?saved=" + action.kind });
+  const results = async () => (await getSalesSummary()).operations;
+  for (const worker of [cashier, visitor]) {
+    account = worker;
+    await assert.rejects(listExpenses(), /redirect/);
+    await assert.rejects(save(create), /redirect/);
+    assert.equal(await results(), undefined);
+  }
+  account = owner;
+  selected = undefined;
+  await saved(category);
+  categoryData.set("name", " supplies ");
+  assert.ok((await save({ ...category, id: crypto.randomUUID() })).error);
+  data.set("amount", "30.05");
+  assert.ok((await save(create)).error);
+  selected = other;
+  const elsewhere = { ...create, id: crypto.randomUUID(), branchId: other };
+  await saved(elsewhere);
+  assert.deepEqual(await results(), { costs: 3005n, profit: -3005n, marginHundredths: null });
+  selected = home;
+  account = manager;
+  await assert.rejects(save(category), /redirect/);
+  assert.ok((await save({ ...elsewhere, id: crypto.randomUUID() })).error);
+  assert.equal((await listExpenses()).rows.length, 0);
+  for (const amount of ["0", "-1", "1.005", "1e2", "21474836.48", ""]) {
+    data.set("amount", amount);
+    assert.ok((await save(create)).fieldErrors.amount);
+  }
+  data.set("amount", "30.05");
+  data.set("expenseDate", "2027-02-29");
+  assert.ok((await save(create)).fieldErrors.expenseDate);
+  data.set("expenseDate", "2027-01-04");
+  await saved(create);
+  assert.ok((await save(create)).error);
+  assert.deepEqual(await results(), { costs: 3005n, profit: 6010n, marginHundredths: 6667n });
+  const history = await listExpenses({
+    from: "2027-01-04",
+    to: "2027-01-04",
+    category: categoryId,
+  });
+  assert.equal(history.rows.length, 1);
+  assert.equal(history.rows[0].receiptReference, "R-10");
+  assert.equal((await listExpenses({ category: crypto.randomUUID() })).rows.length, 0);
+  assert.equal((await listExpenses({ to: "2027-01-03" })).rows.length, 0);
+  assert.ok((await listExpenses({ from: "2027-02-29" })).invalidDates);
+  const correction = {
+    kind: "correct",
+    id: crypto.randomUUID(),
+    branchId: home,
+    originalId: create.id,
+  };
+  data.set("amount", "100.01");
+  data.set("reason", "  ");
+  assert.ok((await save(correction)).fieldErrors.reason);
+  data.set("reason", "Wrong amount");
+  assert.ok((await save({ ...correction, originalId: elsewhere.id })).error);
+  await query(
+    "alter table audit_logs add constraint block_expense check (action <> 'EXPENSE_CREATED') not valid",
+  );
+  const before = scheduled.length;
+  assert.ok((await save(correction)).error);
+  await query("alter table audit_logs drop constraint block_expense");
+  assert.equal(scheduled.length, before);
+  assert.equal((await results()).costs, 3005n);
+  await saved(correction);
+  assert.ok((await save(correction)).error);
+  assert.deepEqual(await results(), { costs: 10001n, profit: -986n, marginHundredths: -1094n });
+  const rows = (await listExpenses()).rows;
+  assert.equal(rows.find((row) => row.id === create.id).voidReason, "Wrong amount");
+  assert.equal(rows.find((row) => row.id === correction.id).replacesId, create.id);
+  account = owner;
+  selected = undefined;
+  assert.deepEqual(await results(), { costs: 13006n, profit: -3991n, marginHundredths: -4427n });
+  assert.equal((await getSalesSummary({ period: "yesterday" })).operations.costs, 0n);
+  const version = (await listExpenses()).categories[0].updatedAt.toISOString();
+  categoryData.delete("active");
+  await saved({ ...category, version });
+  selected = home;
+  assert.ok((await save({ ...create, id: crypto.randomUUID() })).error);
+  const cancel = { kind: "void", branchId: home, originalId: correction.id };
+  await saved(cancel);
+  assert.ok((await save(cancel)).error);
+  assert.equal((await results()).costs, 0n);
+  assert.equal((await query("select id from audit_logs where entity_type='EXPENSE'")).length, 5);
+  console.log(
+    "Expense scope, categories, retries, audit rollback, corrections, voids and operating results passed",
+  );
+}
+
 async function verifyReports(manager, cashier, visitor, office) {
   account = owner;
   assert.deepEqual(ids((await getSalesSummary()).active), [manager.id, visitor.id].sort());
@@ -613,6 +811,7 @@ async function verifyReports(manager, cashier, visitor, office) {
   const voided = await getMyPerformance();
   assert.deepEqual(voided.totals, voidOnly.totals);
   assert.equal(voided.popular.length, 0);
+  await verifyExpenses(manager, cashier, visitor);
   selected = home;
   setSystemTime(new Date("2026-12-18T09:00:00Z"));
   console.log(
@@ -627,6 +826,7 @@ try {
     "users",
     "worker_profiles",
     "barber_profiles",
+    "barber_deductions",
     "branches",
     "branch_memberships",
     "attendance",
@@ -636,6 +836,8 @@ try {
     "service_branch_settings",
     "haircut_transactions",
     "haircut_transaction_items",
+    "expense_categories",
+    "expenses",
   ]) {
     await query(
       "create temporary table " +
@@ -647,6 +849,9 @@ try {
   }
   await query(
     "alter table haircut_transactions add foreign key (operator_id) references users(id), add foreign key (barber_id) references barber_profiles(user_id)",
+  );
+  await query(
+    "alter table barber_deductions add foreign key (barber_id) references worker_profiles(user_id), add foreign key (attendance_id) references attendance(id)",
   );
   await query(
     "insert into branches (id,name,code,location,contact_number,attendance_latitude,attendance_longitude) values ($1,'Home','HOME','Test','123',0,0),($2,'Other','OTHER','Test','123',1,1)",
@@ -704,7 +909,7 @@ try {
     await submitAttendance({
       kind: "request",
       branchId: home,
-      arrivedAt: "2026-12-18T08:00",
+      arrivedAt: "2026-12-18T08:10",
       reason: "Forgot",
     }),
     undefined,
@@ -712,12 +917,27 @@ try {
   await assert.rejects(available(), /redirect .*attendance/);
   account = owner;
   assert.equal(await reviewAttendance(await arrivalId(cashier.id), "APPROVED"), undefined);
+  const deductions = await query("select barber_id, amount_pesewas from barber_deductions");
+  assert.equal(deductions.length, 4);
+  assert.deepEqual(
+    new Map(deductions.map((row) => [row.barber_id, row.amount_pesewas])),
+    new Map([
+      [visitor.id, 3000],
+      [manager.id, 3000],
+      [office.id, 3000],
+      [cashier.id, 500],
+    ]),
+  );
+  console.log(
+    "One deduction per worker, including the manager who also provides barber services, passed",
+  );
   account = cashier;
   assert.deepEqual(await available(), [manager.id, visitor.id].sort());
   await verifyCatalogue(manager, cashier, visitor);
   await verifySales(manager, cashier, visitor);
   await verifyHistory(manager, cashier, visitor);
   await verifyReports(manager, cashier, visitor, office);
+  await verifyDeductions([manager, cashier, visitor, office]);
   account = owner;
   assert.equal(await subscription("private-owner"), 200);
   assert.equal(await subscription("private-owner", "bad"), 400);

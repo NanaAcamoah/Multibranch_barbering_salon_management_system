@@ -11,7 +11,7 @@ A centralized, full-stack web application for a single barbering business operat
 - Centralize branch and workforce management.
 - Provide secure authentication and role-based and branch-based authorization.
 - Support enrollment of workers, including barbers, by the Super Admin.
-- Allow the Super Admin to record a monetary deduction for an individual barber with a required reason and an audit trail, and allow barbers to view their own deductions.
+- Allow the Super Admin to record a monetary deduction for an individual worker with a required reason and an audit trail, and allow workers to view their own deductions.
 - Record itemized POS sales using catalogue prices for the active branch.
 - Automatically calculate haircut volumes and gross revenue by barber, branch and reporting period.
 - Track operational expenses and operational profit or loss.
@@ -22,7 +22,7 @@ A centralized, full-stack web application for a single barbering business operat
 
 ### MVP
 
-Project setup and GitHub repository, authentication, authorization, branch creation and switching, worker and barber enrollment by the Super Admin, barber profiles and multi-branch assignments, POS sales, service management and attendance, daily and weekly aggregation, monthly and custom-period reporting, revenue, expenses, barber deduction records, operational profit, dashboards and audit logging.
+Project setup and GitHub repository, authentication, authorization, branch creation and switching, worker and barber enrollment by the Super Admin, barber profiles and multi-branch assignments, POS sales, service management and attendance, daily and weekly aggregation, monthly and custom-period reporting, revenue, expenses, staff deduction records, operational profit, dashboards and audit logging.
 
 ### Out of scope
 
@@ -30,7 +30,7 @@ Multiple independent businesses, barber compensation and payroll, commissions, c
 
 ## 4. Roles and permissions
 
-- **SUPER_ADMIN:** The business owner. Manages all branches, enrolls workers including barbers, assigns roles, manages branch assignments and account status, manages services and records sales, manages expenses, records barber deductions with reasons and accesses consolidated reports and audit logs.
+- **SUPER_ADMIN:** The business owner. Manages all branches, enrolls workers including barbers, assigns roles, manages branch assignments and account status, manages services and records sales, manages expenses, records staff deductions with reasons and accesses consolidated reports and audit logs.
 - **MANAGER:** Operates within assigned branches. Records sales while clocked in, optionally provides barber services, manages branch expenses and views branch reports. Cannot enroll workers, create branches, assign roles or change worker branch assignments.
 - **BARBER:** Can hold active assignments at multiple branches and switch between them as they rotate. Views own transaction history, performance across branches and deductions, and updates permitted profile information.
 - **CASHIER:** Combined receptionist/cashier role. While clocked in, records sales for active barbers in the assigned branch and views permitted transaction history and operational summaries. Cannot void sales or access confidential profit reports.
@@ -46,8 +46,9 @@ Multiple independent businesses, barber compensation and payroll, commissions, c
 | Void sales                                 | All           | Assigned, today, except own services | No                  | No                      |
 | View sales                                 | All           | Assigned                             | Own across branches | Assigned, today         |
 | Manage expenses                            | All           | Assigned                             | No                  | No                      |
-| Record barber deductions                   | Yes           | No                                   | No                  | No                      |
-| View barber deductions                     | All           | No                                   | Own                 | No                      |
+| Record manual deductions                   | Yes           | No                                   | No                  | No                      |
+| View manual deductions                     | All           | Own                                  | Own                 | Own                     |
+| View automatic lateness deductions         | All           | Own                                  | Own                 | Own                     |
 | View branch financial reports              | All           | Assigned                             | No                  | No                      |
 | View consolidated reports                  | Yes           | No                                   | No                  | No                      |
 | Manage settings                            | Yes           | No                                   | No                  | No                      |
@@ -120,11 +121,15 @@ Authorized managers and the owner can record branch expenses. Store expense ID, 
 
 Provide branch and consolidated summaries by reporting period. These are operational estimates based on recorded amounts, not complete accounting statements or verified cash balances.
 
-### 5.12 Barber deductions
+### 5.12 Staff deductions
 
-Only the Super Admin can record a deduction against an individual barber profile. Each record must include a positive monetary amount, a required nonblank reason, the effective date, the Super Admin who recorded it and the creation timestamp. Preserve the original record and audit any correction or void.
+Barbers, branch managers and cashiers start at 8:00 a.m. Ghana time at every branch. Automatically record GHS 0.50 (50 pesewas) for each completed minute late, without a separate deduction approval. An arrival at 8:00:59 incurs no charge, 8:01 incurs GHS 0.50 and 8:10 incurs GHS 5.00. Managers who also work as barbers receive one deduction per late arrival.
 
-Barbers can view their own deductions, including the amount, reason and effective date. Deduction records are in MVP scope. Payroll and commission calculations remain out of scope. Haircut counts, gross service revenue, operational expenses and profit or loss are calculated independently of deductions.
+Use the confirmed arrival time, including the actual arrival time on an approved missed check-in. An early or on-time arrival incurs no deduction. Pending or rejected requests incur no deduction. Count each confirmed arrival only once.
+
+Only the Super Admin can record a manual deduction for an active barber, branch manager or cashier. Manual entries take effect on the current Ghana business date. Each record must include a positive monetary amount, a required nonblank reason, the effective date and the creation timestamp. Record the Super Admin for manual deductions and the source attendance record for automatic deductions. Preserve the original record and audit any correction or void.
+
+Workers can view their own deductions, including the amount, reason and effective date. Deduction records are in MVP scope. Payroll and commission calculations remain out of scope. Haircut counts, gross service revenue, operational expenses and profit or loss are calculated independently of deductions.
 
 ### 5.13 Staff attendance
 
@@ -134,7 +139,7 @@ Staff can see recent arrivals or request a missed check-in with the actual arriv
 
 After a confirmed check-in, staff can clock out on the same Ghana business day within 5 metres of the original active branch. A missed clock-out request uses the arrival date and requires a departure time and a reason. A pending request blocks another submission. Staff can resubmit after rejection. Personal and daily attendance show the time worked once a departure is recorded or approved.
 
-The Super Admin can review all branches, and managers can review their currently assigned branches. A manager’s own request requires a different reviewer. Review decisions are audited. Shift scheduling, lateness and absences are future enhancements.
+The Super Admin can review all branches, and managers can review their currently assigned branches. A manager’s own request requires a different reviewer. Review decisions are audited. Staff lateness deductions are in scope under section 5.12. Full shift scheduling and absence tracking are future enhancements.
 
 ## 6. Dashboards and reporting
 
@@ -149,7 +154,7 @@ Reports: daily, weekly, monthly, yearly and custom-period haircut reports; barbe
 
 ## 7. Audit logging and security
 
-Audit worker enrollment and code issuance, role changes, branch changes, assignment additions and endings, account status changes, catalogue changes, sale creation, corrections and voids, expense changes, barber deduction creation/corrections/voids and settings changes. Record actor, action, entity, branch where applicable, timestamp and relevant previous/new values. Ordinary users cannot edit audit logs.
+Audit worker enrollment and code issuance, role changes, branch changes, assignment additions and endings, account status changes, catalogue changes, sale creation, corrections and voids, expense changes, staff deduction creation/corrections/voids and settings changes. Record actor, action, entity, branch where applicable, timestamp and relevant previous/new values. Ordinary users cannot edit audit logs.
 
 Enforce role and branch restrictions for every operation, protect personal and financial information, prevent duplicate submissions and preserve historical records. Technical security controls are documented in `architecture.md`.
 
@@ -163,7 +168,7 @@ Responsive and accessible interfaces; efficient data retrieval and pagination; r
 2. Implement user synchronization, owner bootstrap, account status and authorization.
 3. Build branches, worker enrollment and activation, worker profiles, branch rotation and staff branch switching.
 4. Implement the [Phase 4 POS plan](../../plan/feature-pos-1.md), including catalogue management, sales, corrections and reporting.
-5. Implement expenses, barber deduction recording, revenue and operational profit calculations.
+5. Implement expenses, staff deduction recording, revenue and operational profit calculations.
 6. Build role-specific dashboards and reports.
 7. Implement audit logging throughout the workflows and complete security and automated testing.
 8. Prepare production release and verify critical workflows.
@@ -173,9 +178,10 @@ Responsive and accessible interfaces; efficient data retrieval and pagination; r
 - Workers can access protected business features after the Super Admin enrolls them and they activate their accounts.
 - The Super Admin can directly enroll a worker using their full name, phone number, role and initial branches, with the option to add a profile picture. Enrollment is recorded in the audit history. Each worker receives a unique ID number that remains the same when assignments change. Protected access requires a verified sign-in identity.
 - Only the Super Admin can enroll workers and issue activation codes. A manager cannot access an unauthorized branch.
-- The Super Admin can record a deduction with a positive amount and nonblank reason against an individual barber. Other roles cannot record deductions, and authorized corrections or voids preserve an audit trail.
-- A barber can view the amount, reason and effective date of their own deductions and is denied access to another barber's deductions.
-- Recording a barber deduction leaves haircut counts, gross service revenue, expense reports and profit/loss reports unchanged for both branch and consolidated views.
+- A confirmed arrival by a barber, manager or cashier at 8:01 a.m. Ghana time creates exactly one GHS 0.50 deduction. An approved missed check-in uses the actual arrival time. Departure reviews never create deductions.
+- The Super Admin can record a manual deduction with a positive amount and nonblank reason for any active worker. Other roles cannot record manual deductions, and authorized corrections or voids preserve an audit trail.
+- A worker can view the amount, reason and effective date of their own deductions and is denied access to another worker's deductions.
+- Recording a staff deduction leaves haircut counts, gross service revenue, expense reports and profit/loss reports unchanged for both branch and consolidated views.
 - Active visiting barbers appear at their confirmed clock-in branch until clock-out or midnight. Managers appear as providers only when enabled.
 - An unassigned visit grants no POS operator access. A barber cannot operate the POS.
 - One confirmed sale counts once, including on retry. Count each service quantity at its original branch price using exact arithmetic.

@@ -1,8 +1,8 @@
 # Project progress tracker
 
-**Current phase:** Phase 4 POS. Slice 4.6 is implemented. Pusher setup and live browser verification are pending.
+**Current phase:** Phase 5. Manual and automatic staff deductions are implemented. The user confirmed Expenses and the dashboard work. Live Pusher verification remains pending.
 
-**Next phase:** Phase 5 expenses, barber deductions and operational profit/loss.
+**Pending verification:** Check Deductions as the Super Admin and as a worker on desktop and mobile.
 
 ## Setup
 
@@ -20,21 +20,35 @@
 
 ## MVP implementation
 
-| Milestone                                                                                                              | Status                                                                                                    |
-| ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Authentication, Super Admin bootstrap and authorization                                                                | Development bootstrap and dashboard access verified                                                       |
-| Branch management and switching                                                                                        | Owner, manager and barber switching implemented. User confirmed switching works in the browser.           |
-| Worker and barber enrollment by the Super Admin                                                                        | Worker ID sign-in and two-step activation work in development. Only the Super Admin enrolls workers.      |
-| Barber profiles and multi-branch assignments                                                                           | Automatic profiles, scoped directory, optional employment start dates and assignment history implemented. |
-| Attendance                                                                                                             | GPS clock-in and clock-out, missed punches and reviews implemented. On-site phone verification pending.   |
-| [Phase 4 POS, service catalogue, sales and reports](../../plan/feature-pos-1.md)                                       | Slices 4.1 through 4.6 implemented. Live Pusher delivery needs verification on mobile and desktop.        |
-| Revenue, expenses and operational profit/loss                                                                          | Gross service revenue implemented. Expenses and operational profit/loss pending.                          |
-| Barber deductions recorded by the Super Admin with required reasons, plus read access for each barber's own deductions | Not started                                                                                               |
-| Role-specific dashboards and reporting                                                                                 | The user confirmed the sales dashboard and My performance work.                                           |
-| Audit logging, security verification and automated tests                                                               | Branch, worker and attendance changes audited. Full review and automated suite pending.                   |
-| Production release                                                                                                     | Not started                                                                                               |
+| Milestone                                                                        | Status                                                                                                     |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Authentication, Super Admin bootstrap and authorization                          | Development bootstrap and dashboard access verified                                                        |
+| Branch management and switching                                                  | Owner, manager and barber switching implemented. User confirmed switching works in the browser.            |
+| Worker and barber enrollment by the Super Admin                                  | Worker ID sign-in and two-step activation work in development. Only the Super Admin enrolls workers.       |
+| Barber profiles and multi-branch assignments                                     | Automatic profiles, scoped directory, optional employment start dates and assignment history implemented.  |
+| Attendance                                                                       | GPS clock-in and clock-out, missed punches and reviews implemented. On-site phone verification pending.    |
+| [Phase 4 POS, service catalogue, sales and reports](../../plan/feature-pos-1.md) | Slices 4.1 through 4.6 implemented. Live Pusher delivery needs verification on mobile and desktop.         |
+| Revenue, expenses and operational profit/loss                                    | Approved revenue, expenses, profit or loss and margin on the owner and manager dashboards.                 |
+| Staff deductions and personal history                                            | The Super Admin can record manual deductions. All workers can view their own automatic and manual entries. |
+| Role-specific dashboards and reporting                                           | The user confirmed the sales dashboard and My performance work.                                            |
+| Audit logging, security verification and automated tests                         | Branch, worker and attendance changes audited. Full review and automated suite pending.                    |
+| Production release                                                               | Not started                                                                                                |
 
 ## Documentation updates
+
+- Attendance now displays the shift start as “8:00 am” in the clock-in notice and late arrival details. The Ghana time zone and deduction calculation are unchanged.
+
+- Applied migration 0019 on Neon development. The Super Admin can add a deduction for any active worker with a positive GHS amount and required reason. The combined history has worker and date filters for the Super Admin and private date filters for staff. Automatic 08:00 lateness deductions are unchanged.
+- Temporary-table checks in `verify-pos.mjs` covered all worker roles, owner-only recording, personal history, amount and reason validation, suspended accounts, repeat submissions and audit rollback. Branch and consolidated sales, expenses and profit remained unchanged.
+
+- Applied migration 0018 on Neon development. The 08:00 Ghana start and 50 pesewas per completed minute apply to barbers, branch managers and cashiers. Managers who also work as barbers receive one deduction per confirmed arrival. Each worker sees only their own amounts. Browser verification is pending.
+
+- Applied migration 0017 on Neon development. [Automatic barber lateness deductions](project-overview.md#512-staff-deductions) use 08:00 Ghana time and 50 pesewas per completed minute. Confirmed check-ins and approved missed arrivals save the deduction and audit event together. Existing confirmed attendance is unchanged. Browser verification is pending.
+- Temporary-table tests in `verify-clock-out.mjs` and `verify-pos.mjs` passed for early arrivals, the first full minute, visiting barbers, other staff roles, later approvals, rejected requests, retries, departure reviews, manager privacy and rollback on audit failure.
+
+- Applied migration 0016 to Neon development. The Super Admin manages shared expense categories. Managers and the Super Admin can record, correct and void expenses at an active branch in scope. Corrections keep the original and link a replacement. Each change and its audit record are saved together.
+- The dashboard aggregates valid expenses separately from approved sales for the selected dates and branch. The Super Admin can also view consolidated totals. The user confirmed the workflows work in the browser. Device coverage was unspecified.
+- Temporary-table checks in `verify-pos.mjs` passed for expense access, category permissions, invalid inputs, retries, cross-branch corrections, audit rollback, linked replacements and voids. Dashboard checks covered profit, losses, zero revenue, negative margins and consolidated totals.
 
 - Slice 4.6 adds private Pusher channels and sends empty change signals after committed writes. Visible tabs refresh every 15 seconds without a working subscription. Follow the [Pusher setup](library-docs.md#pusher-channels) before checking real delivery across devices.
 - `verify-live.mjs` simulated two authorized devices and an unrelated account, duplicate events, failed delivery, repeated reconnect attempts, denied subscriptions, focus, hidden tabs and Ghana midnight. It also checked draft quantities and blocked stale sale confirmations. Temporary-table checks in `verify-pos.mjs` covered private channel permissions, revoked assignments, sale recipients and rollback.

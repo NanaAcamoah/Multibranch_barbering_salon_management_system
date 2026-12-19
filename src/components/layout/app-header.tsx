@@ -31,21 +31,25 @@ function AppBreadcrumbs() {
   const transactions = pathname === "/transactions" || pathname.startsWith("/transactions/");
   const sectionHref = transactions ? "/transactions" : workers ? "/workers" : "/branches";
   const sectionLabel =
-    pathname === "/performance"
-      ? "My performance"
-      : transactions
-        ? "Transactions"
-        : pathname === "/barbers"
-          ? "Barbers"
-          : attendance
-            ? "Attendance"
-            : workers
-              ? "Workers"
-              : pathname === "/services"
-                ? "Services"
-                : pathname === "/pos"
-                  ? "POS"
-                  : "Branches";
+    pathname === "/expenses"
+      ? "Expenses"
+      : pathname === "/performance"
+        ? "My performance"
+        : transactions
+          ? "Transactions"
+          : pathname === "/barbers"
+            ? "Barbers"
+            : attendance
+              ? "Attendance"
+              : workers
+                ? "Workers"
+                : pathname === "/services"
+                  ? "Services"
+                  : pathname === "/pos"
+                    ? "POS"
+                    : pathname === "/deductions"
+                      ? "Deductions"
+                      : "Branches";
   const detail = pathname.startsWith(`${sectionHref}/`);
   const detailLabel = transactions
     ? "Transaction details"
@@ -115,15 +119,21 @@ export function AppHeader({
 }) {
   const { isMobile, open, openMobile } = useSidebar();
   const pathname = usePathname();
-  const showBranch = ["/dashboard", "/barbers", "/attendance", "/pos"].includes(pathname);
+  const showBranch = ["/dashboard", "/barbers", "/attendance", "/pos", "/expenses"].includes(
+    pathname,
+  );
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string>();
 
   function changeBranch(id: string) {
     if (
-      pathname === "/pos" &&
+      (pathname === "/pos" || pathname === "/expenses") &&
       document.querySelector("form[data-unsaved-changes]") &&
-      !window.confirm("Discard the current sale and switch branches?")
+      !window.confirm(
+        pathname === "/pos"
+          ? "Discard the current sale and switch branches?"
+          : "Discard your unsaved changes and switch branches?",
+      )
     )
       return;
     setError(undefined);

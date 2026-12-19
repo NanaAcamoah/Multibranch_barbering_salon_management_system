@@ -1,12 +1,78 @@
 ﻿import "server-only";
 import { notifyChange } from "./realtime";
-import { and, asc, desc, eq, exists, gt, isNotNull, isNull, lte, or } from "drizzle-orm";
-import { attendance, auditLogs, branchMemberships, branches, workerProfiles } from "@/db/schema";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
+import {
+  attendance,
+  auditLogs,
+  barberDeductions,
+  branchMemberships,
+  branches,
+  users,
+  workerProfiles,
+} from "@/db/schema";
 import { requireActiveUser } from "@/server/auth/require-active-user";
 import { getBranchContext } from "./branches";
 
 const uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 export const attendanceRadiusMeters = 5;
+export const staffStartTime = "08:00";
+export const latenessRatePesewas = 50;
+
+type Transaction = Parameters<Parameters<(typeof import("@/db"))["db"]["transaction"]>[0]>[0];
+type Arrival = Pick<
+  typeof attendance.$inferSelect,
+  "id" | "branchId" | "userId" | "arrivedAt" | "day"
+>;
+
+async function recordLateness(tx: Transaction, arrival: Arrival, actorId: string) {
+  // Ghana uses UTC year-round. Use the arrival day even when approval comes later.
+  const startTime = new Date(arrival.day + "T" + staffStartTime + ":00Z");
+  const minutesLate = Math.floor((arrival.arrivedAt.getTime() - startTime.getTime()) / 60_000);
+  if (minutesLate < 1) return;
+
+  const [worker] = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.id, arrival.userId), inArray(users.role, ["BARBER", "MANAGER", "CASHIER"])))
+    .for("share");
+  if (!worker) return;
+
+  const values = {
+    workerId: worker.id,
+    attendanceId: arrival.id,
+    effectiveDate: arrival.day,
+    reason: "Late arrival",
+    startTime,
+    minutesLate,
+    ratePesewas: latenessRatePesewas,
+    amountPesewas: minutesLate * latenessRatePesewas,
+  };
+  const [deduction] = await tx
+    .insert(barberDeductions)
+    .values(values)
+    .returning({ id: barberDeductions.id });
+  await tx.insert(auditLogs).values({
+    actorId,
+    entityType: "BARBER_DEDUCTION",
+    entityId: deduction.id,
+    branchId: arrival.branchId,
+    action: "AUTOMATIC_LATENESS_DEDUCTION",
+    newValues: { ...values, arrivedAt: arrival.arrivedAt },
+  });
+}
 
 type CheckIn =
   | { kind: "clock-in"; latitude: number; longitude: number }
@@ -27,6 +93,13 @@ const attendanceFields = {
   branch: branches.name,
 };
 
+const deductionFields = {
+  startTime: barberDeductions.startTime,
+  minutesLate: barberDeductions.minutesLate,
+  ratePesewas: barberDeductions.ratePesewas,
+  amountPesewas: barberDeductions.amountPesewas,
+};
+
 export async function getAttendancePage(dayFilter?: string) {
   const account = await requireActiveUser();
   const { db } = await import("@/db");
@@ -45,9 +118,13 @@ export async function getAttendancePage(dayFilter?: string) {
 
   const [own, assignments, rows] = await Promise.all([
     db
-      .select(attendanceFields)
+      .select({ ...attendanceFields, deduction: deductionFields })
       .from(attendance)
       .innerJoin(branches, eq(branches.id, attendance.branchId))
+      .leftJoin(
+        barberDeductions,
+        and(eq(barberDeductions.attendanceId, attendance.id), eq(barberDeductions.workerId, id)),
+      )
       .where(eq(attendance.userId, id))
       .orderBy(desc(attendance.day), desc(attendance.createdAt))
       .limit(30),
@@ -94,6 +171,7 @@ async function listBranchAttendance(day: string, managerId?: string) {
   return db
     .select({
       ...attendanceFields,
+      deduction: deductionFields,
       userId: attendance.userId,
       worker: workerProfiles.fullName,
       reason: attendance.reason,
@@ -103,6 +181,10 @@ async function listBranchAttendance(day: string, managerId?: string) {
     .from(attendance)
     .innerJoin(workerProfiles, eq(workerProfiles.userId, attendance.userId))
     .innerJoin(branches, eq(branches.id, attendance.branchId))
+    .leftJoin(
+      barberDeductions,
+      managerId ? sql`false` : eq(barberDeductions.attendanceId, attendance.id),
+    )
     .where(
       and(
         or(
@@ -235,6 +317,9 @@ export async function submitAttendance(input: CheckIn) {
           input.kind === "clock-in" ? "ATTENDANCE_CLOCKED_IN" : "ATTENDANCE_CORRECTION_REQUESTED",
         newValues: { arrivedAt, status },
       });
+      if (status === "CLOCKED_IN") {
+        await recordLateness(tx, { id: record.id, userId: id, branchId, day, arrivedAt }, id);
+      }
       return { branchId, userId: id };
     })
     .then(attendanceSaved)
@@ -368,6 +453,8 @@ export async function reviewAttendance(
           id: attendance.id,
           branchId: attendance.branchId,
           userId: attendance.userId,
+          day: attendance.day,
+          arrivedAt: attendance.arrivedAt,
           requestedDepartureAt: attendance.requestedDepartureAt,
         })
         .from(attendance)
@@ -429,6 +516,9 @@ export async function reviewAttendance(
           ? { departureRequestId, status: decision }
           : { status: decision },
       });
+      if (!departureRequestId && decision === "APPROVED") {
+        await recordLateness(tx, record, account.id);
+      }
       return { branchId: record.branchId, userId: record.userId };
     })
     .then(attendanceSaved)

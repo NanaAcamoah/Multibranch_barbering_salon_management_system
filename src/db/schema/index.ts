@@ -300,6 +300,61 @@ export const haircutTransactionItems = pgTable(
   ],
 );
 
+export const expenseCategories = pgTable(
+  "expense_categories",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: text("name").notNull(),
+    active: boolean("active").default(true).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    check("expense_categories_name_required", sql`btrim(${table.name}) <> ''`),
+    uniqueIndex("expense_categories_name_unique").on(sql`lower(btrim(${table.name}))`),
+  ],
+);
+
+export const expenses = pgTable(
+  "expenses",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    categoryId: uuid("category_id")
+      .notNull()
+      .references(() => expenseCategories.id),
+    description: text("description").notNull(),
+    amountPesewas: integer("amount_pesewas").notNull(),
+    expenseDate: date("expense_date").notNull(),
+    receiptReference: text("receipt_reference"),
+    recordedBy: uuid("recorded_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedBy: uuid("voided_by").references(() => users.id),
+    voidReason: text("void_reason"),
+    replacesId: uuid("replaces_id")
+      .unique()
+      .references((): AnyPgColumn => expenses.id),
+  },
+  (table) => [
+    index("expenses_branch_date_idx").on(table.branchId, table.expenseDate),
+    index("expenses_category_date_idx").on(table.categoryId, table.expenseDate),
+    check("expenses_positive_amount", sql`${table.amountPesewas} > 0`),
+    check("expenses_description_required", sql`btrim(${table.description}) <> ''`),
+    check("expenses_distinct_replacement", sql`${table.id} <> ${table.replacesId}`),
+    check(
+      "expenses_void_details",
+      sql`
+      (${table.voidedAt} IS NULL AND ${table.voidedBy} IS NULL AND ${table.voidReason} IS NULL)
+      OR (${table.voidedAt} IS NOT NULL AND ${table.voidedBy} IS NOT NULL AND nullif(btrim(${table.voidReason}), '') IS NOT NULL)`,
+    ),
+  ],
+);
+
 export const attendanceStatus = pgEnum("attendance_status", [
   "CLOCKED_IN",
   "PENDING",
@@ -344,5 +399,44 @@ export const attendance = pgTable(
       .where(sql`${table.status} <> 'REJECTED'`),
     index("attendance_day_branch_idx").on(table.day, table.branchId),
     index("attendance_worker_day_idx").on(table.userId, table.day),
+  ],
+);
+
+export const barberDeductions = pgTable(
+  "barber_deductions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    // Keep the original column name for existing deductions. All staff have a worker profile.
+    workerId: uuid("barber_id")
+      .notNull()
+      .references(() => workerProfiles.userId),
+    attendanceId: uuid("attendance_id")
+      .unique()
+      .references(() => attendance.id),
+    recordedBy: uuid("recorded_by").references(() => users.id),
+    effectiveDate: date("effective_date").notNull(),
+    reason: text("reason").notNull(),
+    startTime: timestamp("start_time", { withTimezone: true }),
+    minutesLate: integer("minutes_late"),
+    ratePesewas: integer("rate_pesewas"),
+    amountPesewas: integer("amount_pesewas").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("barber_deductions_barber_date_idx").on(table.workerId, table.effectiveDate),
+    check("barber_deductions_reason_required", sql`btrim(${table.reason}) <> ''`),
+    check(
+      "barber_deductions_source",
+      sql`
+      ${table.amountPesewas} > 0 AND (
+        (${table.attendanceId} IS NULL AND ${table.recordedBy} IS NOT NULL
+          AND ${table.startTime} IS NULL AND ${table.minutesLate} IS NULL AND ${table.ratePesewas} IS NULL)
+        OR
+        (${table.attendanceId} IS NOT NULL AND ${table.recordedBy} IS NULL AND ${table.startTime} IS NOT NULL
+          AND ${table.minutesLate} IS NOT NULL AND ${table.minutesLate} > 0
+          AND ${table.ratePesewas} IS NOT NULL AND ${table.ratePesewas} > 0
+          AND ${table.amountPesewas} = ${table.minutesLate} * ${table.ratePesewas})
+      )`,
+    ),
   ],
 );
