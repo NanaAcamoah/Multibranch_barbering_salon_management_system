@@ -94,6 +94,11 @@ async function WorkerDetails({ params, searchParams }: PageProps<"/workers/[work
           </dd>
         </div>
       </dl>
+      {worker.status === "ACTIVE" && (
+        <Button asChild variant="outline" className="min-h-11">
+          <Link href={"/deductions?new=1&worker=" + workerId}>Add deduction</Link>
+        </Button>
+      )}
       {(worker.status === "PENDING" || worker.status === "ACTIVE") && (
         <WorkerAccessCode
           workerId={workerId}

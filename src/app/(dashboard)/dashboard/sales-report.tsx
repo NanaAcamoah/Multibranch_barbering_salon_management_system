@@ -1,4 +1,4 @@
-import { Banknote, CircleOff, ReceiptText, Scissors } from "lucide-react";
+import { Banknote, CircleOff, Percent, ReceiptText, Scale, Scissors, Wallet } from "lucide-react";
 import Form from "next/form";
 import Link from "next/link";
 import { StatCard } from "@/components/shared/stat-card";
@@ -22,11 +22,19 @@ const currency = new Intl.NumberFormat("en-GH", {
   currency: "GHS",
   currencyDisplay: "code",
 });
-function revenue(amount: bigint) {
+function decimal(amount: bigint) {
   // Pass decimal text to Intl so even consolidated totals retain the last pesewa.
-  const digits = String(amount).padStart(3, "0");
-  return currency.format((digits.slice(0, -2) + "." + digits.slice(-2)) as `${number}`);
+  const negative = amount < BigInt(0);
+  const digits = String(negative ? -amount : amount).padStart(3, "0");
+  return ((negative ? "-" : "") + digits.slice(0, -2) + "." + digits.slice(-2)) as `${number}`;
 }
+export function formatPesewas(amount: bigint) {
+  return currency.format(decimal(amount));
+}
+const percentage = new Intl.NumberFormat("en-GH", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 const date = new Intl.DateTimeFormat("en-GH", {
   timeZone: "Africa/Accra",
   day: "numeric",
@@ -137,7 +145,7 @@ export function SalesTotals({
         />
         <StatCard
           label={personal ? "Revenue generated" : "Gross revenue"}
-          value={revenue(totals.revenue)}
+          value={formatPesewas(totals.revenue)}
           icon={<Banknote className="size-5" />}
         />
         <StatCard
@@ -194,7 +202,7 @@ export function SalesTable({
               </TableHead>
               <TableCell className="text-right">{row.transactions}</TableCell>
               <TableCell className="text-right">{row.services}</TableCell>
-              <TableCell className="text-right">{revenue(row.revenue)}</TableCell>
+              <TableCell className="text-right">{formatPesewas(row.revenue)}</TableCell>
               <TableCell className="text-right">{row.voids}</TableCell>
               {hours ? (
                 <TableCell className="text-right">{worked(row.minutes ?? 0)}</TableCell>
@@ -225,6 +233,42 @@ export async function DashboardSales({ searchParams }: { searchParams: Promise<R
       <h2 className="text-lg font-semibold">{summary.personal ? "My sales" : "Sales overview"}</h2>
       <PeriodFilter path="/dashboard" filters={filters} cashier={summary.cashier} />
       <SalesTotals {...summary} />
+      {summary.operations ? (
+        <section className="space-y-3">
+          <h3 className="font-semibold">Operating results</h3>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <StatCard
+              label="Operational expenses"
+              value={formatPesewas(summary.operations.costs)}
+              icon={<Wallet className="size-5" />}
+            />
+            <StatCard
+              label="Operational profit or loss"
+              value={formatPesewas(summary.operations.profit)}
+              icon={<Scale className="size-5" />}
+            />
+            <StatCard
+              label="Operational margin"
+              value={
+                summary.operations.marginHundredths === null
+                  ? "—"
+                  : percentage.format(decimal(summary.operations.marginHundredths)) + "%"
+              }
+              icon={<Percent className="size-5" />}
+            />
+          </div>
+          <p className="text-muted-foreground text-sm">
+            Estimated from approved sales less recorded expenses. Margin is unavailable when revenue
+            is zero.{" "}
+            <Link
+              className="text-primary underline underline-offset-4"
+              href={"/expenses?from=" + summary.range.from + "&to=" + summary.range.to}
+            >
+              View expenses
+            </Link>
+          </p>
+        </section>
+      ) : null}
       {summary.active ? (
         <section className="space-y-3">
           <h3 className="font-semibold">Active barbers now ({summary.active.length})</h3>

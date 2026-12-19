@@ -50,6 +50,9 @@ await client.connect();
 try {
   await query("set search_path to pg_temp, pg_catalog");
   for (const name of [
+    "users",
+    "barber_profiles",
+    "barber_deductions",
     "attendance",
     "audit_logs",
     "branch_memberships",
@@ -75,6 +78,14 @@ try {
     "insert into worker_profiles (user_id,worker_initials,full_name,phone_number,enrolled_by) values ($1,'TS','Test Staff','0241234567',$3), ($2,'TM','Test Manager','0241234568',$3)",
     [staff, manager, owner],
   );
+  await query(
+    "insert into users (id,role,status) values ($1,'BARBER','ACTIVE'),($2,'MANAGER','ACTIVE')",
+    [staff, manager],
+  );
+  await query("insert into barber_profiles (user_id) values ($1)", [staff]);
+  await query(
+    "alter table barber_deductions add foreign key (barber_id) references worker_profiles(user_id), add foreign key (attendance_id) references attendance(id)",
+  );
   console.log("Temporary tables ready");
   time("16T08:00");
   await assertError(clockOut(uuid(), 0, 0), /confirmed clock-in/);
@@ -82,6 +93,7 @@ try {
   assert.ok((await clockIn(latitude(5), 0)).success);
   const first = (await getAttendancePage()).own[0];
   assert.equal(first.branch, "Home");
+  assert.equal(first.deduction, null);
   assert.equal(first.departedAt, null);
   time("16T18:30");
   selected = { id: b };
@@ -162,12 +174,15 @@ try {
   account = { id: staff, role: "BARBER" };
   assert.ok((await clockIn(0, 0)).success);
   const third = (await getAttendancePage()).own[0];
+  assert.equal(third.deduction.minutesLate, 120);
+  assert.equal(third.deduction.amountPesewas, 6000);
   time("18T17:00");
   assert.ok((await request(third.id, "16:15")).success);
   await assertError(clockOut(third.id, 0, 0), /awaiting review/);
   account = { id: manager, role: "MANAGER" };
   const pending = (await getAttendancePage()).rows.find((r) => r.id === third.id);
   assert.equal(pending.departureReason, "Forgot");
+  assert.equal(pending.deduction, null);
   assert.ok(!(await review(third.id, pending.departureRequestId, "APPROVED")).error);
   assert.equal((await entry(third.id)).departed_at.toISOString(), "2026-12-18T16:15:00.000Z");
   const logs = await query("select * from audit_logs");
@@ -175,6 +190,112 @@ try {
   assert.equal(logs.filter((r) => r.action === "ATTENDANCE_CLOCK_OUT_REVIEWED").length, 3);
   assert.doesNotMatch(JSON.stringify(logs), /latitude|longitude|Forgot/);
   console.log("Manager approval, pending lock, audit and privacy checks passed");
+  assert.equal((await query("select id from barber_deductions")).length, 1);
+  account = { id: staff, role: "BARBER" };
+  time("19T07:59");
+  assert.ok((await clockIn(0, 0)).success);
+  setSystemTime(new Date("2026-12-20T08:00:59.999Z"));
+  assert.ok((await clockIn(0, 0)).success);
+  assert.equal((await query("select id from barber_deductions")).length, 1);
+  time("21T08:01");
+  assert.ok((await clockIn(0, 0)).success);
+  await assertError(clockIn(0, 0), /already exists/);
+  const oneMinute = (await getAttendancePage()).own[0];
+  assert.equal(oneMinute.deduction.minutesLate, 1);
+  assert.equal(oneMinute.deduction.amountPesewas, 50);
+  assert.equal(oneMinute.deduction.startTime.toISOString(), "2026-12-21T08:00:00.000Z");
+  time("23T16:00");
+  await query(
+    "insert into branch_memberships (user_id,branch_id,started_at,started_by) values ($1,$2,'2026-01-01',$3)",
+    [staff, a, owner],
+  );
+  const missed = async () => {
+    account = { id: staff, role: "BARBER" };
+    assert.equal(
+      await submitAttendance({
+        kind: "request",
+        branchId: a,
+        arrivedAt: "2026-12-22T08:10",
+        reason: "Forgot",
+      }),
+      undefined,
+    );
+    const pending = (await getAttendancePage()).own.find((row) => row.status === "PENDING");
+    assert.equal(pending.deduction, null);
+    account = { id: manager, role: "MANAGER" };
+    return pending.id;
+  };
+  const rejectedId = await missed();
+  assert.equal(await reviewAttendance(rejectedId, "REJECTED"), undefined);
+  const approvedId = await missed();
+  assert.equal((await query("select id from barber_deductions")).length, 2);
+  assert.equal(await reviewAttendance(approvedId, "APPROVED"), undefined);
+  assert.match(await reviewAttendance(approvedId, "APPROVED"), /already/);
+  assert.equal(
+    (await getAttendancePage("2026-12-22")).rows.find((row) => row.id === approvedId).deduction,
+    null,
+  );
+  account = { id: owner, role: "SUPER_ADMIN" };
+  const approved = (await getAttendancePage("2026-12-22")).rows.find(
+    (row) => row.id === approvedId,
+  );
+  assert.equal(approved.deduction.amountPesewas, 500);
+  assert.equal(approved.deduction.minutesLate, 10);
+  const changes = await query(
+    "select actor_id,new_values from audit_logs where action='AUTOMATIC_LATENESS_DEDUCTION'",
+  );
+  assert.equal(changes.length, 3);
+  assert.ok(
+    changes.some(
+      (row) =>
+        row.actor_id === manager &&
+        row.new_values.attendanceId === approvedId &&
+        row.new_values.effectiveDate === "2026-12-22",
+    ),
+  );
+  account = { id: staff, role: "BARBER" };
+  await query(
+    "alter table audit_logs add constraint block_lateness check (action <> 'AUTOMATIC_LATENESS_DEDUCTION') not valid",
+  );
+  await assertError(clockIn(0, 0), /Could not save/);
+  assert.equal((await query("select id from attendance where day='2026-12-23'")).length, 0);
+  assert.equal((await query("select id from barber_deductions")).length, 3);
+  console.log(
+    "Lateness boundaries, reviewer privacy, confirmed arrivals, retries and rollback passed",
+  );
+  await query("alter table audit_logs drop constraint block_lateness");
+  const cashier = uuid();
+  await query("insert into users (id,role,status) values ($1,'CASHIER','ACTIVE')", [cashier]);
+  await query(
+    "insert into worker_profiles (user_id,worker_initials,full_name,phone_number,enrolled_by) values ($1,'TC','Test Cashier','0241234569',$2)",
+    [cashier, owner],
+  );
+  time("24T08:02");
+  account = { id: cashier, role: "CASHIER" };
+  assert.ok((await clockIn(0, 0)).success);
+  const cashierHistory = await getAttendancePage();
+  assert.equal(cashierHistory.own[0].deduction.amountPesewas, 100);
+  assert.deepEqual(cashierHistory.rows, []);
+  account = { id: manager, role: "MANAGER" };
+  assert.equal(
+    await submitAttendance({
+      kind: "request",
+      branchId: a,
+      arrivedAt: "2026-12-24T08:01",
+      reason: "Forgot",
+    }),
+    undefined,
+  );
+  const requestId = (await getAttendancePage()).own[0].id;
+  assert.match(await reviewAttendance(requestId, "APPROVED"), /Another reviewer/);
+  account = { id: owner, role: "SUPER_ADMIN" };
+  assert.equal(await reviewAttendance(requestId, "APPROVED"), undefined);
+  assert.equal((await getAttendancePage()).rows.filter((row) => row.deduction).length, 2);
+  account = { id: manager, role: "MANAGER" };
+  const managerHistory = await getAttendancePage();
+  assert.equal(managerHistory.own[0].deduction.amountPesewas, 50);
+  assert.equal(managerHistory.rows.find((row) => row.userId === cashier).deduction, null);
+  console.log("Cashier check-in, manager missed arrival and private staff deductions passed");
 } finally {
   setSystemTime();
   await client.end();

@@ -39,21 +39,21 @@ The system is single-business, not a multi-tenant SaaS application. Branch selec
 
 ## 3. Proposed database model
 
-| Table                                                       | Purpose                                                                                                                                           |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `users`                                                     | Clerk identity, application role and account status                                                                                               |
-| `worker_profiles`                                           | Worker ID number, full name, phone number, UploadThing file key and enrollment details linked one-to-one to a local user                          |
-| `branches`                                                  | Branch details and operational status                                                                                                             |
-| `branch_memberships`                                        | Effective-dated worker assignments per branch, including overlapping assignments to different branches for rotating barbers                       |
-| `barber_profiles`                                           | Barber-specific profile linked to user                                                                                                            |
-| `haircut_transactions`                                      | Approved or voided sales with barber, branch, operator, reference, service time and correction history                                            |
-| `haircut_transaction_items`                                 | Immutable service names, quantities and branch prices                                                                                             |
-| `service_categories`, `services`, `service_branch_settings` | Catalogue, activation, branch availability and prices                                                                                             |
-| `expense_categories`                                        | Expense classification                                                                                                                            |
-| `expenses`                                                  | Branch expenses and correction/void status                                                                                                        |
-| `barber_deductions`                                         | Proposed records linked to barber profiles with exact amounts, required reasons, effective dates, recording administrators and correction history |
-| `audit_logs`                                                | Administrative and financial activity history                                                                                                     |
-| `system_settings`                                           | Business reporting configuration                                                                                                                  |
+| Table                                                       | Purpose                                                                                                                     |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `users`                                                     | Clerk identity, application role and account status                                                                         |
+| `worker_profiles`                                           | Worker ID number, full name, phone number, UploadThing file key and enrollment details linked one-to-one to a local user    |
+| `branches`                                                  | Branch details and operational status                                                                                       |
+| `branch_memberships`                                        | Effective-dated worker assignments per branch, including overlapping assignments to different branches for rotating barbers |
+| `barber_profiles`                                           | Barber-specific profile linked to user                                                                                      |
+| `haircut_transactions`                                      | Approved or voided sales with barber, branch, operator, reference, service time and correction history                      |
+| `haircut_transaction_items`                                 | Immutable service names, quantities and branch prices                                                                       |
+| `service_categories`, `services`, `service_branch_settings` | Catalogue, activation, branch availability and prices                                                                       |
+| `expense_categories`                                        | Expense classification                                                                                                      |
+| `expenses`                                                  | Branch expenses and correction/void status                                                                                  |
+| `barber_deductions`                                         | Worker deductions with an amount, reason, effective date and either an attendance reference or recording Super Admin        |
+| `audit_logs`                                                | Administrative and financial activity history                                                                               |
+| `system_settings`                                           | Business reporting configuration                                                                                            |
 
 Use primary and foreign keys, unique Clerk user IDs and branch codes, and positive monetary constraints. Keep one barber profile per barber user and a membership record for each user, branch and assignment period. Index memberships for lookups by user and branch, and index branch, barber, service date, status and expense date for reporting. Store money as integer minor units (pesewas) or exact PostgreSQL numeric values, never floating-point values. Store timestamps consistently and apply the business timezone for reports. Use database transactions for multi-step changes.
 
@@ -79,6 +79,7 @@ Use primary and foreign keys, unique Clerk user IDs and branch codes, and positi
 /transactions
 /transactions/[id]
 /performance
+/deductions
 /expenses
 /expenses/new
 /expenses/categories
@@ -147,7 +148,7 @@ Verify active account, role and branch permissions on the server. Resolve the se
 
 For branch-scoped staff, authorize historical reads against the transaction's original branch and the staff member's current permissions for that branch. Limit cashiers to today and managers to assigned branches. A barber's personal history is scoped by their own barber ID and can include services from former assignments or inactive branches. Branch filters on personal history further restrict that result.
 
-Authorize deduction reads for the Super Admin and for barbers viewing their own records. For barber reads, derive the barber profile ID from the authenticated session and enforce ownership on the server.
+Authorize deduction reads for the Super Admin and for staff viewing their own records. For personal reads, derive the worker ID from the authenticated session and enforce ownership on the server.
 
 ## 7. Database integrity and workflows
 
@@ -172,8 +173,9 @@ Use a Neon-compatible driver supporting interactive transactions for multi-step 
 - POS sale — Migration 0015 adds sale records and service lines. The write transaction locks and rechecks the operator, branch, attendance, barber and catalogue. The server calculates the total from branch prices and quantities, then saves the approved sale, service snapshots and audit entry together. Foreign keys retain referenced workers. A unique submission ID protects retries. Only a matching operator, branch, barber, total and set of lines can retrieve that submission’s original reference.
 - Corrections — Require a reason and audit entry. Managers can void same-day sales at authorized branches except services they performed. The owner can void any sale and create a linked replacement at its original service time, including after clock-out. Keep the original record.
 - Live updates — After commit, signal affected private Pusher channels. Reauthorize reads and refresh on reconnect. Keep drafts intact. Use fallback refresh if unavailable. See the [Phase 4 plan](../../plan/feature-pos-1.md).
-- Expenses: validate category, branch and amount; audit corrections and voids.
-- Barber deductions: require an active Super Admin, a valid barber profile, a positive exact amount and a nonblank reason. Record the effective date and actor. Preserve the original record on correction or void and append the audit event in the same transaction.
+- Expenses — Migration 0016 adds shared expense categories and branch expenses. The Super Admin manages categories. The Super Admin and managers record positive integer pesewas at the selected active branch. The transaction rechecks the actor, branch, manager assignment and active category. Each submission uses a unique expense ID. A correction locks and voids the original, inserts a linked replacement at the same branch and audits both changes together. The dashboard sums unvoided amounts by expense date independently of sales.
+- Automatic lateness deductions — Migration 0017 adds a unique deduction per late arrival. Migration 0018 links the existing `barber_id` column to `worker_profiles.user_id`. When a live check-in or approval confirms an arrival for a barber, manager or cashier, calculate full minutes since 08:00 on the arrival date in Ghana and multiply by 50 pesewas. Save the deduction and its audit event in the attendance transaction. The audit actor is the worker or reviewer who confirmed attendance. No existing arrivals are backfilled. Only the Super Admin and the affected worker can see the amount.
+- Manual staff deductions — Migration 0019 allows an active Super Admin to record a positive amount in pesewas and a required reason for an active barber, manager or cashier. The server sets the Ghana date, checks both accounts and writes the deduction and audit entry together. Each form has a unique submission ID. A manual record has a recording administrator and no attendance or lateness fields. Preserve the original record on correction or void and append the audit event in the same transaction.
 
 Prefer integer pesewas with safe integer or bigint handling for money. Validate amounts to two decimal places at input and avoid floating-point arithmetic. Use timezone-aware timestamps for service events and date fields for expenses where appropriate. Add composite indexes for branch/status/service time and barber/status/service time, and branch/expense date. Verify query plans as data grows.
 
@@ -195,7 +197,7 @@ Vercel is the proposed host. Configure environment variables in the hosting plat
 
 ## 11. Testing strategy
 
-Cover Super Admin authorization for worker enrollment, verified identity before access and multiple initial barber assignments. For deductions, cover owner-only recording, invalid amounts and missing reasons, audit history, a barber viewing their own deductions and denial of access to another barber's deductions. Verify that deduction records leave haircut counts, gross revenue, expense totals and profit/loss totals unchanged in branch and consolidated reports.
+Cover Super Admin authorization for worker enrollment, verified identity before access and multiple initial barber assignments. For deductions, cover owner-only recording, invalid amounts and missing reasons, audit history, each staff role viewing its own deductions and denial of access to another worker's deductions. Verify that deduction records leave haircut counts, gross revenue, expense totals and profit/loss totals unchanged in branch and consolidated reports.
 
 Use proposed Vitest and Playwright tooling. Unit-test permission policies, monetary calculations and assignment period boundaries. Integration-test overlapping cross-branch barber assignments, rejection of same-branch overlaps, concurrent membership changes, enrollment, service-time eligibility, concurrent voids, idempotency and audit atomicity. End-to-end test each role, pending/suspended access, direct unauthorized URLs and mutations, and a barber rotating between two branches. Verify that ending one assignment removes operator access there and preserves personal history and reports. Verify that approved haircuts appear once under their service branch and once in the barber's combined totals. Test against an isolated database, never production. CI should run lint, type checks, tests and build before release.
 

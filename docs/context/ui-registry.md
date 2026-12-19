@@ -51,6 +51,13 @@ Record the reason an existing primitive cannot satisfy a requirement before intr
 
 ## Maintenance
 
+- **Deductions** shows a filtered total and paginated history with Manual and Automatic labels. Each worker sees their own amounts, reasons and dates. The Super Admin can filter by worker or open **Add deduction** here or on an active worker’s profile. Review the worker, GHS amount and required reason in AlertDialog before recording. Manual entries take effect today in Ghana.
+
+- **Attendance** shows barbers, branch managers and cashiers “Your shift starts at 8:00 am” and the GHS 0.50 rate before clock-in. Today’s attendance and Recent attendance show the confirmed arrival, start time, minutes late, rate and deduction. The Super Admin can see the same breakdown in Daily attendance. Managers see their own deductions only.
+
+- **Expenses** uses the dashboard branch selector. The Super Admin can add, rename and deactivate shared categories. The Super Admin and managers can record expenses at a selected active branch, filter history by category and date, and review corrections or voids in AlertDialog. A receipt reference is optional. Voided entries retain their reason and replacements are labelled.
+- **Operating results** on the dashboard uses StatCard for expenses, profit or loss and margin. It follows the selected period and branch. **View expenses** opens the matching date range. Only the Super Admin and managers see these figures. A dash means revenue is zero and the margin is undefined. The user confirmed that Expenses and the dashboard work in the browser.
+
 - In **Transactions**, barbers see **Date** and **To (optional)**. Choose one day or a date range, then **Show transactions**. **Reset** restores personal history across all branches. Reference, branch and status appear in results only. The user confirmed the date filters work.
 
 - **Dashboard** defaults to Today in Ghana. Period links and a custom date form update the URL. StatCard shows approved transactions, service quantities, revenue and voids. The branch selector scopes the figures. Cashiers see today at their current branch. Operators see who is clocked in now. Only owners and managers see revenue by barber.
