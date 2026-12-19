@@ -34,6 +34,13 @@
 - Store the development connection string in the encrypted `.env` as `DATABASE_URL`. If the app uses a pooled connection, also set `DATABASE_URL_UNPOOLED` to the direct connection string for the same development database. Drizzle Kit uses it first.
 - Run `bun run db:generate --name=<change>` after updating the schema. Review the SQL in `drizzle/`, then run `bun run db:migrate` against the development database. The baseline runs a simple query and initializes Drizzle's migration history.
 
+## Pusher Channels
+
+- Use the free Channels Sandbox. In [App Keys](https://dashboard.pusher.com/), map `app_id` and `secret` to the server-only `PUSHER_APP_ID` and `PUSHER_APP_SECRET`. Map `key` and `cluster` to `NEXT_PUBLIC_PUSHER_APP_KEY` and `NEXT_PUBLIC_PUSHER_APP_CLUSTER`. Use the same app for all four settings and separate development from production.
+- Follow the Dotenvx steps above to edit local values. Restart the development server after changes. Configure the same variables for each deployment environment and rebuild when public values change.
+- The `pusher-js` client posts to `/api/pusher/auth` for [private channel authorization](https://pusher.com/docs/channels/server_api/authorizing-users/). The server uses `pusher` to publish empty change signals after commit. Reads always recheck authorization.
+- Visible tabs refresh every 15 seconds while unconfigured, disconnected or missing a subscription, and every five minutes when subscribed. Do not enable paid upgrades.
+
 ## Geoapify
 
 - Create a project in [Geoapify MyProjects](https://myprojects.geoapify.com/) and copy its key from **API Keys**. Set `GEOAPIFY_API_KEY` as a server-only environment variable. For Vercel, select Preview for test deployments and Production for the live site, then redeploy. Keep the key out of Git.

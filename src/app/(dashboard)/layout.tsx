@@ -3,10 +3,12 @@ import { cookies } from "next/headers";
 import { type ReactNode, Suspense } from "react";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
+import { LiveUpdates } from "@/components/layout/live-updates";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { requireActiveUser } from "@/server/auth/require-active-user";
 import { getBranchContext } from "@/server/services/branches";
+import { liveChannels, liveConfigured } from "@/server/services/realtime";
 import { getWorkerPictureUrl } from "@/server/services/worker-pictures";
 
 const roleLabels = {
@@ -17,12 +19,17 @@ const roleLabels = {
 };
 
 async function DashboardShell({ children }: { children: ReactNode }) {
-  const [{ role, pictureKey, canViewPerformance }, cookieStore, { options, selected, owner }] =
-    await Promise.all([requireActiveUser(), cookies(), getBranchContext()]);
+  const [account, cookieStore, { options, selected, owner }] = await Promise.all([
+    requireActiveUser(),
+    cookies(),
+    getBranchContext(),
+  ]);
+  const { role, pictureKey, canViewPerformance } = account;
   const pictureUrl = pictureKey ? await getWorkerPictureUrl(pictureKey) : undefined;
 
   return (
     <SidebarProvider defaultOpen={cookieStore.get("sidebar_state")?.value !== "false"}>
+      <LiveUpdates channels={liveConfigured() ? liveChannels(account, options) : []} />
       <a
         href="#dashboard-content"
         className="bg-primary text-primary-foreground sr-only rounded-md px-3 py-2 focus-visible:not-sr-only focus-visible:absolute focus-visible:top-3 focus-visible:left-3 focus-visible:z-50"

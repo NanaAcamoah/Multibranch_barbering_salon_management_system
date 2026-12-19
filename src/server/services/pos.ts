@@ -1,4 +1,5 @@
 import "server-only";
+import { notifyChange } from "./realtime";
 import { and, asc, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import {
@@ -296,6 +297,7 @@ export async function recordSale(input: SaleInput): Promise<SaleResult> {
   if (selected?.id !== branchId)
     return { error: "The selected branch changed. Check the branch before recording." };
   const { db } = await import("@/db");
+  let created = false;
   return db
     .transaction(async (tx): Promise<SaleResult> => {
       const now = new Date();
@@ -356,7 +358,12 @@ export async function recordSale(input: SaleInput): Promise<SaleResult> {
         branchId,
         newValues: { reference, barberId, serviceTime, totalPesewas, items },
       });
+      created = true;
       return { reference, totalPesewas };
+    })
+    .then((result) => {
+      if (created) notifyChange({ branchIds: [branchId], accountIds: [barberId] });
+      return result;
     })
     .catch(() => ({
       error: "Could not confirm the sale. Retry this submission to check whether it was saved.",

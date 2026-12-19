@@ -1,8 +1,8 @@
 # Project progress tracker
 
-**Current phase:** Phase 4 POS. Slice 4.5 covers sales reporting and personal performance.
+**Current phase:** Phase 4 POS. Slice 4.6 is implemented. Pusher setup and live browser verification are pending.
 
-**Next slice:** 4.6 Real-time updates with Pusher
+**Next phase:** Phase 5 expenses, barber deductions and operational profit/loss.
 
 ## Setup
 
@@ -27,7 +27,7 @@
 | Worker and barber enrollment by the Super Admin                                                                        | Worker ID sign-in and two-step activation work in development. Only the Super Admin enrolls workers.      |
 | Barber profiles and multi-branch assignments                                                                           | Automatic profiles, scoped directory, optional employment start dates and assignment history implemented. |
 | Attendance                                                                                                             | GPS clock-in and clock-out, missed punches and reviews implemented. On-site phone verification pending.   |
-| [Phase 4 POS, service catalogue, sales and reports](../../plan/feature-pos-1.md)                                       | Slices 4.1 through 4.5 implemented. Live updates pending.                                                 |
+| [Phase 4 POS, service catalogue, sales and reports](../../plan/feature-pos-1.md)                                       | Slices 4.1 through 4.6 implemented. Live Pusher delivery needs verification on mobile and desktop.        |
 | Revenue, expenses and operational profit/loss                                                                          | Gross service revenue implemented. Expenses and operational profit/loss pending.                          |
 | Barber deductions recorded by the Super Admin with required reasons, plus read access for each barber's own deductions | Not started                                                                                               |
 | Role-specific dashboards and reporting                                                                                 | The user confirmed the sales dashboard and My performance work.                                           |
@@ -35,6 +35,9 @@
 | Production release                                                                                                     | Not started                                                                                               |
 
 ## Documentation updates
+
+- Slice 4.6 adds private Pusher channels and sends empty change signals after committed writes. Visible tabs refresh every 15 seconds without a working subscription. Follow the [Pusher setup](library-docs.md#pusher-channels) before checking real delivery across devices.
+- `verify-live.mjs` simulated two authorized devices and an unrelated account, duplicate events, failed delivery, repeated reconnect attempts, denied subscriptions, focus, hidden tabs and Ghana midnight. It also checked draft quantities and blocked stale sale confirmations. Temporary-table checks in `verify-pos.mjs` covered private channel permissions, revoked assignments, sale recipients and rollback.
 
 - Barbers can find their own transactions by date across all branches. A single date shows that day in Ghana. An optional end date includes the full range. The user confirmed date filtering works. Other roles retain their existing filters.
 

@@ -400,7 +400,11 @@ export function WorkerBranchesForm({
     branchIds.length !== initialIds.length ||
     branchIds.some((branchId) => !initialIds.includes(branchId));
   return (
-    <form action={submit} className="bg-card border-border grid gap-4 rounded-lg border p-5 sm:p-6">
+    <form
+      action={submit}
+      data-unsaved-changes={dirty || undefined}
+      className="bg-card border-border grid gap-4 rounded-lg border p-5 sm:p-6"
+    >
       {state.error && <FieldError>{state.error}</FieldError>}
       <BranchOptions
         branches={branches}

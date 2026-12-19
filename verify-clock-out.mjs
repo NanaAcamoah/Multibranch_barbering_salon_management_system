@@ -8,6 +8,7 @@ assert.ok(connectionString && !new URL(connectionString).hostname.includes("-poo
 const client = new Client({ connectionString });
 // Fail closed if the service ever bypasses the temporary-table client.
 delete process.env.DATABASE_URL;
+delete process.env.PUSHER_APP_ID;
 const query = async (sql, values = []) => (await client.query(sql, values)).rows;
 const db = drizzle(client);
 const uuid = () => crypto.randomUUID();

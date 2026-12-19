@@ -85,11 +85,13 @@ The owner approved the Phase 4 POS scope and Pusher dependencies. These six slic
 
 - **GOAL-006**: Synchronize authorized devices without interrupting sales. Pass TEST-006 and TEST-007.
 
-| Task     | Description                                                                                                                                                                                                                                                                           | Completed | Date |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ---- |
-| TASK-016 | After dependency approval, configure DEP-002 in package.json, bun.lock, .env.example and docs/context/library-docs.md. Add POST in src/app/api/pusher/auth/route.ts. Validate active user, socket and requested private account, owner or branch channel against current permissions. | No        |      |
-| TASK-017 | Add notifyChange in src/server/services/realtime.ts. Publish change signals after sale, void, correction, catalogue, worker eligibility and attendance commits. Scope recipients to affected users and branches. Isolate delivery failures from successful writes.                    | No        |      |
-| TASK-018 | Add src/components/layout/live-updates.tsx to the dashboard layout. Share one connection per tab, unsubscribe on scope changes, coalesce refreshes, resync on reconnect, focus and Ghana midnight. Preserve cart state, flag invalid selections and apply ASSUMPTION-003.             | No        |      |
+| Task     | Description                                                                                                                                                                                                                                                                           | Completed | Date       |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ---------- |
+| TASK-016 | After dependency approval, configure DEP-002 in package.json, bun.lock, .env.example and docs/context/library-docs.md. Add POST in src/app/api/pusher/auth/route.ts. Validate active user, socket and requested private account, owner or branch channel against current permissions. | Yes       | 2026-12-19 |
+| TASK-017 | Add notifyChange in src/server/services/realtime.ts. Publish change signals after sale, void, correction, catalogue, worker eligibility and attendance commits. Scope recipients to affected users and branches. Isolate delivery failures from successful writes.                    | Yes       | 2026-12-19 |
+| TASK-018 | Add src/components/layout/live-updates.tsx to the dashboard layout. Share one connection per tab, unsubscribe on scope changes, coalesce refreshes, resync on reconnect, focus and Ghana midnight. Preserve cart state, flag invalid selections and apply ASSUMPTION-003.             | Yes       | 2026-12-19 |
+
+Live verification is pending. After configuring Pusher, record a sale on one device and check the dashboard on another. Change a price while a sale is open and verify that the cart survives and the operator must review the new price.
 
 ## 3. Alternatives
 

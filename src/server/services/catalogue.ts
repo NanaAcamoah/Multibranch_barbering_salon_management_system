@@ -1,4 +1,5 @@
 import "server-only";
+import { notifyChange } from "./realtime";
 import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import {
   auditLogs,
@@ -154,6 +155,10 @@ export async function saveCategory({ id, version, name, active }: CategoryInput)
       });
       return "saved" as const;
     })
+    .then((result) => {
+      if (result === "saved") notifyChange({ catalogue: true });
+      return result;
+    })
     .catch(() => "save-failed" as const);
 }
 
@@ -240,6 +245,7 @@ export async function saveService(input: ServiceInput) {
     });
 
     if (result.status === "saved") {
+      notifyChange({ catalogue: true });
       if (result.replaced) await deletePicture(result.replaced);
     } else if (upload?.key) await deletePicture(upload.key);
     return result.status;
