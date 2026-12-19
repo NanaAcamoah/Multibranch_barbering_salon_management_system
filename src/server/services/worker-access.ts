@@ -1,4 +1,5 @@
 import "server-only";
+import { notifyChange } from "./realtime";
 import { clerkClient } from "@clerk/nextjs/server";
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, inArray, ne, sql } from "drizzle-orm";
@@ -102,42 +103,50 @@ export async function redeemWorkerAccessCode(workerId: string, code: string, pas
   const { db } = await import("@/db");
   const codeMatch = matchAccessCode(workerId, code);
 
-  return db.transaction(async (tx) => {
-    const [worker] = await findWorkerForAccessCode(tx, codeMatch).for("update", { of: users });
-    if (!worker) return false;
+  return db
+    .transaction(async (tx) => {
+      const [worker] = await findWorkerForAccessCode(tx, codeMatch).for("update", { of: users });
+      if (!worker) return false;
 
-    // Recheck after acquiring the same account lock used by code issuance and worker deletion.
-    const [consumed] = await tx
-      .update(workerProfiles)
-      .set({ accessCodeHash: null, accessCodeExpiresAt: null })
-      .where(and(eq(workerProfiles.userId, worker.id), codeMatch))
-      .returning({ id: workerProfiles.userId });
-    if (!consumed) return false;
+      // Recheck after acquiring the same account lock used by code issuance and worker deletion.
+      const [consumed] = await tx
+        .update(workerProfiles)
+        .set({ accessCodeHash: null, accessCodeExpiresAt: null })
+        .where(and(eq(workerProfiles.userId, worker.id), codeMatch))
+        .returning({ id: workerProfiles.userId });
+      if (!consumed) return false;
 
-    const clerk = await clerkClient();
-    if (worker.clerkUserId) {
-      await clerk.users.updateUser(worker.clerkUserId, { password, signOutOfOtherSessions: true });
-      return true;
-    }
-
-    const externalId = workerClerkExternalId(worker.id);
-    // Recover accounts created before a failed database commit by the app-assigned external ID.
-    const {
-      data: [existing],
-    } = await clerk.users.getUserList({ externalId: [externalId] });
-    const username = workerId.toLowerCase();
-    const identity = existing
-      ? await clerk.users.updateUser(existing.id, {
-          username,
+      const clerk = await clerkClient();
+      if (worker.clerkUserId) {
+        await clerk.users.updateUser(worker.clerkUserId, {
           password,
           signOutOfOtherSessions: true,
-        })
-      : await clerk.users.createUser({ externalId, username, password });
+        });
+        return true;
+      }
 
-    await tx
-      .update(users)
-      .set({ clerkUserId: identity.id, status: "ACTIVE", updatedAt: sql`clock_timestamp()` })
-      .where(eq(users.id, worker.id));
-    return true;
-  });
+      const externalId = workerClerkExternalId(worker.id);
+      // Recover accounts created before a failed database commit by the app-assigned external ID.
+      const {
+        data: [existing],
+      } = await clerk.users.getUserList({ externalId: [externalId] });
+      const username = workerId.toLowerCase();
+      const identity = existing
+        ? await clerk.users.updateUser(existing.id, {
+            username,
+            password,
+            signOutOfOtherSessions: true,
+          })
+        : await clerk.users.createUser({ externalId, username, password });
+
+      await tx
+        .update(users)
+        .set({ clerkUserId: identity.id, status: "ACTIVE", updatedAt: sql`clock_timestamp()` })
+        .where(eq(users.id, worker.id));
+      return worker.id;
+    })
+    .then((result) => {
+      if (typeof result === "string") notifyChange({ workerId: result });
+      return Boolean(result);
+    });
 }

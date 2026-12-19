@@ -1,4 +1,5 @@
 import "server-only";
+import { notifyChange } from "./realtime";
 import { and, asc, DrizzleQueryError, eq, isNull, lte } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { cache } from "react";
@@ -109,7 +110,7 @@ export async function saveBranch(change: BranchChange) {
           branchId: id,
           newValues: details,
         });
-        return true;
+        return { branchId: id };
       }
 
       const [current] = await tx
@@ -146,6 +147,11 @@ export async function saveBranch(change: BranchChange) {
         previousValues,
         newValues,
       });
+      return { branchId };
+    })
+    .then((result) => {
+      if (typeof result === "boolean") return result;
+      notifyChange({ branchIds: [result.branchId], membershipBranch: result.branchId });
       return true;
     })
     .catch((error: unknown) => {
