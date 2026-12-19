@@ -30,7 +30,11 @@ mock.module("next/navigation", () => ({
   },
 }));
 mock.module("@/server/auth/require-active-user", () => ({
-  requireActiveUser: async () => account,
+  requireActiveUser: async () => ({
+    ...account,
+    canViewPerformance:
+      account.role === "BARBER" || (account.role === "MANAGER" && account.managerBarber),
+  }),
   requireSuperAdmin: async () => {
     if (account.role !== "SUPER_ADMIN") throw new Error("Owner required");
     return account;
@@ -58,8 +62,11 @@ mock.module("uploadthing/server", () => ({
 const { saveCatalogueItem } = await import("./src/app/(dashboard)/services/actions.ts");
 const { getBranchCatalogue, getCatalogue } = await import("./src/server/services/catalogue.ts");
 const { saveWorker } = await import("./src/app/(dashboard)/workers/actions.ts");
-const { getWorker } = await import("./src/server/services/workers.ts");
+const { getWorker, deleteWorker } = await import("./src/server/services/workers.ts");
+const { listTransactions, getTransaction, voidSale, replaceSale } =
+  await import("./src/server/services/transactions.ts");
 const { getBarberProfiles } = await import("./src/server/services/barbers.ts");
+const { getSalesSummary, getMyPerformance } = await import("./src/server/services/reports.ts");
 const { listAvailableBarbers, recordSale } = await import("./src/server/services/pos.ts");
 const { submitSale } = await import("./src/app/(dashboard)/pos/actions.ts");
 const { submitAttendance, submitDeparture, reviewAttendance } =
@@ -81,6 +88,7 @@ async function save(worker, mode, optIn = false, branch = home) {
   await assert.rejects(saveWorker(worker.id, mode, data), {
     message: "redirect /workers/" + worker.id + (mode === "enroll" ? "?enrolled=1" : ""),
   });
+  worker.managerBarber = optIn;
 }
 async function enroll(role, optIn, branch) {
   const worker = { id: crypto.randomUUID(), role };
@@ -321,6 +329,257 @@ async function verifySales(manager, cashier, visitor) {
   );
 }
 
+async function verifyHistory(manager, cashier, visitor) {
+  account = owner;
+  const [sale, self, duplicate] = await query(
+    "select * from haircut_transactions order by reference_number",
+  );
+  const original = await getTransaction(sale.id);
+  assert.equal(original.recorder, "Test CASHIER");
+  assert.equal(original.items.length, 2);
+  const [away] = await query(
+    "insert into haircut_transactions (submission_id,operator_id,branch_id,barber_id,service_time,total_pesewas) values (gen_random_uuid(),$1,$2,$3,'2026-12-18T09:00:00Z',3000) returning id",
+    [owner.id, other, visitor.id],
+  );
+  assert.equal((await listTransactions({ branch: other })).rows.length, 1);
+  assert.equal((await listTransactions({ search: "TXN-000001" })).rows[0].id, sale.id);
+  assert.equal((await listTransactions({ from: "2026-12-19" })).rows.length, 0);
+  assert.equal((await listTransactions({ to: "2026-12-17" })).rows.length, 0);
+  assert.ok((await listTransactions({ from: "2026-02-29" })).invalidDates);
+  assert.equal(await getTransaction("invalid"), undefined);
+  assert.ok((await voidSale(sale.id, " ")).error);
+  assert.equal(await deleteWorker(cashier.id), "related-records");
+  assert.ok(await getWorker(cashier.id));
+  for (const worker of [manager, cashier, visitor]) {
+    account = worker;
+    assert.equal((await getTransaction(sale.id)).id, sale.id);
+    assert.ok((await replaceSale(sale.id, "Correction", original)).error);
+    if (worker === visitor) {
+      const personal = await listTransactions({
+        from: "2026-12-18",
+        search: "TXN-000001",
+        branch: other,
+        status: "VOIDED",
+      });
+      assert.deepEqual(personal.filters, { from: "2026-12-18" });
+      assert.equal(personal.rows.length, 4);
+      assert.ok(personal.rows.every((row) => row.barberId === visitor.id));
+      assert.ok(ids(personal.rows).includes(away.id));
+      assert.deepEqual(personal.locations, []);
+      assert.deepEqual(personal.providers, []);
+      assert.equal((await listTransactions({ from: "2026-12-17" })).rows.length, 0);
+      assert.equal(
+        (await listTransactions({ from: "2026-12-17", to: "2026-12-18" })).rows.length,
+        4,
+      );
+      assert.equal(await getTransaction(self.id), undefined);
+      assert.equal((await listTransactions({ barber: manager.id })).rows.length, 0);
+    } else {
+      for (const search of ["Home", "Test BARBER"]) {
+        assert.ok(ids((await listTransactions({ search })).rows).includes(sale.id));
+      }
+      assert.equal(await getTransaction(away.id), undefined);
+      assert.equal((await listTransactions({ branch: other })).rows.length, 0);
+      assert.ok(!(await listTransactions()).locations.some((row) => row.id === other));
+    }
+    assert.ok((await voidSale(worker === manager ? self.id : sale.id, "Test")).error);
+  }
+  account = manager;
+  assert.ok((await voidSale(away.id, "Test")).error);
+  const transaction = db.transaction.bind(db);
+  const attempts = await transaction(async (tx) => {
+    db.transaction = (run) => run(tx);
+    try {
+      return await Promise.all([
+        voidSale(duplicate.id, "Duplicate"),
+        voidSale(duplicate.id, "Duplicate"),
+      ]);
+    } finally {
+      db.transaction = transaction;
+    }
+  });
+  assert.equal(attempts.filter((r) => r.id).length, 1);
+  assert.equal((await listTransactions({ status: "VOIDED" })).rows.length, 1);
+  assert.equal((await query("select * from audit_logs where action='SALE_VOIDED'")).length, 1);
+  setSystemTime(new Date("2026-12-19T00:00:00Z"));
+  assert.ok((await voidSale(sale.id, "Previous day")).error);
+  account = cashier;
+  assert.equal(await getTransaction(sale.id), undefined);
+  assert.equal((await listTransactions()).rows.length, 0);
+  account = owner;
+  selected = other;
+  await query("update attendance set departed_at=arrived_at where user_id=$1", [visitor.id]);
+  const [added] = await query(
+    "insert into services (category_id,name,price_pesewas) select id,'Shave',1200 from service_categories limit 1 returning id",
+  );
+  await query(
+    "insert into service_branch_settings(service_id,branch_id,price_pesewas) values ($1,$2,1500)",
+    [added.id, home],
+  );
+  const quote = {
+    items: [
+      { ...original.items.find((item) => item.serviceName === "Cut"), quantity: 2 },
+      { serviceId: added.id, serviceName: "Shave", pricePesewas: 1500, quantity: 1 },
+    ],
+    totalPesewas: 7500,
+  };
+  const replace = (input) => replaceSale(sale.id, " Wrong items ", input);
+  assert.ok((await replace({ ...quote, totalPesewas: 1 })).error);
+  assert.ok(
+    (
+      await replace({
+        ...quote,
+        items: [quote.items[0], { ...quote.items[1], pricePesewas: 1200 }],
+        totalPesewas: 7200,
+      })
+    ).refresh,
+  );
+  assert.ok((await replace(original)).error);
+  await query(
+    "alter table audit_logs add constraint block_void check (action <> 'SALE_VOIDED') not valid",
+  );
+  assert.ok((await replace(quote)).error);
+  selected = home;
+  const unchanged = await getSalesSummary({ period: "yesterday" });
+  assert.deepEqual(unchanged.totals, { transactions: 3, services: 12, revenue: 36000n, voids: 1 });
+  assert.equal((await getSalesSummary()).totals.transactions, 0);
+  account = manager;
+  assert.equal((await getMyPerformance({ period: "yesterday" })).totals.revenue, 11000n);
+  account = owner;
+  assert.equal((await getTransaction(sale.id)).status, "APPROVED");
+  assert.equal(
+    (await query("select * from haircut_transactions where replaces_id=$1", [sale.id])).length,
+    0,
+  );
+  await query("alter table audit_logs drop constraint block_void");
+  selected = other;
+  const result = await replace(quote);
+  assert.ok(result.id, result.error);
+  const replacement = await getTransaction(result.id);
+  assert.equal(replacement.links[0].id, sale.id);
+  assert.equal(replacement.totalPesewas, 7500);
+  assert.equal(replacement.branchId, home);
+  assert.equal(replacement.barberId, visitor.id);
+  assert.deepEqual(replacement.serviceTime, original.serviceTime);
+  assert.equal((await getTransaction(sale.id)).voidReason, "Wrong items");
+  assert.equal((await getTransaction(sale.id)).links[0].id, result.id);
+  assert.ok((await replace(quote)).error);
+  selected = home;
+  const corrected = await getSalesSummary({ period: "yesterday" });
+  assert.deepEqual(corrected.totals, { transactions: 3, services: 11, revenue: 32500n, voids: 2 });
+  assert.equal(corrected.barbers.find((row) => row.id === visitor.id).revenue, 21500n);
+  await query(
+    "insert into haircut_transactions (submission_id,operator_id,branch_id,barber_id,service_time,total_pesewas) select gen_random_uuid(),$1,$2,$3,'2026-12-18T09:00:00Z',3000 from generate_series(1,20)",
+    [owner.id, home, visitor.id],
+  );
+  const first = await listTransactions();
+  const second = await listTransactions({ page: "2" });
+  assert.ok(first.hasNext);
+  assert.equal(first.rows.length, 20);
+  assert.equal(new Set(ids([...first.rows, ...second.rows])).size, 26);
+  selected = home;
+  setSystemTime(new Date("2026-12-18T09:00:00Z"));
+  await query("update attendance set departed_at=null where user_id=$1", [visitor.id]);
+  console.log(
+    "Transaction scope, filters, pagination, overlapping voids, worker retention and audited replacements after checkout passed",
+  );
+}
+
+async function verifyReports(manager, cashier, visitor, office) {
+  account = owner;
+  assert.deepEqual(ids((await getSalesSummary()).active), [manager.id, visitor.id].sort());
+  await assert.rejects(getMyPerformance(), /redirect/);
+  account = office;
+  await assert.rejects(getMyPerformance(), /redirect/);
+  account = cashier;
+  await assert.rejects(getMyPerformance(), /redirect/);
+  account = owner;
+  // Use a new period so the history pagination fixtures cannot affect these totals.
+  setSystemTime(new Date("2027-01-04T10:00:00Z"));
+  const [{ id: service }] = await query("select id from services where name='New cut'");
+  for (const [time, branch, barber, quantity] of [
+    ["2026-12-31T23:59:59Z", other, visitor.id, 1],
+    ["2027-01-03T23:59:59Z", home, visitor.id, 2],
+    ["2027-01-04T00:00:00Z", home, visitor.id, 3],
+    ["2027-01-04T08:30:00Z", other, manager.id, 4],
+  ]) {
+    const [sale] = await query(
+      "insert into haircut_transactions (submission_id,operator_id,branch_id,barber_id,service_time,total_pesewas) values (gen_random_uuid(),$1,$2,$3,$4,$5) returning id",
+      [owner.id, branch, barber, time, quantity * 3005],
+    );
+    await query(
+      "insert into haircut_transaction_items (transaction_id,service_id,service_name,quantity,price_pesewas) values ($1,$2,'Original cut',$3,3005)",
+      [sale.id, service, quantity],
+    );
+  }
+  await query(
+    "insert into attendance (user_id,branch_id,day,arrived_at,departed_at,status) values ($1,$2,'2027-01-03','2027-01-03T08:00:00Z','2027-01-03T17:15:00Z','APPROVED'),($1,$2,'2027-01-04','2027-01-04T00:00:00Z',null,'CLOCKED_IN')",
+    [visitor.id, home],
+  );
+  selected = undefined;
+  for (const [period, transactions, services] of [
+    ["today", 2, 7],
+    ["yesterday", 1, 2],
+    ["week", 2, 7],
+    ["last-week", 2, 3],
+    ["month", 3, 9],
+    ["year", 3, 9],
+  ]) {
+    assert.deepEqual(
+      (await getSalesSummary({ period })).totals,
+      { transactions, services, revenue: BigInt(services * 3005), voids: 0 },
+      period,
+    );
+  }
+  const range = { period: "custom", from: "2027-01-03", to: "2027-01-04" };
+  assert.equal((await getSalesSummary(range)).totals.revenue, 27045n);
+  assert.equal((await getSalesSummary({ period: "last-month" })).totals.revenue, 98505n);
+  assert.ok((await getSalesSummary({ ...range, from: "2027-02-29" })).error);
+  assert.ok((await getSalesSummary({ ...range, to: "2027-01-01" })).error);
+  assert.deepEqual(
+    (await getSalesSummary({ ...range, from: "2027-01-01", to: "2027-01-02" })).totals,
+    { transactions: 0, services: 0, revenue: 0n, voids: 0 },
+  );
+  selected = other;
+  assert.equal((await getSalesSummary()).totals.services, 4);
+  account = cashier;
+  const today = await getSalesSummary({ period: "year" });
+  assert.equal(today.totals.services, 3);
+  assert.equal(today.barbers, undefined);
+  assert.deepEqual(ids(today.active), [visitor.id]);
+  account = manager;
+  assert.equal((await getSalesSummary()).totals.services, 3);
+  assert.equal((await getMyPerformance()).totals.services, 4);
+  account = visitor;
+  assert.equal((await getSalesSummary()).totals.services, 0);
+  const personal = await getMyPerformance(range);
+  assert.equal(personal.totals.services, 5);
+  assert.equal(personal.minutes, 555);
+  assert.equal(personal.locations[0].minutes, 555);
+  assert.deepEqual(personal.popular, [{ id: service, name: "Original cut", quantity: 5 }]);
+  assert.equal(personal.daily.get("2027-01-04").revenue, 9015n);
+  assert.equal(personal.weekly.get("2026-12-28").services, 2);
+  assert.equal(personal.weekly.get("2027-01-04").services, 3);
+  const acrossBranches = await getMyPerformance({ ...range, from: "2026-12-31" });
+  assert.equal(acrossBranches.locations.length, 2);
+  assert.equal(acrossBranches.totals.services, 6);
+  account = owner;
+  const [onlySale] = (await listTransactions({ branch: other, from: "2027-01-04" })).rows;
+  assert.ok((await voidSale(onlySale.id, "Duplicate service")).id);
+  const voidOnly = await getSalesSummary();
+  assert.deepEqual(voidOnly.totals, { transactions: 0, services: 0, revenue: 0n, voids: 1 });
+  assert.equal(voidOnly.barbers[0].voids, 1);
+  account = manager;
+  const voided = await getMyPerformance();
+  assert.deepEqual(voided.totals, voidOnly.totals);
+  assert.equal(voided.popular.length, 0);
+  selected = home;
+  setSystemTime(new Date("2026-12-18T09:00:00Z"));
+  console.log(
+    "Role-scoped reports, midnight, Monday, month and year boundaries, replacements, historical prices, trends and worked hours passed",
+  );
+}
+
 await client.connect();
 try {
   await query("set search_path to pg_temp, pg_catalog");
@@ -346,6 +605,9 @@ try {
         " including defaults including identity including constraints including indexes)",
     );
   }
+  await query(
+    "alter table haircut_transactions add foreign key (operator_id) references users(id), add foreign key (barber_id) references barber_profiles(user_id)",
+  );
   await query(
     "insert into branches (id,name,code,location,contact_number,attendance_latitude,attendance_longitude) values ($1,'Home','HOME','Test','123',0,0),($2,'Other','OTHER','Test','123',1,1)",
     [home, other],
@@ -414,12 +676,15 @@ try {
   assert.deepEqual(await available(), [manager.id, visitor.id].sort());
   await verifyCatalogue(manager, cashier, visitor);
   await verifySales(manager, cashier, visitor);
+  await verifyHistory(manager, cashier, visitor);
+  await verifyReports(manager, cashier, visitor, office);
   account = cashier;
   await query(
     "update branch_memberships set ended_at='2026-12-18T08:55:00Z',ended_by=$1 where user_id=$2",
     [owner.id, cashier.id],
   );
   await assert.rejects(available(), /redirect/);
+  assert.deepEqual(await getSalesSummary(), { unassigned: true });
   console.log(
     "Visiting barber, directory scope, operator attendance and assignment restrictions passed",
   );
