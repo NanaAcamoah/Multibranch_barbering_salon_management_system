@@ -41,6 +41,7 @@ async function DashboardShell({ children }: { children: ReactNode }) {
           isSuperAdmin={owner}
           canViewBarbers={owner || role === "MANAGER"}
           canUsePos={role !== "BARBER"}
+          canManageExpenses={owner || role === "MANAGER"}
           canViewPerformance={canViewPerformance}
         />
       </TooltipProvider>

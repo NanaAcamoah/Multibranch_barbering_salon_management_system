@@ -4,7 +4,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { requireActiveUser } from "@/server/auth/require-active-user";
-import { attendanceRadiusMeters, getAttendancePage } from "@/server/services/attendance";
+import {
+  attendanceRadiusMeters,
+  staffStartTime,
+  getAttendancePage,
+  latenessRatePesewas,
+} from "@/server/services/attendance";
+import { money } from "../transactions/transaction-display";
 import {
   ClockForm,
   CorrectionForm,
@@ -23,6 +29,7 @@ const arrivalTime = new Intl.DateTimeFormat("en-GH", {
   timeZone: "Africa/Accra",
   hour: "numeric",
   minute: "2-digit",
+  hour12: true,
 });
 const arrivalDate = new Intl.DateTimeFormat("en-GH", {
   timeZone: "Africa/Accra",
@@ -62,6 +69,14 @@ function AttendanceTimes({ entry, today }: { entry: Entry; today: string }) {
         Clocked in at {arrival}
         {entry.status === "APPROVED" && " · Correction approved"}
       </p>
+      {entry.deduction?.startTime && entry.deduction.ratePesewas !== null ? (
+        <p className="text-negative tabular-nums">
+          Late arrival · Shift starts at{" "}
+          {arrivalTime.format(entry.deduction.startTime).toLowerCase()} ·{" "}
+          {entry.deduction.minutesLate} min × {money(entry.deduction.ratePesewas)} ·{" "}
+          <strong>−{money(entry.deduction.amountPesewas)}</strong>
+        </p>
+      ) : null}
       {entry.departedAt && minutes !== null ? (
         <p>
           Clocked out at {arrivalTime.format(entry.departedAt)} · {Math.floor(minutes / 60)}h{" "}
@@ -85,6 +100,7 @@ async function AttendanceContent({ searchParams }: { searchParams: SearchParams 
   const { today, day, rows, own, assignments, canReview, isOwner } = await getAttendancePage(
     typeof filter === "string" ? filter : undefined,
   );
+  const shiftStart = arrivalTime.format(new Date(`${today}T${staffStartTime}:00Z`)).toLowerCase();
   const todayEntry = own.find((entry) => entry.day === today && entry.status !== "REJECTED");
   const dailyArrivals = rows.filter(
     (entry) => entry.day === day && (entry.status === "CLOCKED_IN" || entry.status === "APPROVED"),
@@ -103,6 +119,10 @@ async function AttendanceContent({ searchParams }: { searchParams: SearchParams 
             <h2 id="check-in-title" className="font-semibold">
               Today’s attendance
             </h2>
+            <p className="text-muted-foreground text-sm">
+              Your shift starts at {shiftStart}. Each full minute late automatically adds a{" "}
+              {money(latenessRatePesewas)} deduction.
+            </p>
             {todayEntry ? (
               <>
                 <div role="status" className="space-y-1 text-sm">

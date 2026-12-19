@@ -4,12 +4,14 @@ import {
   Building2,
   ChartNoAxesCombined,
   Clock,
+  FileMinus,
   LayoutDashboard,
   ListChecks,
   ReceiptText,
   Scissors,
   ShoppingCart,
   Users,
+  Wallet,
 } from "lucide-react";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -29,9 +31,11 @@ const destinations = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/pos", label: "POS", icon: ShoppingCart },
   { href: "/transactions", label: "Transactions", icon: ReceiptText },
+  { href: "/expenses", label: "Expenses", icon: Wallet },
   { href: "/performance", label: "My performance", icon: ChartNoAxesCombined },
   { href: "/services", label: "Services", icon: ListChecks, ownerOnly: true },
   { href: "/attendance", label: "Attendance", icon: Clock },
+  { href: "/deductions", label: "Deductions", icon: FileMinus },
   { href: "/branches", label: "Branches", icon: Building2, ownerOnly: true },
   { href: "/workers", label: "Workers", icon: Users, ownerOnly: true },
   { href: "/barbers", label: "Barbers", icon: Scissors },
@@ -41,11 +45,13 @@ export function AppSidebar({
   isSuperAdmin,
   canViewBarbers,
   canUsePos,
+  canManageExpenses,
   canViewPerformance,
 }: {
   isSuperAdmin: boolean;
   canViewBarbers: boolean;
   canUsePos: boolean;
+  canManageExpenses: boolean;
   canViewPerformance: boolean;
 }) {
   const pathname = usePathname();
@@ -85,6 +91,7 @@ export function AppSidebar({
                 if ("ownerOnly" in destination && !isSuperAdmin) return null;
                 if (destination.href === "/barbers" && !canViewBarbers) return null;
                 if (destination.href === "/pos" && !canUsePos) return null;
+                if (destination.href === "/expenses" && !canManageExpenses) return null;
                 if (destination.href === "/performance" && !canViewPerformance) return null;
                 const { href, label, icon: Icon } = destination;
                 const current = pathname === href;

@@ -1,10 +1,11 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, isNotNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import {
   attendance,
   barberProfiles,
   branches,
+  expenses,
   haircutTransactions as sales,
   haircutTransactionItems as lines,
   users,
@@ -129,6 +130,17 @@ async function activeBarbers(branchId: string | undefined, now: Date) {
     .orderBy(asc(branches.name), asc(workerProfiles.fullName));
 }
 
+function operatingResults(revenue: bigint, costs: bigint) {
+  const profit = revenue - costs;
+  // Round the signed percentage to hundredths without converting money to floats.
+  const half = revenue / BigInt(2);
+  const marginHundredths =
+    revenue === BigInt(0)
+      ? null
+      : (profit * BigInt(10000) + (profit < BigInt(0) ? -half : half)) / revenue;
+  return { costs, profit, marginHundredths };
+}
+
 export async function getSalesSummary(filters: ReportFilters = {}) {
   const [account, { selected, owner }] = await Promise.all([
     requireActiveUser(),
@@ -149,7 +161,7 @@ export async function getSalesSummary(filters: ReportFilters = {}) {
     selected && eq(sales.branchId, selected.id),
     personal ? eq(sales.barberId, account.id) : undefined,
   );
-  const [barbers, overview, active] = await Promise.all([
+  const [barbers, overview, active, spending] = await Promise.all([
     compare
       ? db
           .select({ ...metrics, id: sales.barberId, name: workerProfiles.fullName })
@@ -161,6 +173,21 @@ export async function getSalesSummary(filters: ReportFilters = {}) {
       : undefined,
     compare ? undefined : db.select(metrics).from(sales).where(scope),
     personal ? undefined : activeBarbers(selected?.id, now),
+    compare
+      ? db
+          .select({
+            costs: sql<bigint>`coalesce(sum(${expenses.amountPesewas}),0)`.mapWith(BigInt),
+          })
+          .from(expenses)
+          .where(
+            and(
+              isNull(expenses.voidedAt),
+              gte(expenses.expenseDate, range.from),
+              lte(expenses.expenseDate, range.to),
+              selected && eq(expenses.branchId, selected.id),
+            ),
+          )
+      : undefined,
   ]);
   const totals = overview?.[0] ?? emptyTotals();
   for (const row of barbers ?? []) addTotals(totals, row);
@@ -169,6 +196,7 @@ export async function getSalesSummary(filters: ReportFilters = {}) {
     totals,
     active,
     barbers,
+    operations: spending ? operatingResults(totals.revenue, spending[0].costs) : undefined,
     personal,
     cashier,
     branch: selected?.name ?? "All branches",
