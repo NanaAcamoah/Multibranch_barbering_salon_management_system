@@ -1,8 +1,8 @@
 # Project progress tracker
 
-**Current phase:** Phase 4 POS. Slice 4.3 covers sale entry and confirmation.
+**Current phase:** Phase 4 POS. Slice 4.5 covers sales reporting and personal performance.
 
-**Next slice:** 4.4 Transaction history, voids and linked replacements
+**Next slice:** 4.6 Real-time updates with Pusher
 
 ## Setup
 
@@ -27,14 +27,22 @@
 | Worker and barber enrollment by the Super Admin                                                                        | Worker ID sign-in and two-step activation work in development. Only the Super Admin enrolls workers.      |
 | Barber profiles and multi-branch assignments                                                                           | Automatic profiles, scoped directory, optional employment start dates and assignment history implemented. |
 | Attendance                                                                                                             | GPS clock-in and clock-out, missed punches and reviews implemented. On-site phone verification pending.   |
-| [Phase 4 POS, service catalogue, sales and reports](../../plan/feature-pos-1.md)                                       | Slices 4.1 through 4.3 implemented. User confirmed Services and POS work.                                 |
-| Revenue, expenses and operational profit/loss                                                                          | Not started                                                                                               |
+| [Phase 4 POS, service catalogue, sales and reports](../../plan/feature-pos-1.md)                                       | Slices 4.1 through 4.5 implemented. Live updates pending.                                                 |
+| Revenue, expenses and operational profit/loss                                                                          | Gross service revenue implemented. Expenses and operational profit/loss pending.                          |
 | Barber deductions recorded by the Super Admin with required reasons, plus read access for each barber's own deductions | Not started                                                                                               |
-| Role-specific dashboards and reporting                                                                                 | Branch overview and barber self-view available. Operational reports pending.                              |
+| Role-specific dashboards and reporting                                                                                 | The user confirmed the sales dashboard and My performance work.                                           |
 | Audit logging, security verification and automated tests                                                               | Branch, worker and attendance changes audited. Full review and automated suite pending.                   |
 | Production release                                                                                                     | Not started                                                                                               |
 
 ## Documentation updates
+
+- Barbers can find their own transactions by date across all branches. A single date shows that day in Ghana. An optional end date includes the full range. The user confirmed date filtering works. Other roles retain their existing filters.
+
+- Added sales reports and My performance using existing transaction, service and attendance records. The dashboard uses the selected branch. Personal performance includes all branches. Totals use original service dates and stored prices, count voids separately and include hours from confirmed departures. The user confirmed the dashboard and My performance work.
+- Temporary-table checks in `verify-pos.mjs` covered role and branch access, Ghana midnight, Monday-start weeks, month and year boundaries, custom ranges, empty periods, historical prices and completed hours. A failed replacement left GHS 360.00 intact. The successful correction changed that service day to three sales, 11 services, GHS 325.00 and two voids.
+
+- Transactions now supports scoped history, detail links, filters and pagination. Managers can void same-day sales at assigned branches except services they performed. The Super Admin can void or replace an approved sale after checkout. A replacement keeps the original branch, barber and service time. Existing services keep their saved prices. New services use the current branch catalogue. Migration 0015 already supports these changes.
+- Temporary-table checks in `verify-pos.mjs` passed for role restrictions, date and branch filters, pagination, overlapping voids on one connection, restricted worker deletion, price checks, linked replacements and rollback on audit failure. The user confirmed Transactions works in the browser. Device coverage was unspecified. Concurrent voids across separate database connections remain untested.
 
 - Applied migration 0015 to Neon development. The POS records approved sales with a unique reference, original service names and prices, a submission ID and an audit entry. The user confirmed that POS sale entry works.
 - Temporary-table tests in `verify-pos.mjs` confirmed that three GHS 30 cuts and a GHS 20 trim produce one sale, four services and GHS 110. A new GHS 40 price required reconfirmation and left the original price intact. Tests also covered forged totals, invalid quantities, provider and operator checkout, manager self-service, branch exclusions and failed audit rollback. Two overlapping submissions shared one test connection and returned one reference. Separate database connections remain untested.

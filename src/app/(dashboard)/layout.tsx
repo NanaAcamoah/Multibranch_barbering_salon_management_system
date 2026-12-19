@@ -17,11 +17,8 @@ const roleLabels = {
 };
 
 async function DashboardShell({ children }: { children: ReactNode }) {
-  const [{ role, pictureKey }, cookieStore, { options, selected, owner }] = await Promise.all([
-    requireActiveUser(),
-    cookies(),
-    getBranchContext(),
-  ]);
+  const [{ role, pictureKey, canViewPerformance }, cookieStore, { options, selected, owner }] =
+    await Promise.all([requireActiveUser(), cookies(), getBranchContext()]);
   const pictureUrl = pictureKey ? await getWorkerPictureUrl(pictureKey) : undefined;
 
   return (
@@ -37,6 +34,7 @@ async function DashboardShell({ children }: { children: ReactNode }) {
           isSuperAdmin={owner}
           canViewBarbers={owner || role === "MANAGER"}
           canUsePos={role !== "BARBER"}
+          canViewPerformance={canViewPerformance}
         />
       </TooltipProvider>
       <div className="bg-background flex min-w-0 flex-1 flex-col">

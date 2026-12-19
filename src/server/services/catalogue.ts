@@ -66,9 +66,24 @@ export async function getCatalogue() {
 
 export async function getBranchCatalogue(branchId: string) {
   await requirePosOperator(branchId);
+  const rows = await branchServices(branchId);
+  return Promise.all(rows.map(withPicture));
+}
+
+export async function getReplacementServices(branchId: string) {
+  await requireSuperAdmin();
+  const rows = await branchServices(branchId);
+  return rows.map(({ id, name, pricePesewas }) => ({
+    serviceId: id,
+    serviceName: name,
+    pricePesewas,
+  }));
+}
+
+async function branchServices(branchId: string) {
   const { db } = await import("@/db");
   const settings = serviceBranchSettings;
-  const rows = await db
+  return db
     .select({
       id: services.id,
       name: services.name,
@@ -89,7 +104,6 @@ export async function getBranchCatalogue(branchId: string) {
       ),
     )
     .orderBy(asc(serviceCategories.name), asc(services.name));
-  return Promise.all(rows.map(withPicture));
 }
 
 type CategoryInput = {
