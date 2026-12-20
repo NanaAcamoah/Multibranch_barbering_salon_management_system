@@ -81,9 +81,12 @@ mock.module("uploadthing/server", () => ({
   },
 }));
 
-const { saveCatalogueItem } = await import("./src/app/(dashboard)/services/actions.ts");
+const { removeCatalogueItem, saveCatalogueItem } =
+  await import("./src/app/(dashboard)/services/actions.ts");
 const { getBranchCatalogue, getCatalogue } = await import("./src/server/services/catalogue.ts");
 const { saveWorker } = await import("./src/app/(dashboard)/workers/actions.ts");
+const { formatWorkerId, normalizeWorkerId } =
+  await import("./src/app/(dashboard)/workers/worker-id.ts");
 const { getWorker, deleteWorker } = await import("./src/server/services/workers.ts");
 const { listTransactions, getTransaction, voidSale, replaceSale } =
   await import("./src/server/services/transactions.ts");
@@ -169,6 +172,7 @@ async function verifyCatalogue(manager, cashier, barber) {
   account = owner;
   await saved(saveGroup(), "category");
   for (const file of [
+    new File([], "empty.png", { type: "image/png" }),
     new File(["invalid"], "fake.png", { type: "image/png" }),
     new File(["invalid"], "text.txt", { type: "text/plain" }),
     new File([png, new Uint8Array(5 * 1024 * 1024)], "large.png", { type: "image/png" }),
@@ -186,9 +190,17 @@ async function verifyCatalogue(manager, cashier, barber) {
   assert.ok((await saveItem()).fieldErrors["price-" + other]);
   service.delete("price-" + other);
   assert.equal(photos.size, 0);
+  // An empty file input can acquire this name during multipart Server Action decoding.
+  const blank = new File([], "undefined", { type: "application/octet-stream" });
+  service.set("picture", blank);
   await saved(saveItem());
+  assert.equal(photos.size, 0);
+  assert.equal((await getCatalogue()).services[0].pictureUrl, undefined);
+  assert.equal((await getBranchCatalogue(home))[0].pictureUrl, undefined);
+  service.set("picture", png);
+  await saved(saveItem(await version()));
   assert.equal(photos.size, 1);
-  service.delete("picture");
+  service.set("picture", blank);
   assert.equal((await getCatalogue()).settings.length, 0);
   assert.deepEqual(await price(), [3005]);
   await assert.rejects(getBranchCatalogue(other), /redirect/);
@@ -197,9 +209,14 @@ async function verifyCatalogue(manager, cashier, barber) {
   service.set("price-" + other, "20.1");
   service.delete("available-" + home);
   const oldVersion = await version();
+  // The photo update already used the frozen clock. Give this edit a distinct version.
+  const now = Date.now();
+  setSystemTime(new Date(now + 1000));
   await saved(saveItem(oldVersion));
+  assert.ok((await getCatalogue()).services[0].pictureUrl);
   assert.deepEqual(await price(), [2010]);
   assert.match((await saveItem(oldVersion)).error, /changed/);
+  setSystemTime(new Date(now));
   await assert.rejects(query("update services set price_pesewas = 0"), /positive_price/);
   await assert.rejects(
     query("update service_branch_settings set price_pesewas = -1"),
@@ -218,6 +235,8 @@ async function verifyCatalogue(manager, cashier, barber) {
   service.set("removePicture", "on");
   await saved(saveItem(await version()));
   assert.equal(photos.size, 0);
+  assert.equal((await getCatalogue()).services[0].pictureUrl, undefined);
+  service.delete("picture");
   assert.equal((await getCatalogue()).settings.length, 0);
   account = cashier;
   assert.deepEqual(await price(), [3005]);
@@ -235,7 +254,7 @@ async function verifyCatalogue(manager, cashier, barber) {
     "select previous_values, new_values from audit_logs where entity_id=$1",
     [serviceId],
   );
-  assert.equal(logs.length, 4);
+  assert.equal(logs.length, 5);
   assert.ok(
     logs.some(
       (log) => log.previous_values?.settings.length === 2 && !log.new_values.settings.length,
@@ -252,6 +271,62 @@ async function verifyCatalogue(manager, cashier, barber) {
   await query("alter table audit_logs drop constraint block_service");
   console.log(
     "Catalogue permissions, uploads, exact prices, defaults, overrides, deactivation, stale edits and audit rollback passed",
+  );
+}
+
+async function verifyCatalogueDeletion(manager) {
+  account = owner;
+  const {
+    categories: [category],
+    services,
+  } = await getCatalogue();
+  const history = () =>
+    query("select * from haircut_transaction_items order by transaction_id,service_id");
+  const sold = await history();
+  const service = services.find((row) => row.id === sold[0].service_id);
+  const remaining = services.filter(
+    (row) => row.id !== service.id && row.categoryId === category.id,
+  );
+  assert.ok(remaining.length);
+  const versions = (items) =>
+    Object.fromEntries(items.map((row) => [row.id, row.updatedAt.toISOString()]));
+  const remove = () =>
+    removeCatalogueItem("service", service.id, service.updatedAt.toISOString(), {});
+  const removeGroup = (items) =>
+    removeCatalogueItem("category", category.id, category.updatedAt.toISOString(), versions(items));
+  account = manager;
+  await assert.rejects(remove(), /Owner required/);
+  await assert.rejects(removeGroup(services), /Owner required/);
+  account = owner;
+  assert.ok((await removeGroup(remaining)).error);
+  await assert.rejects(remove(), /redirect \/services\?deleted=service/);
+  assert.ok((await remove()).error);
+  assert.ok(!(await getCatalogue()).services.some((row) => row.id === service.id));
+  assert.ok((await removeGroup(services)).error);
+
+  const key = crypto.randomUUID();
+  photos.add(key);
+  await query("update services set picture_key=$1 where id=$2", [key, remaining[0].id]);
+  await query(
+    "alter table audit_logs add constraint block_delete check (action <> 'SERVICE_CATEGORY_DELETED') not valid",
+  );
+  assert.ok((await removeGroup(remaining)).error);
+  assert.ok(photos.has(key));
+  assert.equal((await getCatalogue()).services.length, remaining.length);
+  await query("alter table audit_logs drop constraint block_delete");
+  await assert.rejects(removeGroup(remaining), /redirect \/services\?deleted=category/);
+  assert.ok(!photos.has(key));
+  const deleted = await getCatalogue();
+  assert.deepEqual(deleted.categories, []);
+  assert.deepEqual(deleted.services, []);
+  assert.deepEqual(deleted.settings, []);
+  assert.deepEqual(await history(), sold);
+  assert.equal(
+    (await query("select id from audit_logs where action='SERVICE_DELETED'")).length,
+    services.length,
+  );
+  console.log(
+    "Permanent service and category deletion, permissions, stale tabs, rollback, photos, branch settings and sold items passed",
   );
 }
 
@@ -866,6 +941,21 @@ try {
   const visitor = await enroll("BARBER", false, other);
   const cashier = await enroll("CASHIER", true);
   const office = await enroll("MANAGER", false);
+  const first = await getWorker(manager.id);
+  const second = await getWorker(office.id);
+  assert.equal(first.workerInitials, second.workerInitials);
+  assert.notEqual(first.workerNumber, second.workerNumber);
+  for (const profile of [first, second]) {
+    const id = formatWorkerId(profile.workerInitials, profile.workerNumber);
+    assert.match(id, /^EHS-TM-[1-9]\d$/);
+    assert.equal(normalizeWorkerId(id.toLowerCase()), id);
+  }
+  for (const invalid of ["EHS-TM-01", "EHS-TM-9", "EHS-TM-100"]) {
+    assert.equal(normalizeWorkerId(invalid), undefined);
+  }
+  await save(manager, "enroll", true);
+  assert.equal((await getWorker(manager.id)).workerNumber, first.workerNumber);
+  console.log("Distinct two-digit Staff IDs for matching initials and enrollment retries passed");
   await query("update branch_memberships set started_at='2026-12-01T00:00:00Z'");
   assert.equal((await getWorker(cashier.id)).managerBarber, false);
   assert.deepEqual(ids(await getBarberProfiles()), [manager.id]);
@@ -938,6 +1028,7 @@ try {
   await verifyHistory(manager, cashier, visitor);
   await verifyReports(manager, cashier, visitor, office);
   await verifyDeductions([manager, cashier, visitor, office]);
+  await verifyCatalogueDeletion(manager);
   account = owner;
   assert.equal(await subscription("private-owner"), 200);
   assert.equal(await subscription("private-owner", "bad"), 400);

@@ -22,11 +22,16 @@ async function WorkerDirectory() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Workers"
+        title="Staff"
         actions={
-          <Button asChild>
-            <Link href="/workers/new">Enroll worker</Link>
-          </Button>
+          <div className="flex flex-wrap gap-3">
+            <Button asChild variant="outline">
+              <Link href="/barbers">Barbers only</Link>
+            </Button>
+            <Button asChild>
+              <Link href="/workers/new">Enroll staff</Link>
+            </Button>
+          </div>
         }
       />
       {workers.length ? (
@@ -34,8 +39,8 @@ async function WorkerDirectory() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead scope="col">Worker</TableHead>
-                <TableHead scope="col">Worker ID</TableHead>
+                <TableHead scope="col">Name</TableHead>
+                <TableHead scope="col">Staff ID</TableHead>
                 <TableHead scope="col">Role</TableHead>
                 <TableHead scope="col" className="text-right">
                   Quick actions
@@ -82,7 +87,7 @@ async function WorkerDirectory() {
           </Table>
         </div>
       ) : (
-        <p className="text-muted-foreground text-sm">No workers have been enrolled yet.</p>
+        <p className="text-muted-foreground text-sm">No staff enrolled yet.</p>
       )}
     </div>
   );
@@ -90,7 +95,7 @@ async function WorkerDirectory() {
 
 export default function WorkersPage() {
   return (
-    <Suspense fallback={<p className="text-muted-foreground p-6 text-sm">Loading workers…</p>}>
+    <Suspense fallback={<p className="text-muted-foreground p-6 text-sm">Loading staff…</p>}>
       <WorkerDirectory />
     </Suspense>
   );

@@ -51,9 +51,9 @@ async function Deductions({ searchParams }: { searchParams: SearchParams }) {
           />
         ) : (
           <div className="space-y-4">
-            <p>No active workers are available.</p>
+            <p>No active staff members are available.</p>
             <Button asChild variant="outline">
-              <Link href="/workers">View workers</Link>
+              <Link href="/workers">View staff</Link>
             </Button>
           </div>
         )}
@@ -102,13 +102,13 @@ async function Deductions({ searchParams }: { searchParams: SearchParams }) {
       >
         {owner ? (
           <div className="grid w-full min-w-0 gap-2 sm:max-w-xs">
-            <Label htmlFor="worker">Worker</Label>
+            <Label htmlFor="worker">Staff member</Label>
             <Select name="worker" defaultValue={filters.worker ?? "all"}>
               <SelectTrigger id="worker" className="min-h-11 w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All workers</SelectItem>
+                <SelectItem value="all">All staff</SelectItem>
                 {workers.map((worker) => (
                   <SelectItem key={worker.id} value={worker.id}>
                     {workerLabel(worker)}

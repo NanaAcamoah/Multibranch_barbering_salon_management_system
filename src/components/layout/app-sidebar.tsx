@@ -8,7 +8,6 @@ import {
   LayoutDashboard,
   ListChecks,
   ReceiptText,
-  Scissors,
   ShoppingCart,
   Users,
   Wallet,
@@ -37,19 +36,18 @@ const destinations = [
   { href: "/attendance", label: "Attendance", icon: Clock },
   { href: "/deductions", label: "Deductions", icon: FileMinus },
   { href: "/branches", label: "Branches", icon: Building2, ownerOnly: true },
-  { href: "/workers", label: "Workers", icon: Users, ownerOnly: true },
-  { href: "/barbers", label: "Barbers", icon: Scissors },
+  { href: "/workers", label: "Staff", icon: Users },
 ] as const;
 
 export function AppSidebar({
   isSuperAdmin,
-  canViewBarbers,
+  canViewStaff,
   canUsePos,
   canManageExpenses,
   canViewPerformance,
 }: {
   isSuperAdmin: boolean;
-  canViewBarbers: boolean;
+  canViewStaff: boolean;
   canUsePos: boolean;
   canManageExpenses: boolean;
   canViewPerformance: boolean;
@@ -89,13 +87,16 @@ export function AppSidebar({
             <SidebarMenu>
               {destinations.map((destination) => {
                 if ("ownerOnly" in destination && !isSuperAdmin) return null;
-                if (destination.href === "/barbers" && !canViewBarbers) return null;
+                const staff = destination.href === "/workers";
+                if (staff && !canViewStaff) return null;
                 if (destination.href === "/pos" && !canUsePos) return null;
                 if (destination.href === "/expenses" && !canManageExpenses) return null;
                 if (destination.href === "/performance" && !canViewPerformance) return null;
-                const { href, label, icon: Icon } = destination;
+                const { label, icon: Icon } = destination;
+                const href = staff && !isSuperAdmin ? "/barbers" : destination.href;
                 const current = pathname === href;
-                const active = current || pathname.startsWith(`${href}/`);
+                const active =
+                  current || pathname.startsWith(`${href}/`) || (staff && pathname === "/barbers");
 
                 return (
                   <SidebarMenuItem key={href}>

@@ -14,12 +14,17 @@ async function BarberDirectory() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Barbers"
+        title="Staff"
         actions={
           owner && (
-            <Button asChild>
-              <Link href="/workers/new">Enroll worker</Link>
-            </Button>
+            <div className="flex flex-wrap gap-3">
+              <Button asChild variant="outline">
+                <Link href="/workers">All staff</Link>
+              </Button>
+              <Button asChild>
+                <Link href="/workers/new">Enroll staff</Link>
+              </Button>
+            </div>
           )
         }
       />
@@ -36,7 +41,7 @@ async function BarberDirectory() {
           {selected
             ? "No barbers to show at this branch."
             : owner
-              ? "Enroll a worker as a barber to create a profile."
+              ? "Choose the Barber role during enrollment to create a profile."
               : "Contact the Super Admin for a branch assignment."}
         </p>
       )}
@@ -49,7 +54,7 @@ export default function BarbersPage() {
     <Suspense
       fallback={
         <p className="text-muted-foreground text-sm" role="status">
-          Loading barbers…
+          Loading staff…
         </p>
       }
     >

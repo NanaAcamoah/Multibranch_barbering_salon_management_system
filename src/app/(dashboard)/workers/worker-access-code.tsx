@@ -23,11 +23,11 @@ export function WorkerAccessCode({
       className="bg-card border-border space-y-3 rounded-lg border p-5 text-sm sm:p-6"
     >
       <h2 id="worker-access-heading" className="font-semibold">
-        Worker sign-in
+        Staff sign-in
       </h2>
       <p className="text-muted-foreground">
-        Confirm who the worker is before sharing the code privately. Each new code replaces the
-        previous one.
+        Confirm the staff member’s identity before sharing the code privately. Each new code
+        replaces the previous one.
       </p>
       <form action={action}>
         <Button type="submit" variant="outline" disabled={pending}>
@@ -45,7 +45,9 @@ export function WorkerAccessCode({
       )}
       {state.code && !pending && (
         <div role="status" className="space-y-1">
-          <p>Give this code to {workerLabel}. It expires in 24 hours and can be used once.</p>
+          <p>
+            This code is for Staff ID {workerLabel}. It expires in 24 hours and can be used once.
+          </p>
           <code className="bg-muted block rounded-md p-3 break-all select-all">{state.code}</code>
         </div>
       )}

@@ -141,6 +141,20 @@
       "when": 1797700564268,
       "tag": "0019_manual_deductions",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797807003501,
+      "tag": "0020_random_staff_ids",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797807819019,
+      "tag": "0021_permanent_catalogue_deletion",
+      "breakpoints": true
     }
   ]
 }

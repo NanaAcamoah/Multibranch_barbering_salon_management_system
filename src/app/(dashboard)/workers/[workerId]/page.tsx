@@ -29,11 +29,11 @@ async function WorkerDetails({ params, searchParams }: PageProps<"/workers/[work
           <CheckCircle2 className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
           <div>
             <p className="font-medium">
-              {enrolled === "1" ? "Worker enrolled" : "Profile photo updated"}
+              {enrolled === "1" ? "Staff member enrolled" : "Profile photo updated"}
             </p>
             {enrolled === "1" && (
               <p className="text-sm">
-                Worker ID {workerIdLabel}. Generate an activation code below so the worker can set a
+                Staff ID {workerIdLabel}. Generate an activation code below so they can set a
                 password.
               </p>
             )}
@@ -47,7 +47,7 @@ async function WorkerDetails({ params, searchParams }: PageProps<"/workers/[work
       </div>
       <dl className="bg-card border-border grid gap-4 rounded-lg border p-5 text-sm sm:grid-cols-2 sm:p-6">
         <div>
-          <dt className="text-muted-foreground">Worker ID</dt>
+          <dt className="text-muted-foreground">Staff ID</dt>
           <dd className="font-medium tabular-nums">{workerIdLabel}</dd>
         </div>
         <div>
@@ -109,10 +109,10 @@ async function WorkerDetails({ params, searchParams }: PageProps<"/workers/[work
       {enrolled === "1" && (
         <div className="flex flex-wrap gap-3">
           <Button asChild variant="outline">
-            <Link href="/workers">View workers</Link>
+            <Link href="/workers">View staff</Link>
           </Button>
           <Button asChild>
-            <Link href="/workers/new">Enroll another worker</Link>
+            <Link href="/workers/new">Enroll another staff member</Link>
           </Button>
         </div>
       )}
@@ -122,7 +122,9 @@ async function WorkerDetails({ params, searchParams }: PageProps<"/workers/[work
 
 export default function WorkerPage(props: PageProps<"/workers/[workerId]">) {
   return (
-    <Suspense fallback={<p className="text-muted-foreground p-6 text-sm">Loading worker…</p>}>
+    <Suspense
+      fallback={<p className="text-muted-foreground p-6 text-sm">Loading staff profile…</p>}
+    >
       <WorkerDetails {...props} />
     </Suspense>
   );

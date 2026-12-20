@@ -82,7 +82,7 @@ export function DeductionForm({
           </p>
         ) : null}
         <div className="grid min-w-0 gap-2">
-          <Label htmlFor="workerId">Worker *</Label>
+          <Label htmlFor="workerId">Staff member *</Label>
           <Select name="workerId" required value={worker} onValueChange={setWorker}>
             <SelectTrigger
               id="workerId"
@@ -90,7 +90,7 @@ export function DeductionForm({
               aria-invalid={Boolean(errors?.workerId)}
               aria-describedby={errors?.workerId ? "worker-error" : undefined}
             >
-              <SelectValue placeholder="Choose a worker…" />
+              <SelectValue placeholder="Choose a staff member…" />
             </SelectTrigger>
             <SelectContent>
               {workers.map((item) => (
@@ -145,7 +145,7 @@ export function DeductionForm({
             </p>
           ) : (
             <p id="reason-help" className="text-muted-foreground text-sm">
-              The worker will see this reason in their deduction history.
+              The staff member will see this reason in their deduction history.
             </p>
           )}
         </div>

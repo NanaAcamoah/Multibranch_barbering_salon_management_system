@@ -75,7 +75,7 @@ try {
     [manager, a, owner, other, b],
   );
   await query(
-    "insert into worker_profiles (user_id,worker_initials,full_name,phone_number,enrolled_by) values ($1,'TS','Test Staff','0241234567',$3), ($2,'TM','Test Manager','0241234568',$3)",
+    "insert into worker_profiles (user_id,worker_initials,worker_number,full_name,phone_number,enrolled_by) values ($1,'TS',45,'Test Staff','0241234567',$3), ($2,'TM',45,'Test Manager','0241234568',$3)",
     [staff, manager, owner],
   );
   await query(
@@ -267,7 +267,7 @@ try {
   const cashier = uuid();
   await query("insert into users (id,role,status) values ($1,'CASHIER','ACTIVE')", [cashier]);
   await query(
-    "insert into worker_profiles (user_id,worker_initials,full_name,phone_number,enrolled_by) values ($1,'TC','Test Cashier','0241234569',$2)",
+    "insert into worker_profiles (user_id,worker_initials,worker_number,full_name,phone_number,enrolled_by) values ($1,'TC',89,'Test Cashier','0241234569',$2)",
     [cashier, owner],
   );
   time("24T08:02");

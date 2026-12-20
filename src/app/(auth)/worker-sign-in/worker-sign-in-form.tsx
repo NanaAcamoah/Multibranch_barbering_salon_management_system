@@ -28,9 +28,9 @@ export function WorkerSignInForm() {
       setPasswordSaved(false);
       const workerId = normalizeWorkerId(data.get("workerId"));
       const password = data.get("password");
-      if (!workerId) return "Enter a worker ID in the format EHS-IT-01.";
+      if (!workerId) return "Enter a Staff ID in the format EHS-IT-45.";
       if (typeof password !== "string" || !password) {
-        return "Enter your worker ID and password.";
+        return "Enter your Staff ID and password.";
       }
       try {
         const { error } = await signIn.password({ identifier: workerId.toLowerCase(), password });
@@ -44,7 +44,7 @@ export function WorkerSignInForm() {
               return "This password needs to be reset. Ask the Super Admin for a reset code.";
             }
           }
-          return "The worker ID or password could not be verified.";
+          return "The Staff ID or password could not be verified.";
         }
         if (signIn.status !== "complete")
           return "Sign-in needs another step. Continue from the staff portal.";
@@ -124,10 +124,10 @@ export function WorkerSignInForm() {
     <div className="space-y-4">
       <p className="text-muted-foreground text-sm" aria-live="polite">
         {checkingCode
-          ? "Enter your worker ID and the code from the Super Admin."
+          ? "Enter your Staff ID and the code from the Super Admin."
           : enteringPassword
             ? "Code verified. Create a new password."
-            : "Sign in with your worker ID and password."}
+            : "Sign in with your Staff ID and password."}
       </p>
       {passwordSaved && !settingPassword && (
         <p
@@ -144,15 +144,15 @@ export function WorkerSignInForm() {
       >
         {!enteringPassword && (
           <div className="space-y-2">
-            <Label htmlFor="workerId">Worker ID</Label>
+            <Label htmlFor="workerId">Staff ID</Label>
             <Input
               id="workerId"
               name="workerId"
               autoComplete="username"
-              placeholder="EHS-IT-01"
+              placeholder="EHS-IT-45"
               autoCapitalize="characters"
               spellCheck={false}
-              maxLength={129}
+              maxLength={127}
               required
               value={id}
               onChange={(event) => setId(event.target.value)}
@@ -260,7 +260,7 @@ export function WorkerSignInForm() {
         }}
       >
         {enteringPassword
-          ? "Change worker ID or code"
+          ? "Change Staff ID or code"
           : settingPassword
             ? "Back to sign-in"
             : "Set up or reset your password"}

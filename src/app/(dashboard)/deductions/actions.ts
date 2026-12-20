@@ -21,7 +21,7 @@ export async function saveDeduction(id: string, data: FormData): Promise<Deducti
   const amountPesewas = Number(whole + fraction.padEnd(2, "0"));
   const fieldErrors: Record<string, string> = {};
   if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(workerId))
-    fieldErrors.workerId = "Choose a worker.";
+    fieldErrors.workerId = "Choose a staff member.";
   if (!/^\d+(?:\.\d{1,2})?$/.test(amount) || amountPesewas <= 0 || amountPesewas > 2147483647)
     fieldErrors.amount =
       "Enter a positive GHS amount up to 21,474,836.47 with at most two decimal places.";

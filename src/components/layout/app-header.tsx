@@ -37,28 +37,26 @@ function AppBreadcrumbs() {
         ? "My performance"
         : transactions
           ? "Transactions"
-          : pathname === "/barbers"
-            ? "Barbers"
+          : workers || pathname === "/barbers"
+            ? "Staff"
             : attendance
               ? "Attendance"
-              : workers
-                ? "Workers"
-                : pathname === "/services"
-                  ? "Services"
-                  : pathname === "/pos"
-                    ? "POS"
-                    : pathname === "/deductions"
-                      ? "Deductions"
-                      : "Branches";
+              : pathname === "/services"
+                ? "Services"
+                : pathname === "/pos"
+                  ? "POS"
+                  : pathname === "/deductions"
+                    ? "Deductions"
+                    : "Branches";
   const detail = pathname.startsWith(`${sectionHref}/`);
   const detailLabel = transactions
     ? "Transaction details"
     : workers
       ? pathname === "/workers/new"
-        ? "Enroll worker"
+        ? "Enroll staff"
         : pathname.endsWith("/edit")
-          ? "Edit worker"
-          : "Worker details"
+          ? "Edit staff member"
+          : "Staff details"
       : pathname === "/branches/new"
         ? "Add branch"
         : "Edit branch";

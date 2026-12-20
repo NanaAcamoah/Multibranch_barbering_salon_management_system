@@ -8,7 +8,7 @@ async function NewWorkerContent() {
   const branches = await listBranches();
   return (
     <div className="max-w-2xl space-y-6">
-      <PageHeader title="Enroll worker" />
+      <PageHeader title="Enroll staff" />
       <WorkerForm
         id={randomUUID()}
         branches={branches.filter(({ status }) => status === "ACTIVE")}

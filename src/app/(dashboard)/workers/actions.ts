@@ -77,7 +77,7 @@ export async function saveWorker(
       fieldErrors.guarantorPhoneNumber = "Enter a valid phone number for the guarantor.";
     }
   }
-  if (!isWorkerRole(role)) fieldErrors.role = "Choose a worker role.";
+  if (!isWorkerRole(role)) fieldErrors.role = "Choose a role.";
   if (employmentStartDate) {
     const date = new Date(employmentStartDate + "T00:00:00Z");
     if (
@@ -117,13 +117,16 @@ export async function saveWorker(
   if (result === "invalid-branches") {
     return { fieldErrors: { branchIds: "Choose branches that are still active." } };
   }
-  if (result === "save-failed") return { error: "Could not save the worker. Try again." };
+  if (result === "save-failed") return { error: "Could not save the staff profile. Try again." };
   if (result === "invalid-name")
     return {
-      fieldErrors: { fullName: "Enter a name with at least one letter for the worker ID." },
+      fieldErrors: { fullName: "Enter a name with at least one letter for the Staff ID." },
     };
-  if (result === "worker-id-limit") return { error: "All worker numbers have been allocated." };
-  if (result === "not-found") return { error: "This worker could not be found." };
+  if (result === "worker-id-limit")
+    return {
+      error: "All 90 Staff IDs for these initials are taken. Include a middle name if available.",
+    };
+  if (result === "not-found") return { error: "This staff member could not be found." };
   if (result === "cashier-branches") {
     return {
       fieldErrors: {
@@ -141,7 +144,7 @@ export async function saveWorker(
       fieldErrors: {
         profilePicture:
           mode === "enroll"
-            ? "The photo could not be uploaded. Try again or skip the photo to enroll this worker."
+            ? "The photo could not be uploaded. Try again or skip the photo to enroll this staff member."
             : "The photo could not be uploaded. Try again or discard the new photo to save your other changes.",
       },
     };
@@ -161,9 +164,9 @@ export async function saveWorker(
 export async function removeWorker(id: string): Promise<WorkerFormState> {
   const result = await deleteWorker(id);
   if (result === "related-records") {
-    return { error: "This worker is linked to other records and cannot be deleted." };
+    return { error: "This staff member is linked to other records and cannot be deleted." };
   }
-  if (result !== "deleted") return { error: "Could not delete the worker. Try again." };
+  if (result !== "deleted") return { error: "Could not delete this staff member. Try again." };
   revalidatePath("/workers");
   revalidatePath("/barbers");
   revalidatePath(`/workers/${id}`);
@@ -175,7 +178,7 @@ export async function generateWorkerAccessCode(
   id: string,
 ): Promise<{ code?: string; error?: string }> {
   const code = await issueWorkerAccessCode(id);
-  return code ? { code } : { error: "Could not issue a code for this worker." };
+  return code ? { code } : { error: "Could not issue a code for this staff member." };
 }
 
 export async function saveWorkerBranches(
@@ -198,7 +201,7 @@ export async function saveWorkerBranches(
     case "assignments-changed":
       return { error: "Assignments changed. Refresh the page before trying again." };
     case "not-found":
-      return { error: "This worker could not be found." };
+      return { error: "This staff member could not be found." };
     default:
       return { error: "Could not save branch assignments. Try again." };
   }

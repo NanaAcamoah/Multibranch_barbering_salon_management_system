@@ -8,9 +8,14 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getCatalogue } from "@/server/services/catalogue";
-import { ServiceForm } from "./service-form";
+import { DeleteCatalogueItem, ServiceForm } from "./service-form";
 
-type SearchParams = Promise<{ category?: string; service?: string; saved?: string }>;
+type SearchParams = Promise<{
+  category?: string;
+  service?: string;
+  saved?: string;
+  deleted?: string;
+}>;
 
 const currency = new Intl.NumberFormat("en-GH", {
   style: "currency",
@@ -109,12 +114,21 @@ async function Catalogue({ searchParams }: { searchParams: SearchParams }) {
           </div>
         }
       />
-      {(params.saved === "service" || params.saved === "category") && (
+      {(params.saved === "service" ||
+        params.saved === "category" ||
+        params.deleted === "service" ||
+        params.deleted === "category") && (
         <p
           role="status"
           className="bg-status-success-bg text-status-success-fg rounded-md px-4 py-3 text-sm"
         >
-          {params.saved === "service" ? "Service saved." : "Category saved."}
+          {params.deleted === "category"
+            ? "Category deleted."
+            : params.deleted === "service"
+              ? "Service deleted."
+              : params.saved === "service"
+                ? "Service saved."
+                : "Category saved."}
         </p>
       )}
       {!categories.length && (
@@ -134,11 +148,21 @@ async function Catalogue({ searchParams }: { searchParams: SearchParams }) {
                 <h2 className="text-lg font-semibold wrap-anywhere">{category.name}</h2>
                 <Status active={category.active} />
               </div>
-              <Button asChild variant="outline" className="min-h-11">
-                <Link href={"/services?category=" + category.id}>
-                  Edit category<span className="sr-only"> {category.name}</span>
-                </Link>
-              </Button>
+              <div className="flex items-center gap-1">
+                <Button asChild variant="outline" className="min-h-11">
+                  <Link href={"/services?category=" + category.id}>
+                    Edit category<span className="sr-only"> {category.name}</span>
+                  </Link>
+                </Button>
+                <DeleteCatalogueItem
+                  id={category.id}
+                  name={category.name}
+                  version={category.updatedAt.toISOString()}
+                  serviceVersions={Object.fromEntries(
+                    items.map((item) => [item.id, item.updatedAt.toISOString()]),
+                  )}
+                />
+              </div>
             </div>
             {!category.active && (
               <p className="text-muted-foreground px-4 py-3 text-sm sm:px-6">
@@ -188,15 +212,18 @@ async function Catalogue({ searchParams }: { searchParams: SearchParams }) {
                   <span className="col-span-2 row-start-2 text-right font-medium tabular-nums sm:col-span-1 sm:row-auto">
                     {currency.format(item.pricePesewas / 100)}
                   </span>
-                  <Button
-                    asChild
-                    variant="ghost"
-                    className="col-start-3 row-start-1 min-h-11 sm:col-start-4"
-                  >
-                    <Link href={"/services?service=" + item.id}>
-                      Edit<span className="sr-only"> {item.name}</span>
-                    </Link>
-                  </Button>
+                  <div className="col-start-3 row-start-1 flex items-center gap-1 sm:col-start-4">
+                    <Button asChild variant="ghost" className="min-h-11">
+                      <Link href={"/services?service=" + item.id}>
+                        Edit<span className="sr-only"> {item.name}</span>
+                      </Link>
+                    </Button>
+                    <DeleteCatalogueItem
+                      id={item.id}
+                      name={item.name}
+                      version={item.updatedAt.toISOString()}
+                    />
+                  </div>
                 </div>
               );
             })}
