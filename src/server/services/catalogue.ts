@@ -1,6 +1,6 @@
 import "server-only";
 import { notifyChange } from "./realtime";
-import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   auditLogs,
   branches,
@@ -122,6 +122,85 @@ type ServiceInput = CategoryInput & {
   removePicture: boolean;
   settings: Omit<typeof serviceBranchSettings.$inferSelect, "serviceId">[];
 };
+
+export async function deleteCatalogueItem(
+  kind: "category" | "service",
+  id: string,
+  version: string,
+  serviceVersions: Record<string, string>,
+) {
+  const { id: actorId } = await requireSuperAdmin();
+  const { db } = await import("@/db");
+  const result = await db
+    .transaction(async (tx) => {
+      const [category] =
+        kind === "category"
+          ? await tx
+              .select(categoryFields)
+              .from(serviceCategories)
+              .where(eq(serviceCategories.id, id))
+              .for("update")
+          : [];
+      if (kind === "category" && category?.updatedAt.toISOString() !== version) return "changed";
+
+      const items = await tx
+        .select(serviceFields)
+        .from(services)
+        .where(category ? eq(services.categoryId, id) : eq(services.id, id))
+        .orderBy(asc(services.id))
+        .for("update");
+      // A stale category confirmation must never delete newly added or edited services.
+      if (
+        category
+          ? items.length !== Object.keys(serviceVersions).length ||
+            items.some((item) => serviceVersions[item.id] !== item.updatedAt.toISOString())
+          : items[0]?.updatedAt.toISOString() !== version
+      )
+        return "changed";
+
+      if (items.length) {
+        const ids = items.map((item) => item.id);
+        const settings = await tx
+          .delete(serviceBranchSettings)
+          .where(inArray(serviceBranchSettings.serviceId, ids))
+          .returning();
+        await tx.delete(services).where(inArray(services.id, ids));
+        await tx.insert(auditLogs).values(
+          items.map(({ id, pictureKey, ...details }) => ({
+            actorId,
+            action: "SERVICE_DELETED",
+            entityType: "SERVICE",
+            entityId: id,
+            previousValues: {
+              ...details,
+              hasPicture: Boolean(pictureKey),
+              settings: settings.filter((row) => row.serviceId === id),
+            },
+          })),
+        );
+      }
+      if (category) {
+        await tx.delete(serviceCategories).where(eq(serviceCategories.id, id));
+        await tx.insert(auditLogs).values({
+          actorId,
+          action: "SERVICE_CATEGORY_DELETED",
+          entityType: "SERVICE_CATEGORY",
+          entityId: id,
+          previousValues: {
+            name: category.name,
+            active: category.active,
+            serviceCount: items.length,
+          },
+        });
+      }
+      return items;
+    })
+    .catch(() => "delete-failed" as const);
+  if (typeof result === "string") return result;
+  notifyChange({ catalogue: true });
+  await Promise.all(result.map(({ pictureKey }) => pictureKey && deletePicture(pictureKey)));
+  return "deleted";
+}
 
 export async function saveCategory({ id, version, name, active }: CategoryInput) {
   const { id: actorId } = await requireSuperAdmin();

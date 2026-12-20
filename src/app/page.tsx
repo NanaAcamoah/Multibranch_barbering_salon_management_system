@@ -44,7 +44,7 @@ export default function Home() {
                   </button>
                 </SignInButton>
                 <Button asChild variant="outline" className="min-h-11">
-                  <Link href="/worker-sign-in">Sign in with Worker ID</Link>
+                  <Link href="/worker-sign-in">Sign in with Staff ID</Link>
                 </Button>
                 <p className="text-muted-foreground text-center text-sm">
                   New to the team?{" "}

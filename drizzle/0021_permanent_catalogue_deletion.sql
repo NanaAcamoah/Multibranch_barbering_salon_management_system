@@ -1,0 +1,1 @@
+ALTER TABLE "haircut_transaction_items" DROP CONSTRAINT "haircut_transaction_items_service_id_services_id_fk";

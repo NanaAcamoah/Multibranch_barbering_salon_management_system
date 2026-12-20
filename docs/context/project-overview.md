@@ -73,7 +73,7 @@ The owner can select any branch or All branches. Managers and barbers switch amo
 
 ### 5.4 Worker enrollment
 
-Only the Super Admin can enroll a worker. The Super Admin enters the worker's full name and phone number, selects their role and sets their initial branch assignments. The profile picture can be added during enrollment or later. The confirmation shows a worker ID such as `EHS-IT-01` for Ibrahim Tetteh. It combines the studio prefix, initials at enrollment and a unique number starting at 01. The ID stays with the worker across branches and name changes. Managers and barbers may have more than one current branch assignment. Cashiers can rotate by ending their current assignment and starting another. The Super Admin gives the worker their ID and an activation code. The worker uses the code to set a password before accessing protected features.
+Only the Super Admin can enroll a worker. The Super Admin enters the worker's full name and phone number, selects their role and sets their initial branch assignments. The profile picture can be added during enrollment or later. The confirmation shows a Staff ID such as `EHS-IT-45` for Ibrahim Tetteh. It combines the studio prefix, initials at enrollment and a random number from 10 to 99. The complete ID must be unique. Different initials can share the same number. The ID stays with the worker across branches and name changes. Managers and barbers may have more than one current branch assignment. Cashiers can rotate by ending their current assignment and starting another. The Super Admin gives the worker their ID and an activation code. The worker uses the code to set a password before accessing protected features.
 
 The Super Admin can view and edit workers from the directory. Deleting a worker permanently removes their local account, profile and branch assignments. The audit log retains the deletion event. A worker referenced by other records cannot be deleted while those references exist.
 
@@ -89,7 +89,7 @@ The Super Admin adds or ends assignments independently and retains their history
 
 ### 5.6 Service catalogue and POS
 
-The Super Admin manages categories, services, descriptions, optional images, activation, standard prices, branch availability and price overrides. Services default to available at all branches. Operators use the applicable positive catalogue price. Discounts, free services, manual price entry, payment tracking, receipts and ordinary backdating are excluded.
+The Super Admin manages categories, services, descriptions, optional images, activation, standard prices, branch availability and price overrides. The Super Admin can permanently delete a service or a category and all its services across branches. Past sales retain the original items and prices. Services default to available at all branches. Operators use the applicable positive catalogue price. Discounts, free services, manual price entry, payment tracking, receipts and ordinary backdating are excluded.
 
 Managers and cashiers require a current assignment and confirmed open attendance at the selected active branch today. The Super Admin can record at any active branch without clocking in. The Super Admin cannot provide barber services.
 
@@ -200,7 +200,7 @@ Payroll and commission management, customer profiles, appointments, inventory, p
 
 The confirmed [Phase 4 POS decisions](../../plan/feature-pos-1.md) cover catalogue pricing, attendance, operator permissions, automatic approval, corrections and live reporting. Deductions remain separate from expenses and profit. Payroll and commissions are outside scope.
 
-Directly enrolled workers use their worker ID and password. The Super Admin hands the worker a one-time code for first-time setup or password recovery.
+Directly enrolled staff use their Staff ID and password. The Super Admin hands the worker a one-time code for first-time setup or password recovery.
 
 Optional reporting exports and expense receipt attachments remain outside the required MVP.
 

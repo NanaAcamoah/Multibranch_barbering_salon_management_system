@@ -27,7 +27,7 @@ export function BarberProfile({
         {canEdit && (
           <Button asChild variant="outline">
             <Link href={`/workers/${profile.id}/edit`} aria-label={`Edit ${profile.fullName}`}>
-              Edit worker
+              Edit staff member
             </Link>
           </Button>
         )}

@@ -44,7 +44,7 @@ export async function listWorkers() {
     .from(workerProfiles)
     .innerJoin(users, eq(users.id, workerProfiles.userId))
     .where(ne(users.status, "INACTIVE"))
-    .orderBy(asc(workerProfiles.workerNumber));
+    .orderBy(asc(workerProfiles.enrolledAt), asc(workerProfiles.userId));
   return Promise.all(
     workers.map(async ({ pictureKey, ...worker }) => ({
       ...worker,
@@ -116,6 +116,34 @@ export async function enrollWorker(values: {
     const result = await db.transaction(async (tx) => {
       if (!(await hasActiveBranches(tx, branchIds))) return "invalid-branches";
 
+      // Serialize allocation on the single owner's row, including concurrent enrollment retries.
+      await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.id, actorId))
+        .for("no key update");
+      // A deleted local profile can still have a Clerk username.
+      const {
+        rows: [available],
+      } = await tx.execute<{ suffix: number }>(sql`
+        select n as suffix from generate_series(10, 99) as n
+        where not exists (
+          select 1 from ${workerProfiles}
+          where ${workerProfiles.workerInitials} = ${initials} and ${workerProfiles.workerNumber} = n
+        ) and not exists (
+          select 1 from ${auditLogs} where ${auditLogs.action} = 'WORKER_DELETED'
+          and ${auditLogs.previousValues}->>'workerInitials' = ${initials}
+          and ${auditLogs.previousValues}->>'workerNumber' = n::text
+        )
+        order by random() limit 1
+      `);
+      if (!available) {
+        const [existing] = await tx
+          .select({ id: workerProfiles.userId })
+          .from(workerProfiles)
+          .where(and(eq(workerProfiles.userId, id), eq(workerProfiles.enrolledBy, actorId)));
+        return existing ? "already-enrolled" : "worker-id-limit";
+      }
       const [account] = await tx
         .insert(users)
         .values({ id, role })
@@ -133,6 +161,7 @@ export async function enrollWorker(values: {
         .insert(workerProfiles)
         .values({
           userId: id,
+          workerNumber: available.suffix,
           workerInitials: initials,
           managerBarber,
           fullName,
@@ -156,14 +185,14 @@ export async function enrollWorker(values: {
         action: "WORKER_DIRECTLY_ENROLLED",
         entityType: "WORKER",
         entityId: id,
-        newValues: { workerNumber, role, managerBarber, branchIds },
+        newValues: { workerInitials: initials, workerNumber, role, managerBarber, branchIds },
       });
       return "enrolled";
     });
     if (result === "enrolled") notifyChange({ branchIds });
     if (pictureKey && result !== "enrolled") await deleteWorkerPicture(pictureKey);
     return result === "enrolled" || result === "already-enrolled" ? id : result;
-  } catch (error: unknown) {
+  } catch {
     try {
       const [saved] = await db
         .select({ pictureKey: workerProfiles.pictureKey })
@@ -173,10 +202,6 @@ export async function enrollWorker(values: {
       if (saved) return id;
     } catch {
       console.error("Could not verify whether the worker's profile picture was saved.");
-    }
-    const cause = error instanceof DrizzleQueryError ? error.cause : error;
-    if (typeof cause === "object" && cause !== null && "code" in cause && cause.code === "2200H") {
-      return "worker-id-limit";
     }
     console.error("Could not enroll the worker.");
     return "save-failed";
@@ -340,7 +365,11 @@ export async function deleteWorker(id: string) {
         action: "WORKER_DELETED",
         entityType: "WORKER",
         entityId: id,
-        previousValues: { status: worker.status },
+        previousValues: {
+          status: worker.status,
+          workerInitials: worker.workerInitials,
+          workerNumber: worker.workerNumber,
+        },
       });
       return "removed" as const;
     })

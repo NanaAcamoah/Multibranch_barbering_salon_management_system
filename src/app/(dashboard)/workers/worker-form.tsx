@@ -211,12 +211,12 @@ export function WorkerForm({
           {uploadingPhoto ? (
             <span className="flex items-center gap-2">
               <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
-              Uploading photo and saving worker…
+              Uploading photo and saving profile…
             </span>
           ) : picture && !avatarError ? (
             <p>
               Photo selected. Upload starts when you{" "}
-              {editing ? "save changes" : "enroll the worker"}.
+              {editing ? "save changes" : "enroll this staff member"}.
             </p>
           ) : null}
         </div>
@@ -365,18 +365,14 @@ export function WorkerForm({
                 : "Enrolling…"
               : editing
                 ? "Save changes"
-                : "Enroll worker"}
+                : "Enroll staff"}
         </Button>
         <Button asChild variant="outline">
           <Link href={editing ? `/workers/${id}` : "/workers"}>Cancel</Link>
         </Button>
       </div>
       <p role="status" className="sr-only">
-        {pending && !uploadingPhoto
-          ? editing
-            ? "Saving worker changes…"
-            : "Enrolling worker…"
-          : ""}
+        {pending && !uploadingPhoto ? (editing ? "Saving staff profile…" : "Enrolling staff…") : ""}
       </p>
     </form>
   );
