@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireSuperAdmin } from "@/server/auth/require-active-user";
-import { saveCategory, saveService } from "@/server/services/catalogue";
+import { deleteCatalogueItem, saveCategory, saveService } from "@/server/services/catalogue";
 import { getProfilePictureError } from "../workers/profile-picture";
 
 export type CatalogueFormState = {
@@ -14,6 +14,31 @@ export type CatalogueFormState = {
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const priceError =
   "Enter a positive GHS price up to 21,474,836.47 with at most two decimal places.";
+
+export async function removeCatalogueItem(
+  kind: "category" | "service",
+  id: string,
+  version: string,
+  serviceVersions: Record<string, string>,
+): Promise<CatalogueFormState> {
+  await requireSuperAdmin();
+  if (
+    !uuid.test(id) ||
+    (kind !== "category" && kind !== "service") ||
+    typeof version !== "string" ||
+    !serviceVersions ||
+    typeof serviceVersions !== "object"
+  ) {
+    return { error: "Invalid catalogue item. Reload the page and try again." };
+  }
+  const result = await deleteCatalogueItem(kind, id, version, serviceVersions);
+  if (result === "changed")
+    return { error: "The catalogue changed. Reload the page and review it before deleting." };
+  if (result !== "deleted") return { error: "Could not delete the " + kind + ". Try again." };
+  revalidatePath("/services");
+  revalidatePath("/pos");
+  redirect("/services?deleted=" + kind);
+}
 
 function text(data: FormData, field: string) {
   const value = data.get(field);
@@ -55,7 +80,11 @@ export async function saveCatalogueItem(
       fieldErrors.description = "Use 500 characters or fewer.";
     if (pricePesewas === null) fieldErrors.price = priceError;
     const file = data.get("picture");
-    const picture = file instanceof File && (file.name || file.size) ? file : undefined;
+    // An unselected file input can arrive through a Server Action with the name "undefined".
+    const picture =
+      file instanceof File && (file.size || (file.name && file.name !== "undefined"))
+        ? file
+        : undefined;
     const pictureError = picture ? getProfilePictureError(picture) : undefined;
     if (pictureError)
       fieldErrors.picture = picture?.size ? pictureError : "Choose a nonempty image.";

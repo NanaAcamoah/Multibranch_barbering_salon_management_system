@@ -7,14 +7,14 @@ import { redeemWorkerAccessCode, verifyWorkerAccessCode } from "@/server/service
 import { normalizeWorkerAccessCode } from "./access-code";
 
 const accessCodeError =
-  "This worker ID and code could not be verified. Check them or ask the Super Admin for a fresh code.";
+  "This Staff ID and code could not be verified. Check them or ask the Super Admin for a fresh code.";
 
 export async function checkWorkerAccessCode(formData: FormData) {
-  if ((await auth()).userId) return { error: "Sign out before using a worker access code." };
+  if ((await auth()).userId) return { error: "Sign out before using a staff access code." };
 
   const workerId = normalizeWorkerId(formData.get("workerId"));
   const code = normalizeWorkerAccessCode(formData.get("accessCode"));
-  if (!workerId) return { error: "Enter a worker ID in the format EHS-IT-01." };
+  if (!workerId) return { error: "Enter a Staff ID in the format EHS-IT-45." };
   if (!code)
     return { error: "Enter the full activation or reset code provided by the Super Admin." };
 
@@ -28,12 +28,12 @@ export async function checkWorkerAccessCode(formData: FormData) {
 }
 
 export async function setWorkerPassword(formData: FormData) {
-  if ((await auth()).userId) return { error: "Sign out before using a worker access code." };
+  if ((await auth()).userId) return { error: "Sign out before using a staff access code." };
 
   const workerId = normalizeWorkerId(formData.get("workerId"));
   const code = normalizeWorkerAccessCode(formData.get("accessCode"));
   const password = formData.get("password");
-  if (!workerId) return { error: "Enter a worker ID in the format EHS-IT-01." };
+  if (!workerId) return { error: "Enter a Staff ID in the format EHS-IT-45." };
   if (!code) {
     return { error: "Enter the full activation or reset code provided by the Super Admin." };
   }

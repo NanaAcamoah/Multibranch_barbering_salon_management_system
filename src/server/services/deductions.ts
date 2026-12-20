@@ -106,7 +106,7 @@ export async function recordManualDeduction(
     !reason.trim() ||
     reason.trim().length > 500
   )
-    return "Check the worker, amount and reason and try again.";
+    return "Check the staff member, amount and reason and try again.";
   const { db } = await import("@/db");
   const error = await db
     .transaction(async (tx) => {
@@ -124,7 +124,7 @@ export async function recordManualDeduction(
         .innerJoin(workerProfiles, eq(workerProfiles.userId, users.id))
         .where(and(eq(users.id, workerId), eligible))
         .for("share");
-      if (!worker) return "Choose an active worker and try again.";
+      if (!worker) return "Choose an active staff member and try again.";
       const values = {
         workerId: worker.id,
         amountPesewas,

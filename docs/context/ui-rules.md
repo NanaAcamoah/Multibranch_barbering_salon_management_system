@@ -53,12 +53,12 @@ Use one shared dashboard layout for all roles, with a collapsible shadcn Sidebar
 
 ## 5. Role-based navigation
 
-| Role           | Navigation                                                                                                                          |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Super Admin    | Dashboard, POS, Transactions, Services, Attendance, Deductions, Branches, Workers, Barbers, Expenses, Reports, Audit logs, Settings |
-| Branch Manager | Dashboard, POS, Transactions, Attendance, Deductions, Barbers, My performance if enabled as a barber, Expenses, Reports             |
-| Barber         | Dashboard, Transactions, Attendance, Deductions, My performance                                                                     |
-| Cashier        | Dashboard, POS, Transactions, Attendance, Deductions                                                                                |
+| Role           | Navigation                                                                                                               |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Super Admin    | Dashboard, POS, Transactions, Services, Attendance, Deductions, Branches, Staff, Expenses, Reports, Audit logs, Settings |
+| Branch Manager | Dashboard, POS, Transactions, Attendance, Deductions, Staff, My performance if enabled as a barber, Expenses, Reports    |
+| Barber         | Dashboard, Transactions, Attendance, Deductions, My performance                                                          |
+| Cashier        | Dashboard, POS, Transactions, Attendance, Deductions                                                                     |
 
 Use Lucide icons, active route indicators and meaningful pending counts. Hide unauthorized links and actions. Navigation visibility is not an authorization boundary; enforce permissions on the server. Cashier permissions follow the approved business requirements, not this navigation example.
 

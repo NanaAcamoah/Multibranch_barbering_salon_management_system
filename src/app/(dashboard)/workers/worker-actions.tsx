@@ -24,12 +24,12 @@ export function WorkerActions({ id, name }: { id: string; name: string }) {
 
   return (
     <div className="flex justify-end">
-      <Button asChild variant="ghost" size="icon" title="View worker">
+      <Button asChild variant="ghost" size="icon" title="View staff profile">
         <Link href={`/workers/${id}`} aria-label={`View ${name}`}>
           <Eye aria-hidden="true" />
         </Link>
       </Button>
-      <Button asChild variant="ghost" size="icon" title="Edit worker">
+      <Button asChild variant="ghost" size="icon" title="Edit staff member">
         <Link href={`/workers/${id}/edit`} aria-label={`Edit ${name}`}>
           <Pencil aria-hidden="true" />
         </Link>
@@ -40,7 +40,7 @@ export function WorkerActions({ id, name }: { id: string; name: string }) {
             type="button"
             variant="ghost"
             size="icon"
-            title="Delete worker"
+            title="Delete staff member"
             aria-label={`Delete ${name}`}
             className="text-destructive hover:text-destructive"
           >
@@ -56,8 +56,8 @@ export function WorkerActions({ id, name }: { id: string; name: string }) {
             <AlertDialogHeader>
               <AlertDialogTitle>Delete {name}?</AlertDialogTitle>
               <AlertDialogDescription>
-                This permanently deletes the worker’s account, profile, and branch assignments. The
-                audit log will retain a record of the deletion.
+                This permanently deletes this staff member’s account, profile, and branch
+                assignments. The audit log will retain a record of the deletion.
               </AlertDialogDescription>
             </AlertDialogHeader>
             {state.error && (
@@ -68,7 +68,7 @@ export function WorkerActions({ id, name }: { id: string; name: string }) {
             <AlertDialogFooter>
               <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
               <Button type="submit" variant="destructive" disabled={pending}>
-                {pending ? "Deleting…" : "Delete worker"}
+                {pending ? "Deleting…" : "Delete staff member"}
               </Button>
             </AlertDialogFooter>
           </form>

@@ -1,8 +1,8 @@
 # Project progress tracker
 
-**Current phase:** Phase 5. Manual and automatic staff deductions are implemented. The user confirmed Expenses and the dashboard work. Live Pusher verification remains pending.
+**Current phase:** Phase 5. Manual and automatic staff deductions are implemented. The user confirmed Expenses, the dashboard and deductions work. Live Pusher verification remains pending.
 
-**Pending verification:** Check Deductions as the Super Admin and as a worker on desktop and mobile.
+**Pending verification:** Check the Staff sidebar link, enrollment and Staff ID sign-in on desktop and mobile.
 
 ## Setup
 
@@ -24,7 +24,7 @@
 | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Authentication, Super Admin bootstrap and authorization                          | Development bootstrap and dashboard access verified                                                        |
 | Branch management and switching                                                  | Owner, manager and barber switching implemented. User confirmed switching works in the browser.            |
-| Worker and barber enrollment by the Super Admin                                  | Worker ID sign-in and two-step activation work in development. Only the Super Admin enrolls workers.       |
+| Worker and barber enrollment by the Super Admin                                  | Staff ID sign-in and two-step activation work in development. Only the Super Admin enrolls workers.        |
 | Barber profiles and multi-branch assignments                                     | Automatic profiles, scoped directory, optional employment start dates and assignment history implemented.  |
 | Attendance                                                                       | GPS clock-in and clock-out, missed punches and reviews implemented. On-site phone verification pending.    |
 | [Phase 4 POS, service catalogue, sales and reports](../../plan/feature-pos-1.md) | Slices 4.1 through 4.6 implemented. Live Pusher delivery needs verification on mobile and desktop.         |
@@ -35,6 +35,14 @@
 | Production release                                                               | Not started                                                                                                |
 
 ## Documentation updates
+
+- Fixed optional service photos. Blank file inputs pass Server Action validation, while deliberately selected empty images still show an error. The form omits the placeholder and its message. Services and POS retain the scissors fallback. Verified the multipart submission locally and passed temporary-table checks for creation without a photo, adding a photo, retaining it on edit and removing it. Browser verification is pending.
+
+- Applied migration 0021 to Neon development. Super Admins can permanently delete a service or a category and its services from **Services**. Temporary-table checks passed for sold services, populated and empty categories, branch settings, mock photo cleanup, manager denial, stale confirmations, repeat attempts, audit rollback and unchanged sale items. Browser verification is pending.
+
+- Applied migration 0020 to Neon development and verified the four linked Clerk development usernames. Staff IDs use a random number from 10 to 99, unique per set of initials. The migration logged each change and kept attendance, sales, deduction and assignment counts intact. A temporary migration with 20 profiles and enrollment checks for matching initials and duplicate submissions passed. Browser sign-in with a new Staff ID still needs verification.
+
+- Combined Workers and Barbers under **Staff**. The Super Admin can enroll staff and filter for barber profiles. Managers retain their assigned branch view. **Staff ID** replaces **Worker ID** in the interface. Existing IDs, sign-in, routes and permissions are unchanged.
 
 - Attendance now displays the shift start as “8:00 am” in the clock-in notice and late arrival details. The Ghana time zone and deduction calculation are unchanged.
 

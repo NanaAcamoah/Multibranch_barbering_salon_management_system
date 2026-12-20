@@ -14,7 +14,7 @@ async function EditWorkerContent({ params }: PageProps<"/workers/[workerId]/edit
   const currentIds = [...worker.branchIds].sort();
   return (
     <div className="max-w-2xl space-y-6">
-      <PageHeader title="Edit worker" />
+      <PageHeader title="Edit staff member" />
       <WorkerForm
         id={worker.id}
         initial={{
@@ -42,7 +42,9 @@ async function EditWorkerContent({ params }: PageProps<"/workers/[workerId]/edit
 
 export default function EditWorkerPage(props: PageProps<"/workers/[workerId]/edit">) {
   return (
-    <Suspense fallback={<p className="text-muted-foreground p-6 text-sm">Loading worker…</p>}>
+    <Suspense
+      fallback={<p className="text-muted-foreground p-6 text-sm">Loading staff profile…</p>}
+    >
       <EditWorkerContent {...props} />
     </Suspense>
   );

@@ -158,7 +158,7 @@ export const workerProfiles = pgTable(
     userId: uuid("user_id")
       .primaryKey()
       .references(() => users.id),
-    workerNumber: integer("worker_number").generatedAlwaysAsIdentity({ maxValue: 9999 }).unique(),
+    workerNumber: integer("worker_number").notNull(),
     workerInitials: text("worker_initials").notNull(),
     managerBarber: boolean("manager_barber").default(false).notNull(),
     fullName: text("full_name").notNull(),
@@ -174,6 +174,8 @@ export const workerProfiles = pgTable(
     accessCodeExpiresAt: timestamp("access_code_expires_at", { withTimezone: true }),
   },
   (table) => [
+    uniqueIndex("worker_profiles_staff_id_unique").on(table.workerInitials, table.workerNumber),
+    check("worker_profiles_two_digit_number", sql`${table.workerNumber} between 10 and 99`),
     check(
       "worker_profiles_required_details",
       sql`btrim(${table.fullName}) <> '' AND btrim(${table.phoneNumber}) <> ''`,
@@ -284,9 +286,8 @@ export const haircutTransactionItems = pgTable(
     transactionId: uuid("transaction_id")
       .notNull()
       .references(() => haircutTransactions.id),
-    serviceId: uuid("service_id")
-      .notNull()
-      .references(() => services.id),
+    // Part of the sale snapshot, even after the catalogue entry is deleted.
+    serviceId: uuid("service_id").notNull(),
     serviceName: text("service_name").notNull(),
     pricePesewas: integer("price_pesewas").notNull(),
     quantity: integer("quantity").notNull(),

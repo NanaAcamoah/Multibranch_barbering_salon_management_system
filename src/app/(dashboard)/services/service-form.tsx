@@ -1,9 +1,19 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle, Trash2 } from "lucide-react";
 import Image from "next/image";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { AppNavigationLink } from "@/components/layout/app-navigation-link";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,7 +30,72 @@ import {
   profilePictureTypes,
   profilePictureRequirements,
 } from "../workers/profile-picture";
-import { saveCatalogueItem, type CatalogueFormState } from "./actions";
+import { removeCatalogueItem, saveCatalogueItem, type CatalogueFormState } from "./actions";
+
+export function DeleteCatalogueItem({
+  id,
+  name,
+  version,
+  serviceVersions,
+}: {
+  id: string;
+  name: string;
+  version: string;
+  serviceVersions?: Record<string, string>;
+}) {
+  const kind = serviceVersions ? "category" : "service";
+  const count = serviceVersions ? Object.keys(serviceVersions).length : 0;
+  const [state, submit, pending] = useActionState<CatalogueFormState, FormData>(
+    removeCatalogueItem.bind(null, kind, id, version, serviceVersions ?? {}),
+    {},
+  );
+  return (
+    <AlertDialog key={JSON.stringify([version, serviceVersions])}>
+      <AlertDialogTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="text-destructive hover:text-destructive size-11"
+          title={"Delete " + kind}
+          aria-label={`Delete ${kind} ${name}`}
+        >
+          <Trash2 aria-hidden="true" />
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent
+        onEscapeKeyDown={(event) => {
+          if (pending) event.preventDefault();
+        }}
+      >
+        <form action={submit} className="space-y-4">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="wrap-anywhere">
+              Delete {kind} “{name}”?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {count > 0
+                ? `This permanently deletes the category and ${count === 1 ? "the service in it" : "all " + count + " services"} across all branches.`
+                : `This permanently deletes the ${kind} across all branches.`}{" "}
+              Past sales will keep their original details.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {state.error && (
+            <p role="alert" className="text-destructive text-sm">
+              {state.error}
+            </p>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+            <Button type="submit" variant="destructive" disabled={pending}>
+              {pending ? "Deleting…" : "Delete " + kind}
+            </Button>
+          </AlertDialogFooter>
+        </form>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
 
 type Branch = {
   id: string;
@@ -128,7 +203,7 @@ export function ServiceForm({
   const [remove, setRemove] = useState(false);
   const [state, submit, pending] = useActionState<CatalogueFormState, FormData>(async (_, data) => {
     if (picture) {
-      const error = getProfilePictureError(picture);
+      const error = picture.size ? getProfilePictureError(picture) : "Choose a nonempty image.";
       if (error) return { fieldErrors: { picture: error } };
       data.set("picture", picture);
     }
@@ -249,7 +324,6 @@ export function ServiceForm({
               )}
               <Input
                 type="file"
-                name="picture"
                 id="picture"
                 accept={profilePictureTypes.join(",")}
                 className="min-h-11"

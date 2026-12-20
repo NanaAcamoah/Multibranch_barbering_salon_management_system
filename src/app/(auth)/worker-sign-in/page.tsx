@@ -11,7 +11,7 @@ export default function WorkerSignInPage() {
           Back to staff portal
         </Link>
         <h1 id="worker-sign-in-title" className="text-2xl font-semibold tracking-tight">
-          Worker sign-in
+          Staff sign-in
         </h1>
         <Suspense fallback={<p className="text-muted-foreground text-sm">Loading sign-in…</p>}>
           <Show when="signed-out">
@@ -21,7 +21,7 @@ export default function WorkerSignInPage() {
             <div className="flex items-center gap-4">
               <UserButton />
               <p className="text-muted-foreground text-sm">
-                Sign out to use a different worker account.
+                Sign out to use a different staff account.
               </p>
             </div>
           </Show>
