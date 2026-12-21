@@ -268,7 +268,7 @@ export function PosForm({
           </h2>
           {!barbers.length && (
             <p className="text-muted-foreground text-sm">
-              No barbers are clocked in at this branch today.
+              No barbers are available at this branch today.
             </p>
           )}
           <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
@@ -295,9 +295,15 @@ export function PosForm({
                   <WorkerAvatar src={person.pictureUrl} />
                   <span className="min-w-0 flex-1 wrap-anywhere">
                     <span className="block">{person.fullName}</span>
-                    <span className="text-muted-foreground text-xs font-normal tabular-nums">
-                      {person.saleCount} {person.saleCount === 1 ? "sale" : "sales"} today
+                    <span className="text-muted-foreground block text-xs font-normal tabular-nums">
+                      {person.saleCount.toLocaleString("en-GH")}{" "}
+                      {person.saleCount === 1 ? "customer" : "customers"} today
                     </span>
+                    {person.clockedIn && (
+                      <span className="text-muted-foreground block text-xs font-normal">
+                        Clocked in
+                      </span>
+                    )}
                   </span>
                   {selected && <Check aria-hidden="true" />}
                 </Button>
@@ -438,6 +444,9 @@ export function PosForm({
                   {barber?.fullName} · {branch.name} ({branch.code})
                 </AlertDialogDescription>
               </AlertDialogHeader>
+              {barber && !barber.clockedIn && (
+                <p className="text-muted-foreground text-sm">You can record this sale now.</p>
+              )}
               <SaleLines items={review.items} />
               {staleReview && !pending ? (
                 <p role="alert" className="text-destructive text-sm">

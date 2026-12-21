@@ -14,7 +14,7 @@ import {
 import { requireActiveUser } from "@/server/auth/require-active-user";
 import { worksAsBarber } from "./barbers";
 import { getBranchContext } from "./branches";
-import { openAttendance } from "./pos";
+import { openAttendance, requirePosOperator } from "./pos";
 import { startOfDay } from "./transactions";
 
 export type ReportFilters = {
@@ -98,6 +98,28 @@ const metrics = {
       Number,
     ),
 };
+
+export async function getPosTotals(branchId: string) {
+  const { now } = await requirePosOperator(branchId);
+  const { db } = await import("@/db");
+  const start = new Date(now);
+  start.setUTCHours(0, 0, 0, 0);
+  const [totals] = await db
+    .select({
+      customers: metrics.transactions,
+      services: metrics.services,
+      revenue: metrics.revenue,
+    })
+    .from(sales)
+    .where(
+      and(
+        eq(sales.branchId, branchId),
+        gte(sales.serviceTime, start),
+        lt(sales.serviceTime, new Date(start.getTime() + dayMs)),
+      ),
+    );
+  return totals;
+}
 
 function emptyTotals() {
   return { transactions: 0, voids: 0, revenue: BigInt(0), services: 0 };

@@ -31,9 +31,9 @@ Multiple independent businesses, barber compensation and payroll, commissions, c
 ## 4. Roles and permissions
 
 - **SUPER_ADMIN:** The business owner. Manages all branches, enrolls workers including barbers, assigns roles, manages branch assignments and account status, manages services and records sales, manages expenses, records staff deductions with reasons and accesses consolidated reports and audit logs.
-- **MANAGER:** Operates within assigned branches. Records sales while clocked in, optionally provides barber services, manages branch expenses and views branch reports. Cannot enroll workers, create branches, assign roles or change worker branch assignments.
+- **MANAGER:** Operates within assigned branches. Records sales, optionally provides barber services, manages branch expenses and views branch reports. Cannot enroll workers, create branches, assign roles or change worker branch assignments.
 - **BARBER:** Can hold active assignments at multiple branches and switch between them as they rotate. Views own transaction history, performance across branches and deductions, and updates permitted profile information.
-- **CASHIER:** Combined receptionist/cashier role. While clocked in, records sales for active barbers in the assigned branch and views permitted transaction history and operational summaries. Cannot void sales or access confidential profit reports.
+- **CASHIER:** Combined receptionist/cashier role. Records sales for active barbers in the assigned branch and views permitted transaction history and operational summaries. Cannot void sales or access confidential profit reports.
 
 | Permission                                 | Owner         | Manager                              | Barber              | Cashier                 |
 | ------------------------------------------ | ------------- | ------------------------------------ | ------------------- | ----------------------- |
@@ -42,7 +42,7 @@ Multiple independent businesses, barber compensation and payroll, commissions, c
 | Directly enroll workers and barbers        | Yes           | No                                   | No                  | No                      |
 | Assign roles and manage branch assignments | Yes           | No                                   | No                  | No                      |
 | Manage service catalogue                   | All           | No                                   | No                  | No                      |
-| Record a sale                              | Active branch | Assigned and clocked in              | No                  | Assigned and clocked in |
+| Record a sale                              | Active branch | Active, assigned branch              | No                  | Active, assigned branch |
 | Void sales                                 | All           | Assigned, today, except own services | No                  | No                      |
 | View sales                                 | All           | Assigned                             | Own across branches | Assigned, today         |
 | Manage expenses                            | All           | Assigned                             | No                  | No                      |
@@ -85,15 +85,15 @@ Account statuses are `PENDING`, `ACTIVE`, `REJECTED`, `SUSPENDED` and `INACTIVE`
 
 Maintain a unique barber profile linked to an approved user, with contact details, optional photograph, employment start date, status and assignment history. The Super Admin manages profiles. Managers can view profiles of barbers assigned to their branches, including barbers who also cover other locations.
 
-The Super Admin adds or ends assignments independently and retains their history. Managers and barbers may hold overlapping assignments at different branches. The Super Admin can select **Also works as a barber** for a manager. Disabling it preserves the barber profile. The directory follows assignments. POS availability follows attendance.
+The Super Admin adds or ends assignments independently and retains their history. Managers and barbers may hold overlapping assignments at different branches. The Super Admin can select **Also works as a barber** for a manager. Disabling it preserves the barber profile. The directory follows assignments. POS availability follows assignments until a confirmed visit determines the service branch for the day.
 
 ### 5.6 Service catalogue and POS
 
 The Super Admin manages categories, services, descriptions, optional images, activation, standard prices, branch availability and price overrides. The Super Admin can permanently delete a service or a category and all its services across branches. Past sales retain the original items and prices. Services default to available at all branches. Operators use the applicable positive catalogue price. Discounts, free services, manual price entry, payment tracking, receipts and ordinary backdating are excluded.
 
-Managers and cashiers require a current assignment and confirmed open attendance at the selected active branch today. The Super Admin can record at any active branch without clocking in. The Super Admin cannot provide barber services.
+Managers and cashiers can open the POS and record sales at a currently assigned active branch regardless of their own clock-in or clock-out status. The Super Admin can record at any active branch and cannot provide barber services. Staff attendance and lateness deductions remain separate from POS access.
 
-Select one active barber or opted-in manager with confirmed open attendance at this branch today. A visiting barber can provide services without a branch assignment. This grants no operator permissions. Managers can record their own services. Pending arrivals, clocked-out workers and previous days do not qualify.
+Select one active barber or opted-in manager. Until today's arrival is confirmed, each current assignment allows sales for that worker, including while a missed check-in awaits review. A confirmed visit limits sales to the clock-in branch, including for visitors, until clock-out or Ghana midnight. Clock-out ends eligibility for the day. Recording a sale leaves attendance and deductions unchanged. Managers can record their own services when authorized to operate the POS.
 
 ### 5.7 Sale confirmation and corrections
 
@@ -103,7 +103,7 @@ The Super Admin can void any sale. Managers can void same-day sales in an author
 
 ### 5.8 Automated aggregation
 
-Count approved transactions once each and sum service quantities separately. Refresh statistics on sales and voids across authorized devices. Use GHS, service dates in Africa/Accra and Monday-start weeks. Roll over at midnight without a manual closing step. Support today, yesterday, current and previous weeks and months, this year and custom dates within role limits.
+Count each approved sale as one customer served, regardless of how many services it includes. Sum service quantities separately. Show today's branch totals at the POS and use the same counts in dashboard and personal reports. Refresh statistics on sales and voids across authorized devices. Use GHS, service dates in Africa/Accra and Monday-start weeks. Roll over at midnight without a manual closing step. Support today, yesterday, current and previous weeks and months, this year and custom dates within role limits.
 
 ### 5.9 Revenue management
 
@@ -182,7 +182,7 @@ Responsive and accessible interfaces; efficient data retrieval and pagination; r
 - The Super Admin can record a manual deduction with a positive amount and nonblank reason for any active worker. Other roles cannot record manual deductions, and authorized corrections or voids preserve an audit trail.
 - A worker can view the amount, reason and effective date of their own deductions and is denied access to another worker's deductions.
 - Recording a staff deduction leaves haircut counts, gross service revenue, expense reports and profit/loss reports unchanged for both branch and consolidated views.
-- Active visiting barbers appear at their confirmed clock-in branch until clock-out or midnight. Managers appear as providers only when enabled.
+- Assigned barbers can receive sales before a confirmed clock-in. A later confirmed arrival uses the normal lateness rules once. A visiting barber appears only at the confirmed clock-in branch until clock-out or midnight. Managers appear as providers only when enabled.
 - An unassigned visit grants no POS operator access. A barber cannot operate the POS.
 - One confirmed sale counts once, including on retry. Count each service quantity at its original branch price using exact arithmetic.
 - Ending an assignment preserves history and removes operator access at that branch.

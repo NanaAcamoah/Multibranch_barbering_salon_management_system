@@ -1,7 +1,21 @@
 import "server-only";
 import { notifyChange } from "./realtime";
-import { and, asc, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  exists,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import {
   attendance,
   auditLogs,
@@ -21,33 +35,68 @@ import { worksAsBarber } from "./barbers";
 import { getBranchContext } from "./branches";
 import { getWorkerPictureUrl } from "./worker-pictures";
 
-export function openAttendance(branchId: string | undefined, now: Date) {
+function confirmedToday(now: Date) {
   // Ghana uses UTC year-round. Yesterday's unclosed visit cannot carry over.
   return and(
-    branchId !== undefined ? eq(attendance.branchId, branchId) : undefined,
     eq(attendance.day, now.toISOString().slice(0, 10)),
     inArray(attendance.status, ["CLOCKED_IN", "APPROVED"]),
+  );
+}
+
+export function openAttendance(branchId: string | undefined, now: Date) {
+  return and(
+    confirmedToday(now),
+    branchId !== undefined ? eq(attendance.branchId, branchId) : undefined,
     lte(attendance.arrivedAt, now),
     isNull(attendance.departedAt),
   );
 }
 
-export async function requirePosOperator(branchId: string) {
+export const requirePosOperator = cache(async function requirePosOperator(branchId: string) {
   const [account, { selected }] = await Promise.all([requireActiveUser(), getBranchContext()]);
-  const now = new Date();
   // Branch context resolves the selection against current assignments on every request.
   if (!selected || selected.id !== branchId || selected.status !== "ACTIVE") redirect("/dashboard");
-  if (account.role === "SUPER_ADMIN") return { account, now };
-  if (account.role !== "MANAGER" && account.role !== "CASHIER") redirect("/dashboard");
+  if (account.role !== "SUPER_ADMIN" && account.role !== "MANAGER" && account.role !== "CASHIER")
+    redirect("/dashboard");
+  return { account, now: new Date() };
+});
 
-  const { db } = await import("@/db");
-  const [visit] = await db
+function providerEligibility(
+  db: Pick<Transaction, "select">,
+  branchId: string,
+  now: Date,
+  lock = false,
+) {
+  const visit = db
     .select({ id: attendance.id })
     .from(attendance)
-    .where(and(eq(attendance.userId, account.id), openAttendance(branchId, now)))
-    .limit(1);
-  if (!visit) redirect("/attendance");
-  return { account, now };
+    .where(and(eq(attendance.userId, barberProfiles.userId), openAttendance(branchId, now)));
+  const assignment = db
+    .select({ id: branchMemberships.id })
+    .from(branchMemberships)
+    .where(
+      and(
+        eq(branchMemberships.userId, barberProfiles.userId),
+        eq(branchMemberships.branchId, branchId),
+        isNull(branchMemberships.endedAt),
+        lte(branchMemberships.startedAt, now),
+      ),
+    );
+  // A confirmed visit takes precedence over assignments, even after checkout.
+  const noConfirmedArrival = notExists(
+    db
+      .select({ id: attendance.id })
+      .from(attendance)
+      .where(and(eq(attendance.userId, barberProfiles.userId), confirmedToday(now))),
+  );
+  const clockedIn = exists(lock ? visit.for("share") : visit);
+  const assigned = exists(lock ? assignment.for("share") : assignment);
+  const eligible = and(
+    eq(users.status, "ACTIVE"),
+    worksAsBarber,
+    or(clockedIn, and(noConfirmedArrival, assigned)),
+  );
+  return { clockedIn, eligible };
 }
 
 export async function listAvailableBarbers(branchId: string) {
@@ -72,20 +121,20 @@ export async function listAvailableBarbers(branchId: string) {
     )
     .groupBy(haircutTransactions.barberId)
     .as("sales");
-  // A visiting barber can provide services here without gaining operator access.
+  const { clockedIn, eligible } = providerEligibility(db, branchId, now);
   const rows = await db
     .select({
       id: barberProfiles.userId,
       fullName: workerProfiles.fullName,
       pictureKey: workerProfiles.pictureKey,
+      clockedIn: sql<boolean>`${clockedIn}`,
       saleCount: sql<number>`coalesce(${sales.count}, 0)`,
     })
-    .from(attendance)
-    .innerJoin(barberProfiles, eq(barberProfiles.userId, attendance.userId))
-    .innerJoin(workerProfiles, eq(workerProfiles.userId, attendance.userId))
-    .innerJoin(users, eq(users.id, attendance.userId))
+    .from(barberProfiles)
+    .innerJoin(workerProfiles, eq(workerProfiles.userId, barberProfiles.userId))
+    .innerJoin(users, eq(users.id, barberProfiles.userId))
     .leftJoin(sales, eq(sales.barberId, barberProfiles.userId))
-    .where(and(openAttendance(branchId, now), eq(users.status, "ACTIVE"), worksAsBarber))
+    .where(eligible)
     .orderBy(asc(workerProfiles.fullName), asc(workerProfiles.workerNumber));
 
   return Promise.all(
@@ -201,21 +250,19 @@ async function lockOperator(tx: Transaction, operatorId: string, branchId: strin
     .for("share");
   if (operator?.role === "SUPER_ADMIN") return true;
   if (operator?.role !== "CASHIER" && operator?.role !== "MANAGER") return false;
-  const [visit] = await tx
-    .select({ id: attendance.id })
-    .from(attendance)
-    .innerJoin(
-      branchMemberships,
+  const [assignment] = await tx
+    .select({ id: branchMemberships.id })
+    .from(branchMemberships)
+    .where(
       and(
-        eq(branchMemberships.userId, attendance.userId),
-        eq(branchMemberships.branchId, attendance.branchId),
+        eq(branchMemberships.userId, operatorId),
+        eq(branchMemberships.branchId, branchId),
         isNull(branchMemberships.endedAt),
         lte(branchMemberships.startedAt, now),
       ),
     )
-    .where(and(eq(attendance.userId, operatorId), openAttendance(branchId, now)))
     .for("share");
-  return Boolean(visit);
+  return Boolean(assignment);
 }
 
 export async function priceItems(
@@ -302,24 +349,17 @@ export async function recordSale(input: SaleInput): Promise<SaleResult> {
     .transaction(async (tx): Promise<SaleResult> => {
       const now = new Date();
       if (!(await lockOperator(tx, operatorId, branchId, now))) {
-        return { error: "Check your branch access and clock-in before recording a sale." };
+        return { error: "Check your branch access before recording a sale." };
       }
       const existing = await findSubmission(tx, input, operatorId);
       if (existing) return existing;
+      const { eligible } = providerEligibility(tx, branchId, now, true);
       const [provider] = await tx
         .select({ id: barberProfiles.userId })
-        .from(attendance)
-        .innerJoin(barberProfiles, eq(barberProfiles.userId, attendance.userId))
-        .innerJoin(workerProfiles, eq(workerProfiles.userId, attendance.userId))
-        .innerJoin(users, eq(users.id, attendance.userId))
-        .where(
-          and(
-            eq(attendance.userId, barberId),
-            openAttendance(branchId, now),
-            eq(users.status, "ACTIVE"),
-            worksAsBarber,
-          ),
-        )
+        .from(barberProfiles)
+        .innerJoin(workerProfiles, eq(workerProfiles.userId, barberProfiles.userId))
+        .innerJoin(users, eq(users.id, barberProfiles.userId))
+        .where(and(eq(barberProfiles.userId, barberId), eligible))
         .for("share");
       if (!provider)
         return {
@@ -331,7 +371,7 @@ export async function recordSale(input: SaleInput): Promise<SaleResult> {
       const serviceTime = new Date();
       if (serviceTime.toISOString().slice(0, 10) !== now.toISOString().slice(0, 10)) {
         return {
-          error: "A new business day has started. Check today’s attendance.",
+          error: "A new business day has started. Review the sale again.",
           refresh: true,
         };
       }

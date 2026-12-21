@@ -232,9 +232,16 @@ function distanceError(distance: number, shop: string) {
   return `Your device places you ${estimate} metres from ${shop}. Move within ${attendanceRadiusMeters} metres and try again.`;
 }
 
-function attendanceSaved(result: string | { branchId: string; userId: string }) {
+function attendanceSaved(
+  result: string | { branchId: string; userId: string; confirmedArrival?: boolean },
+) {
   if (typeof result === "string") return result;
-  notifyChange({ branchIds: [result.branchId], accountIds: [result.userId] });
+  // A confirmed arrival also removes the barber from other assigned branches' POS lists.
+  notifyChange({
+    branchIds: [result.branchId],
+    accountIds: [result.userId],
+    workerId: result.confirmedArrival ? result.userId : undefined,
+  });
 }
 
 export async function submitAttendance(input: CheckIn) {
@@ -320,7 +327,7 @@ export async function submitAttendance(input: CheckIn) {
       if (status === "CLOCKED_IN") {
         await recordLateness(tx, { id: record.id, userId: id, branchId, day, arrivedAt }, id);
       }
-      return { branchId, userId: id };
+      return { branchId, userId: id, confirmedArrival: status === "CLOCKED_IN" };
     })
     .then(attendanceSaved)
     .catch(() => {
@@ -519,7 +526,11 @@ export async function reviewAttendance(
       if (!departureRequestId && decision === "APPROVED") {
         await recordLateness(tx, record, account.id);
       }
-      return { branchId: record.branchId, userId: record.userId };
+      return {
+        branchId: record.branchId,
+        userId: record.userId,
+        confirmedArrival: !departureRequestId && decision === "APPROVED",
+      };
     })
     .then(attendanceSaved)
     .catch(() => {
