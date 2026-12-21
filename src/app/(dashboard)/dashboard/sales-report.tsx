@@ -1,4 +1,13 @@
-import { Banknote, CircleOff, Percent, ReceiptText, Scale, Scissors, Wallet } from "lucide-react";
+import {
+  Banknote,
+  CircleOff,
+  Percent,
+  ReceiptText,
+  Scale,
+  Scissors,
+  Users,
+  Wallet,
+} from "lucide-react";
 import Form from "next/form";
 import Link from "next/link";
 import { StatCard } from "@/components/shared/stat-card";
@@ -120,23 +129,35 @@ export function SalesTotals({
   range,
   personal,
   branch,
+  showTransactions = false,
 }: {
   totals: Totals;
   range: Summary["range"];
   personal: boolean;
   branch: string;
+  showTransactions?: boolean;
 }) {
+  const approvedSales = totals.transactions.toLocaleString("en-GH");
   return (
     <div className="space-y-4">
       <p className="text-muted-foreground text-sm wrap-anywhere">
         {branch} · {reportDate(range.from)}
         {range.from !== range.to ? " – " + reportDate(range.to) : ""} · Ghana time
       </p>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div
+        className={
+          showTransactions
+            ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1.5fr_0.8fr]"
+            : "grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+        }
+      >
+        {showTransactions && (
+          <StatCard label="Sales" value={approvedSales} icon={<ReceiptText className="size-5" />} />
+        )}
         <StatCard
-          label="Transactions"
-          value={totals.transactions.toLocaleString("en-GH")}
-          icon={<ReceiptText className="size-5" />}
+          label="Customers served"
+          value={approvedSales}
+          icon={<Users className="size-5" />}
         />
         <StatCard
           label="Services"
@@ -155,6 +176,7 @@ export function SalesTotals({
         />
       </div>
       <p className="text-muted-foreground text-sm">
+        Each approved sale counts as one customer, even with multiple services.{" "}
         {personal
           ? "Revenue generated is the value of your services. Earnings and commissions are separate."
           : "Gross revenue is the recorded value of approved services."}{" "}
@@ -181,17 +203,13 @@ export function SalesTable({
         <TableHeader>
           <TableRow>
             <TableHead scope="col">{label}</TableHead>
-            {[
-              "Transactions",
-              "Services",
-              "Revenue",
-              "Voids",
-              ...(hours ? ["Time worked"] : []),
-            ].map((text) => (
-              <TableHead key={text} scope="col" className="text-right">
-                {text}
-              </TableHead>
-            ))}
+            {["Customers", "Services", "Revenue", "Voids", ...(hours ? ["Time worked"] : [])].map(
+              (text) => (
+                <TableHead key={text} scope="col" className="text-right">
+                  {text}
+                </TableHead>
+              ),
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -200,8 +218,10 @@ export function SalesTable({
               <TableHead scope="row" className="min-w-32 wrap-anywhere whitespace-normal">
                 {row.name}
               </TableHead>
-              <TableCell className="text-right">{row.transactions}</TableCell>
-              <TableCell className="text-right">{row.services}</TableCell>
+              <TableCell className="text-right">
+                {row.transactions.toLocaleString("en-GH")}
+              </TableCell>
+              <TableCell className="text-right">{row.services.toLocaleString("en-GH")}</TableCell>
               <TableCell className="text-right">{formatPesewas(row.revenue)}</TableCell>
               <TableCell className="text-right">{row.voids}</TableCell>
               {hours ? (
@@ -232,7 +252,7 @@ export async function DashboardSales({ searchParams }: { searchParams: Promise<R
     <section className="min-w-0 space-y-5">
       <h2 className="text-lg font-semibold">{summary.personal ? "My sales" : "Sales overview"}</h2>
       <PeriodFilter path="/dashboard" filters={filters} cashier={summary.cashier} />
-      <SalesTotals {...summary} />
+      <SalesTotals {...summary} showTransactions />
       {summary.operations ? (
         <section className="space-y-3">
           <h3 className="font-semibold">Operating results</h3>
@@ -289,7 +309,7 @@ export async function DashboardSales({ searchParams }: { searchParams: Promise<R
       ) : null}
       {summary.barbers ? (
         <section className="space-y-3">
-          <h3 className="font-semibold">Revenue by barber</h3>
+          <h3 className="font-semibold">Sales by barber</h3>
           <SalesTable label="Barber" rows={summary.barbers} />
         </section>
       ) : null}

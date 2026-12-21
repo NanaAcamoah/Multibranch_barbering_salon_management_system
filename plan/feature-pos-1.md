@@ -2,7 +2,7 @@
 goal: Phase 4 POS, service catalogue, transactions and live reporting
 version: "1.0"
 date_created: 2026-12-18
-last_updated: 2026-12-19
+last_updated: 2026-12-21
 owner: EDDGIMA Hair Studios
 status: In progress
 tags: [feature, pos, attendance, reporting, realtime]
@@ -17,8 +17,8 @@ The owner approved the Phase 4 POS scope and Pusher dependencies. These six slic
 ## 1. Requirements & Constraints
 
 - **REQ-001**: Record service amounts only. Exclude payment methods, settlement, receipts, discounts, free services, price editing at the POS and ordinary backdating. Automatically approve each sale. Omit the haircut approval queue. Retain attendance reviews.
-- **REQ-002**: The Super Admin can operate any active branch without clocking in and cannot be a barber. Managers and cashiers need current permission and confirmed open attendance at the selected branch today. Barbers cannot operate the POS.
-- **REQ-003**: Offer active barbers and opted-in managers with confirmed open attendance at the service branch today, including visiting barbers. Keep one attendance per Ghana business day. Never extend operator permissions through attendance. Managers can record their own services.
+- **REQ-002**: The Super Admin can operate any active branch and cannot be a barber. Managers and cashiers need a current assignment at the selected active branch. Operator attendance does not determine POS access. Barbers cannot operate the POS.
+- **REQ-003**: Offer active assigned barbers and opted-in managers before today's arrival is confirmed. A confirmed arrival restricts the provider to the visited branch until clock-out or Ghana midnight, including visitors. A sale leaves attendance, deductions and operator permissions unchanged. Managers can record their own services.
 - **REQ-004**: The Super Admin manages categories, services, optional images and descriptions, activation, availability and branch price overrides. Default to every branch and the standard price. Preserve history through deactivation.
 - **REQ-005**: One sale belongs to one barber. Support multiple services and positive whole quantities. Count each sale once and sum quantities for service counts. Preserve the original names, prices, branch, operator, barber, time and unique reference.
 - **REQ-006**: Super Admins can void any approved sale. Managers can void same-day sales in their authorized branch except services they performed themselves. Require confirmation, reason and audit history. Preserve voided sales and exclude them from totals. Super Admins can replace a sale after clock-out while preserving the original service time.
@@ -39,7 +39,7 @@ The owner approved the Phase 4 POS scope and Pusher dependencies. These six slic
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ---------- |
 | TASK-001 | Align docs/context/project-overview.md, architecture.md and ui-rules.md with REQ-001 through REQ-008, including the new attendance exception for service providers.                                                                          | Yes       | 2026-12-18 |
 | TASK-002 | Add a manager barber opt-in flag in src/db/schema/index.ts, default false. Update enrollWorker and editWorker in src/server/services/workers.ts and the workers/worker-form.tsx checkbox. Preserve prior profiles and history when disabled. | Yes       | 2026-12-18 |
-| TASK-003 | Update getBarberProfiles in src/server/services/barbers.ts. Add listAvailableBarbers and requirePosOperator in src/server/services/pos.ts using REQ-002 and REQ-003. Exclude pending arrivals, completed departures and previous days.       | Yes       | 2026-12-18 |
+| TASK-003 | Update getBarberProfiles in src/server/services/barbers.ts. Use REQ-002 and REQ-003 in src/server/services/pos.ts for listAvailableBarbers, requirePosOperator and recordSale. Check today's confirmed attendance before assignments.        | Yes       | 2026-12-21 |
 
 ### Implementation Phase 2
 

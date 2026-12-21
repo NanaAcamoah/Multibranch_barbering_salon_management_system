@@ -236,7 +236,7 @@ mock.module("react", () => ({
 }));
 mock.module("./src/app/(dashboard)/pos/actions.ts", () => ({ submitSale: () => assert.fail() }));
 const { PosForm } = await import("./src/app/(dashboard)/pos/pos-form.tsx");
-const barber = { id: "provider", fullName: "Test", saleCount: 0 };
+const barber = { id: "provider", fullName: "Test", saleCount: 0, clockedIn: false };
 const service = {
   id: "cut",
   name: "Cut",
@@ -267,7 +267,18 @@ render()((node) => node.props.service?.id === "cut").change(1);
 render()((node) => node.props.onOpenChange).onOpenChange(true);
 const quantity = (find) => find((node) => node.props.service?.id === "cut").quantity;
 const button = (find) => find((node) => node.props.children === "Record sale");
-const refreshed = render([service], [{ ...barber, saleCount: 2 }]);
+const beforeClockIn = render();
+assert.equal(
+  beforeClockIn((node) => node.props.children === "Clock-in unconfirmed"),
+  undefined,
+);
+assert.equal(
+  beforeClockIn((node) => node.props.children === "Clocked in"),
+  undefined,
+);
+assert.equal(button(beforeClockIn).disabled, false);
+const refreshed = render([service], [{ ...barber, saleCount: 2, clockedIn: true }]);
+assert.ok(refreshed((node) => node.props.children === "Clocked in"));
 assert.equal(quantity(refreshed), 1);
 assert.equal(button(refreshed).disabled, false);
 for (const view of [
