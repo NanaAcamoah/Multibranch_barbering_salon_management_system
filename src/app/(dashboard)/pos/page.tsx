@@ -1,10 +1,14 @@
 import { randomUUID } from "node:crypto";
+import { Banknote, Scissors, Users } from "lucide-react";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/page-header";
+import { StatCard } from "@/components/shared/stat-card";
 import { getBranchContext } from "@/server/services/branches";
 import { getBranchCatalogue } from "@/server/services/catalogue";
 import { listAvailableBarbers } from "@/server/services/pos";
+import { getPosTotals } from "@/server/services/reports";
+import { formatPesewas } from "../dashboard/sales-report";
 import { PosForm } from "./pos-form";
 
 async function PointOfSale() {
@@ -19,18 +23,38 @@ async function PointOfSale() {
       </p>
     );
   }
-  const [barbers, services] = await Promise.all([
+  const [barbers, services, totals] = await Promise.all([
     listAvailableBarbers(selected.id),
     getBranchCatalogue(selected.id),
+    getPosTotals(selected.id),
   ]);
   return (
-    <PosForm
-      key={selected.id}
-      nextId={randomUUID()}
-      branch={selected}
-      barbers={barbers}
-      services={services}
-    />
+    <>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.4fr]" aria-live="polite">
+        <StatCard
+          label="Customers today"
+          value={totals.customers.toLocaleString("en-GH")}
+          icon={<Users className="size-5" />}
+        />
+        <StatCard
+          label="Services today"
+          value={totals.services.toLocaleString("en-GH")}
+          icon={<Scissors className="size-5" />}
+        />
+        <StatCard
+          label="Sales today"
+          value={formatPesewas(totals.revenue)}
+          icon={<Banknote className="size-5" />}
+        />
+      </div>
+      <PosForm
+        key={selected.id}
+        nextId={randomUUID()}
+        branch={selected}
+        barbers={barbers}
+        services={services}
+      />
+    </>
   );
 }
 

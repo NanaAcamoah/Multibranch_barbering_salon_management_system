@@ -91,7 +91,8 @@ const { getWorker, deleteWorker } = await import("./src/server/services/workers.
 const { listTransactions, getTransaction, voidSale, replaceSale } =
   await import("./src/server/services/transactions.ts");
 const { getBarberProfiles } = await import("./src/server/services/barbers.ts");
-const { getSalesSummary, getMyPerformance } = await import("./src/server/services/reports.ts");
+const { getSalesSummary, getMyPerformance, getPosTotals } =
+  await import("./src/server/services/reports.ts");
 const { listExpenses } = await import("./src/server/services/expenses.ts");
 const { saveExpense } = await import("./src/app/(dashboard)/expenses/actions.ts");
 const { saveDeduction } = await import("./src/app/(dashboard)/deductions/actions.ts");
@@ -330,6 +331,118 @@ async function verifyCatalogueDeletion(manager) {
   );
 }
 
+async function verifySalesBeforeClockIn(operator) {
+  account = owner;
+  const barber = await enroll("BARBER", false);
+  await query("update branch_memberships set started_at='2026-12-19T07:00Z' where user_id=$1", [
+    barber.id,
+  ]);
+  const [{ id: serviceId }] = await query(
+    "with category as (insert into service_categories(name) values ('Hair') returning id) insert into services(category_id,name,price_pesewas) select id,'Cut',3000 from category returning id",
+  );
+  const sale = {
+    submissionId: crypto.randomUUID(),
+    branchId: home,
+    barberId: barber.id,
+    items: [{ serviceId, serviceName: "Cut", quantity: 1, pricePesewas: 3000 }],
+    totalPesewas: 3000,
+  };
+  const provider = async () =>
+    (await listAvailableBarbers(home)).find((row) => row.id === barber.id);
+  const deductions = () =>
+    query("select amount_pesewas from barber_deductions where barber_id=$1", [barber.id]);
+  setSystemTime(new Date("2026-12-19T08:30Z"));
+  selected = other;
+  assert.deepEqual(await listAvailableBarbers(other), []);
+  assert.ok((await recordSale({ ...sale, branchId: other })).error);
+  selected = home;
+  account = operator;
+  assert.equal((await getBranchCatalogue(home))[0].id, serviceId);
+  assert.equal((await provider()).clockedIn, false);
+  const saved = await submitSale(sale);
+  assert.ok(saved.reference, saved.error);
+  assert.deepEqual(
+    await query("select id from attendance where user_id=$1 and day='2026-12-19'", [operator.id]),
+    [],
+  );
+  assert.equal((await provider()).saleCount, 1);
+  assert.deepEqual(await query("select id from attendance where user_id=$1", [barber.id]), []);
+  assert.deepEqual(await getPosTotals(home), { customers: 1, services: 1, revenue: 3000n });
+  assert.deepEqual(await deductions(), []);
+  assert.ok(!ids((await getSalesSummary()).active).includes(barber.id));
+
+  account = barber;
+  assert.equal(
+    await submitAttendance({
+      kind: "request",
+      branchId: home,
+      arrivedAt: "2026-12-19T08:10",
+      reason: "Missed clock-in",
+    }),
+    undefined,
+  );
+  account = owner;
+  assert.equal((await provider()).clockedIn, false);
+  assert.deepEqual(await deductions(), []);
+  setSystemTime(new Date("2026-12-19T10:00Z"));
+  const arrival = await arrivalId(barber.id);
+  assert.equal(await reviewAttendance(arrival, "APPROVED"), undefined);
+  assert.equal((await provider()).clockedIn, true);
+  assert.equal((await provider()).saleCount, 1);
+  account = operator;
+  assert.deepEqual(await submitSale(sale), saved);
+  assert.deepEqual(await deductions(), [{ amount_pesewas: 500 }]);
+  account = barber;
+  assert.equal(
+    await submitDeparture(arrival, { kind: "clock-out", latitude: 0, longitude: 0 }),
+    undefined,
+  );
+  account = owner;
+  assert.equal(await provider(), undefined);
+  assert.deepEqual(await getPosTotals(home), { customers: 1, services: 1, revenue: 3000n });
+  assert.ok((await recordSale({ ...sale, submissionId: crypto.randomUUID() })).error);
+
+  setSystemTime(new Date("2026-12-20T08:00Z"));
+  assert.deepEqual(await getPosTotals(home), { customers: 0, services: 0, revenue: 0n });
+  assert.equal((await provider()).clockedIn, false);
+  const cashier = await enroll("CASHIER", false);
+  await query("update branch_memberships set started_at='2026-12-20T07:00Z' where user_id=$1", [
+    cashier.id,
+  ]);
+  account = cashier;
+  assert.equal((await getBranchCatalogue(home))[0].id, serviceId);
+  assert.equal((await provider()).clockedIn, false);
+  assert.ok((await submitSale({ ...sale, submissionId: crypto.randomUUID() })).reference);
+  assert.deepEqual(await getPosTotals(home), { customers: 1, services: 1, revenue: 3000n });
+  assert.deepEqual(await query("select id from attendance where user_id=$1", [cashier.id]), []);
+  assert.deepEqual(
+    await query("select id from barber_deductions where barber_id=$1", [cashier.id]),
+    [],
+  );
+  await query(
+    "update branch_memberships set ended_at='2026-12-20T08:00Z', ended_by=$1 where user_id=$2",
+    [owner.id, cashier.id],
+  );
+  await assert.rejects(getBranchCatalogue(home), /redirect/);
+  assert.ok((await recordSale({ ...sale, submissionId: crypto.randomUUID() })).error);
+  console.log(
+    "Assigned managers and cashiers can use POS before clock-in. Revoked access is denied.",
+  );
+  account = barber;
+  assert.equal(await submitAttendance({ kind: "clock-in", latitude: 1, longitude: 1 }), undefined);
+  await scheduled.at(-1)();
+  assert.ok(signals.at(-1).channels.includes("private-branch-" + home));
+  assert.ok(signals.at(-1).channels.includes("private-branch-" + other));
+  account = owner;
+  assert.equal(await provider(), undefined);
+  assert.ok((await recordSale({ ...sale, submissionId: crypto.randomUUID() })).error);
+  selected = other;
+  assert.deepEqual(ids(await listAvailableBarbers(other)), [barber.id]);
+  console.log(
+    "Pre-clock-in sale, delayed approval, single deduction, checkout and branch rotation passed",
+  );
+}
+
 async function verifySales(manager, cashier, visitor) {
   account = owner;
   const [{ id: category }] = await query("select id from service_categories");
@@ -368,9 +481,9 @@ async function verifySales(manager, cashier, visitor) {
   await query("update attendance set departed_at=arrived_at where user_id=$1", [visitor.id]);
   await fail(another());
   await query("update attendance set departed_at=null where user_id=$1", [visitor.id]);
-  await query("update attendance set departed_at=arrived_at where user_id=$1", [cashier.id]);
+  await query("update users set status='SUSPENDED' where id=$1", [cashier.id]);
   await fail(another());
-  await query("update attendance set departed_at=null where user_id=$1", [cashier.id]);
+  await query("update users set status='ACTIVE' where id=$1", [cashier.id]);
   await query("update service_branch_settings set available=false where service_id=$1", [trim]);
   await fail(another());
   await query("update service_branch_settings set available=true where service_id=$1", [trim]);
@@ -390,6 +503,8 @@ async function verifySales(manager, cashier, visitor) {
   assert.deepEqual(first, { reference: "TXN-000001", totalPesewas: 11000 });
   assert.deepEqual(first, retry);
   assert.deepEqual(await recordSale({ ...sale, items: [...sale.items].reverse() }), first);
+  assert.deepEqual(await getPosTotals(home), { customers: 1, services: 4, revenue: 11000n });
+  await assert.rejects(getPosTotals(other), /redirect/);
   await fail({ ...sale, barberId: manager.id });
   await fail({ ...sale, items: [{ ...sale.items[0], quantity: 2 }, sale.items[1]] });
   account = owner;
@@ -520,6 +635,7 @@ async function verifyHistory(manager, cashier, visitor) {
   });
   assert.equal(attempts.filter((r) => r.id).length, 1);
   assert.equal((await listTransactions({ status: "VOIDED" })).rows.length, 1);
+  assert.deepEqual(await getPosTotals(home), { customers: 3, services: 12, revenue: 36000n });
   assert.equal((await query("select * from audit_logs where action='SALE_VOIDED'")).length, 1);
   setSystemTime(new Date("2026-12-19T00:00:00Z"));
   assert.ok((await voidSale(sale.id, "Previous day")).error);
@@ -587,6 +703,9 @@ async function verifyHistory(manager, cashier, visitor) {
   selected = home;
   const corrected = await getSalesSummary({ period: "yesterday" });
   assert.deepEqual(corrected.totals, { transactions: 3, services: 11, revenue: 32500n, voids: 2 });
+  setSystemTime(new Date("2026-12-18T09:00:00Z"));
+  assert.deepEqual(await getPosTotals(home), { customers: 3, services: 11, revenue: 32500n });
+  setSystemTime(new Date("2026-12-19T00:00:00Z"));
   assert.equal(corrected.barbers.find((row) => row.id === visitor.id).revenue, 21500n);
   await query(
     "insert into haircut_transactions (submission_id,operator_id,branch_id,barber_id,service_time,total_pesewas) select gen_random_uuid(),$1,$2,$3,'2026-12-18T09:00:00Z',3000 from generate_series(1,20)",
@@ -959,8 +1078,9 @@ try {
   await query("update branch_memberships set started_at='2026-12-01T00:00:00Z'");
   assert.equal((await getWorker(cashier.id)).managerBarber, false);
   assert.deepEqual(ids(await getBarberProfiles()), [manager.id]);
-  assert.deepEqual(await available(), []);
+  assert.deepEqual(await available(), [manager.id]);
   await save(manager, "edit", false);
+  assert.deepEqual(await available(), []);
   assert.deepEqual(ids(await getBarberProfiles()), []);
   assert.equal((await getWorker(manager.id)).employmentStartDate, "2026-12-01");
   assert.equal((await getWorker(manager.id)).managerBarber, false);
@@ -982,8 +1102,10 @@ try {
   account = visitor;
   assert.equal(await clockIn(), undefined);
   await assert.rejects(available(), /redirect/);
+  await assert.rejects(getPosTotals(home), /redirect/);
   account = manager;
-  await assert.rejects(available(), /redirect .*attendance/);
+  assert.deepEqual(await available(), [manager.id, visitor.id].sort());
+  assert.deepEqual(await getPosTotals(home), { customers: 0, services: 0, revenue: 0n });
   await assert.rejects(save(office, "edit", true), /Owner required/);
   assert.deepEqual(ids(await getBarberProfiles(true)), [manager.id]);
   assert.equal(await clockIn(), undefined);
@@ -1004,7 +1126,7 @@ try {
     }),
     undefined,
   );
-  await assert.rejects(available(), /redirect .*attendance/);
+  assert.deepEqual(await available(), [manager.id, visitor.id].sort());
   account = owner;
   assert.equal(await reviewAttendance(await arrivalId(cashier.id), "APPROVED"), undefined);
   const deductions = await query("select barber_id, amount_pesewas from barber_deductions");
@@ -1057,7 +1179,7 @@ try {
   assert.equal(await subscription("private-branch-" + home), 403);
   console.log("Private subscriptions, revocation, signal scope and rollback checks passed");
   console.log(
-    "Visiting barber, directory scope, operator attendance and assignment restrictions passed",
+    "Visiting barber, directory scope, pending cashier attendance and assignment restrictions passed",
   );
 
   account = owner;
@@ -1078,19 +1200,21 @@ try {
     }),
     undefined,
   );
-  await assert.rejects(available(), /redirect .*attendance/);
+  assert.deepEqual(await available(), []);
   assert.match(await clockIn(), /already exists/);
   account = owner;
   assert.deepEqual(await available(), []);
   await save(office, "edit", true);
   assert.deepEqual(await available(), [office.id]);
   setSystemTime(new Date("2026-12-19T00:00:00Z"));
-  assert.deepEqual(await available(), []);
+  assert.deepEqual(await available(), [manager.id, office.id].sort());
+  assert.ok((await listAvailableBarbers(home)).every((row) => !row.clockedIn));
   account = office;
-  await assert.rejects(available(), /redirect .*attendance/);
+  assert.deepEqual(await available(), [manager.id, office.id].sort());
   console.log(
     "Inactive accounts and branches, owner exemption, clock-out, duplicate check-in and midnight expiry passed",
   );
+  await verifySalesBeforeClockIn(office);
 } finally {
   setSystemTime();
   await client.end();

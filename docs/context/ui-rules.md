@@ -102,8 +102,9 @@ For money inputs, show currency, use decimal input mode, accept at most two deci
 
 ## 12. POS recording
 
-- Require a specific active branch. Cashiers and managers need a current assignment and confirmed open attendance there today. The Super Admin is exempt from attendance.
-- Choose one clocked-in barber or opted-in manager by photo, name and today’s sale count. Include visiting providers. Exclude closed visits and pending arrivals.
+- Require a specific active branch. Cashiers and managers need a current assignment there. The Super Admin can use any active branch. Opening the POS and recording sales do not require the operator to clock in.
+- Show today’s branch totals for customers, services and sales in GHS above barber selection. Count one customer per approved sale and sum service quantities separately. Use the same approved gross revenue as the dashboard.
+- Show active assigned barbers and opted-in managers without a status label until a confirmed arrival. Show **Clocked in** only at the confirmed branch, including for visitors. Exclude closed visits for the day. Keep the photo, name and today’s branch customer count for each barber visible.
 - Show searchable service cards with category filters, optional photos, fallback icons, branch prices and quantity controls. Use a bottom summary on phones. Exclude manual price changes, discounts, backdating, payment and receipt controls.
 - Confirm the barber, items and total before submission. Prevent duplicates. Reset for the next customer after success. Preserve the cart during live updates and ask for confirmation if prices change.
 

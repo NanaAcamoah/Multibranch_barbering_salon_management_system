@@ -36,6 +36,28 @@
 
 ## Documentation updates
 
+- Managers and cashiers can open the POS and record sales at their assigned active branches regardless of clock-in status. The server rechecks the operator’s assignment when saving. Barber selection, attendance and deductions are unchanged. Browser verification is pending.
+
+- Renamed the dashboard’s **Transactions** card to **Sales**. The approved sale count and revenue calculation are unchanged.
+
+- Added **Sales today** to the POS alongside customers and services. The amount uses the dashboard’s gross revenue calculation and GHS formatting for the selected branch and Ghana business day. Voided sales are excluded.
+
+- Restored **Transactions** alongside **Customers served** on the dashboard. Both cards show the approved sale count for the selected branch and period. POS and My performance are unchanged.
+
+- Added today’s customer and service totals above the POS barber list. The dashboard, barber cards and My performance label the approved transaction count as customers served. Each sale counts once, including sales with multiple services. Browser verification is pending.
+- Temporary-table checks confirmed one customer for a four-service sale after retry. Voids, replacements, branch restrictions, checkout and the Ghana midnight reset passed. Simulated live updates, lint, type checks, formatting and production build passed.
+
+- Shortened the POS sale review reminder to “You can record this sale now.” The dashboard and deduction rules are unchanged.
+
+- Removed the unconfirmed clock-in label from POS barber cards. The sale review reminder and recording rules are unchanged.
+
+- Replaced the category and service edit labels in **Services** with pencil icons. Each link names the item for screen readers and matches the adjacent delete button’s touch target.
+
+- POS now permits sales for active assigned barbers and opted-in managers before a confirmed arrival. A confirmed visit limits recording to that branch until clock-out or Ghana midnight. Operators still need their usual access. Sales leave attendance and lateness deductions unchanged. Offline clock-in and sync remain future work. Browser verification is pending.
+- Temporary-table tests verified that a sale at 8:30 am created no attendance or deduction. Approving an 8:10 am arrival at 10:00 am produced one GHS 5.00 deduction. Retrying the sale returned the original reference. Checkout, branch rotation and simulated live updates passed, including keeping the cart when a clock-in arrives during review.
+
+- Removed the Branch overview heading and the total, active and inactive branch cards from the Super Admin dashboard. The branch selector and sales reports are unchanged.
+
 - Fixed optional service photos. Blank file inputs pass Server Action validation, while deliberately selected empty images still show an error. The form omits the placeholder and its message. Services and POS retain the scissors fallback. Verified the multipart submission locally and passed temporary-table checks for creation without a photo, adding a photo, retaining it on edit and removing it. Browser verification is pending.
 
 - Applied migration 0021 to Neon development. Super Admins can permanently delete a service or a category and its services from **Services**. Temporary-table checks passed for sold services, populated and empty categories, branch settings, mock photo cleanup, manager denial, stale confirmations, repeat attempts, audit rollback and unchanged sale items. Browser verification is pending.

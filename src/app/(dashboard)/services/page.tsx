@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Scissors } from "lucide-react";
+import { Pencil, Scissors } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -149,9 +149,18 @@ async function Catalogue({ searchParams }: { searchParams: SearchParams }) {
                 <Status active={category.active} />
               </div>
               <div className="flex items-center gap-1">
-                <Button asChild variant="outline" className="min-h-11">
-                  <Link href={"/services?category=" + category.id}>
-                    Edit category<span className="sr-only"> {category.name}</span>
+                <Button
+                  asChild
+                  variant="ghost"
+                  size="icon"
+                  className="size-11"
+                  title="Edit category"
+                >
+                  <Link
+                    href={"/services?category=" + category.id}
+                    aria-label={`Edit category ${category.name}`}
+                  >
+                    <Pencil aria-hidden="true" />
                   </Link>
                 </Button>
                 <DeleteCatalogueItem
@@ -213,9 +222,18 @@ async function Catalogue({ searchParams }: { searchParams: SearchParams }) {
                     {currency.format(item.pricePesewas / 100)}
                   </span>
                   <div className="col-start-3 row-start-1 flex items-center gap-1 sm:col-start-4">
-                    <Button asChild variant="ghost" className="min-h-11">
-                      <Link href={"/services?service=" + item.id}>
-                        Edit<span className="sr-only"> {item.name}</span>
+                    <Button
+                      asChild
+                      variant="ghost"
+                      size="icon"
+                      className="size-11"
+                      title="Edit service"
+                    >
+                      <Link
+                        href={"/services?service=" + item.id}
+                        aria-label={`Edit service ${item.name}`}
+                      >
+                        <Pencil aria-hidden="true" />
                       </Link>
                     </Button>
                     <DeleteCatalogueItem
