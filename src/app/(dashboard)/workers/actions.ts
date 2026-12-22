@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { issueWorkerAccessCode } from "@/server/services/worker-access";
 import {
+  deactivateWorker,
   deleteWorker,
   editWorker,
   enrollWorker,
@@ -161,10 +162,30 @@ export async function saveWorker(
   redirect(query ? `/workers/${id}?${query}` : `/workers/${id}`);
 }
 
+export async function deactivateStaffMember(id: string): Promise<WorkerFormState> {
+  const result = await deactivateWorker(id);
+  if (result === "not-found") {
+    return { error: "This staff member is no longer available. Refresh the staff list." };
+  }
+  if (result !== "deactivated")
+    return { error: "Could not deactivate this staff member. Try again." };
+  revalidatePath("/workers");
+  revalidatePath("/barbers");
+  revalidatePath(`/workers/${id}`);
+  revalidatePath(`/workers/${id}/edit`);
+  revalidatePath("/dashboard");
+  revalidatePath("/pos");
+  revalidatePath("/deductions");
+  return {};
+}
+
 export async function removeWorker(id: string): Promise<WorkerFormState> {
   const result = await deleteWorker(id);
   if (result === "related-records") {
-    return { error: "This staff member is linked to other records and cannot be deleted." };
+    return {
+      error:
+        "Linked records prevent deletion. Close this dialog and choose Deactivate to block access and keep the history.",
+    };
   }
   if (result !== "deleted") return { error: "Could not delete this staff member. Try again." };
   revalidatePath("/workers");

@@ -1,4 +1,5 @@
 ﻿import { Suspense } from "react";
+import Link from "next/link";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -69,7 +70,14 @@ function AttendanceTimes({ entry, today }: { entry: Entry; today: string }) {
         Clocked in at {arrival}
         {entry.status === "APPROVED" && " · Correction approved"}
       </p>
-      {entry.deduction?.startTime && entry.deduction.ratePesewas !== null ? (
+      {entry.deduction?.voidedAt ? (
+        <p className="text-muted-foreground">
+          Late arrival · Original deduction voided.{" "}
+          <Link className="underline" href={`/deductions?from=${entry.day}&to=${entry.day}`}>
+            View deductions
+          </Link>
+        </p>
+      ) : entry.deduction?.startTime && entry.deduction.ratePesewas !== null ? (
         <p className="text-negative tabular-nums">
           Late arrival · Shift starts at{" "}
           {arrivalTime.format(entry.deduction.startTime).toLowerCase()} ·{" "}

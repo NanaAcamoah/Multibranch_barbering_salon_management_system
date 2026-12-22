@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import Form from "next/form";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +29,12 @@ function workerLabel(worker: { name: string; initials: string; number: number })
   return worker.name + " · " + formatWorkerId(worker.initials, worker.number);
 }
 
+const changeTime = new Intl.DateTimeFormat("en-GH", {
+  timeZone: "Africa/Accra",
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
 async function Deductions({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   if (params.new === "1") {
@@ -45,7 +52,7 @@ async function Deductions({ searchParams }: { searchParams: SearchParams }) {
         {workers.length ? (
           <DeductionForm
             key={initialWorker ?? "new"}
-            id={randomUUID()}
+            action={{ kind: "create", id: randomUUID() }}
             workers={workers}
             initialWorker={initialWorker}
           />
@@ -64,6 +71,66 @@ async function Deductions({ searchParams }: { searchParams: SearchParams }) {
   for (const key of ["worker", "from", "to", "page"] as const) {
     const value = params[key];
     if (typeof value === "string" && value && value !== "all") filters[key] = value.slice(0, 100);
+  }
+  const editId = params.correct ?? params.void;
+  if (editId !== undefined) {
+    if (
+      typeof editId !== "string" ||
+      !editId ||
+      (params.correct !== undefined && params.void !== undefined)
+    )
+      notFound();
+    const { owner, rows } = await listDeductions({}, editId);
+    if (!owner) notFound();
+    const original = rows[0];
+    const back = "/deductions?" + new URLSearchParams(filters);
+    const voiding = params.void !== undefined;
+    if (!original)
+      return (
+        <div className="space-y-4">
+          <PageHeader title="Deduction unavailable" />
+          <p>This entry may have been corrected or voided already.</p>
+          <Button asChild>
+            <Link href={back}>Back to deductions</Link>
+          </Button>
+        </div>
+      );
+    const label = workerLabel(original.worker);
+    const date = reportDate(original.effectiveDate);
+    return (
+      <div className="mx-auto max-w-2xl space-y-6">
+        <PageHeader title={voiding ? "Void deduction" : "Correct deduction"} />
+        <div className="space-y-1 text-sm wrap-anywhere">
+          <p className="font-semibold">
+            {label} · {date}
+          </p>
+          <p>
+            {money(original.amountPesewas)} · {original.reason}
+          </p>
+          <p className="text-muted-foreground">
+            {voiding
+              ? "This removes the amount from the total and keeps the original in history."
+              : "The replacement keeps the same staff member and date. The original stays in history."}
+            {original.minutesLate !== null ? " Attendance will stay unchanged." : null}
+          </p>
+        </div>
+        <DeductionForm
+          key={editId + (voiding ? "void" : "correct")}
+          action={
+            voiding
+              ? { kind: "void", originalId: editId }
+              : { kind: "correct", originalId: editId, id: randomUUID() }
+          }
+          back={back}
+          original={{
+            label,
+            date,
+            amount: (original.amountPesewas / 100).toFixed(2),
+            reason: original.reason,
+          }}
+        />
+      </div>
+    );
   }
   const { owner, workers, rows, page, hasNext, invalidDates, total } =
     await listDeductions(filters);
@@ -89,9 +156,13 @@ async function Deductions({ searchParams }: { searchParams: SearchParams }) {
           ) : null
         }
       />
-      {owner && params.saved === "1" ? (
+      {owner && (params.saved === "1" || params.saved === "correct" || params.saved === "void") ? (
         <p role="status" className="text-status-success-fg text-sm">
-          Deduction recorded.
+          {params.saved === "void"
+            ? "Deduction voided."
+            : params.saved === "correct"
+              ? "Deduction corrected."
+              : "Deduction recorded."}
         </p>
       ) : null}
       <Form
@@ -164,20 +235,68 @@ async function Deductions({ searchParams }: { searchParams: SearchParams }) {
                   {owner ? <p className="font-semibold">{workerLabel(row.worker)}</p> : null}
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="secondary">
-                      {row.minutesLate === null ? "Manual" : "Automatic"}
+                      {row.replacesId
+                        ? "Replacement"
+                        : row.minutesLate === null
+                          ? "Manual"
+                          : "Automatic"}
                     </Badge>
+                    {row.voidedAt ? (
+                      <Badge variant="outline">
+                        {row.replacementAmount !== null ? "Corrected" : "Voided"}
+                      </Badge>
+                    ) : null}
                     <span className="text-muted-foreground">{reportDate(row.effectiveDate)}</span>
                   </div>
                   <p className="whitespace-pre-wrap">{row.reason}</p>
+                  {row.voidedAt ? (
+                    <div className="text-muted-foreground space-y-1">
+                      <p>
+                        {row.replacementAmount !== null
+                          ? "Replaced with " + money(row.replacementAmount)
+                          : "Voided"}{" "}
+                        by Super Admin · {changeTime.format(row.voidedAt)}
+                      </p>
+                      <p className="whitespace-pre-wrap">{row.voidReason}</p>
+                    </div>
+                  ) : null}
                   {row.minutesLate !== null && row.ratePesewas !== null ? (
                     <p className="text-muted-foreground tabular-nums">
                       {row.minutesLate} min × {money(row.ratePesewas)}
                     </p>
                   ) : null}
                 </div>
-                <span className="text-negative font-semibold tabular-nums">
-                  −{money(row.amountPesewas)}
-                </span>
+                <div className="flex flex-wrap items-center gap-3">
+                  {row.voidedAt ? (
+                    <del className="text-muted-foreground tabular-nums">
+                      {money(row.amountPesewas)}
+                    </del>
+                  ) : (
+                    <span className="text-negative font-semibold tabular-nums">
+                      −{money(row.amountPesewas)}
+                    </span>
+                  )}
+                  {owner && !row.voidedAt ? (
+                    <>
+                      <Button asChild variant="outline" className="min-h-11">
+                        <Link
+                          href={pageUrl(page) + "&correct=" + row.id}
+                          aria-label={`Correct ${money(row.amountPesewas)} deduction for ${row.worker.name}`}
+                        >
+                          Correct
+                        </Link>
+                      </Button>
+                      <Button asChild variant="outline" className="min-h-11">
+                        <Link
+                          href={pageUrl(page) + "&void=" + row.id}
+                          aria-label={`Void ${money(row.amountPesewas)} deduction for ${row.worker.name}`}
+                        >
+                          Void
+                        </Link>
+                      </Button>
+                    </>
+                  ) : null}
+                </div>
               </li>
             ))}
           </ul>

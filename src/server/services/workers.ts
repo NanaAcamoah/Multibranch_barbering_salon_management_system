@@ -347,6 +347,60 @@ export async function editWorker(values: {
   }
 }
 
+export async function deactivateWorker(id: string) {
+  const { id: actorId } = await requireSuperAdmin();
+  if (typeof id !== "string" || !uuidPattern.test(id) || id === actorId) return "not-found";
+
+  const { db } = await import("@/db");
+  return db
+    .transaction(async (tx) => {
+      const [actor] = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(
+          and(eq(users.id, actorId), eq(users.role, "SUPER_ADMIN"), eq(users.status, "ACTIVE")),
+        )
+        .for("share");
+      if (!actor) return "save-failed";
+      const worker = await lockWorker(tx, id);
+      if (!worker) return "not-found";
+
+      const timestamp = await assignmentChangeTime(tx);
+      await tx
+        .update(users)
+        .set({ status: "INACTIVE", updatedAt: timestamp })
+        .where(eq(users.id, id));
+      await tx
+        .update(workerProfiles)
+        .set({ accessCodeHash: null, accessCodeExpiresAt: null })
+        .where(eq(workerProfiles.userId, id));
+      const ended = await tx
+        .update(branchMemberships)
+        .set({ endedAt: timestamp, endedBy: actor.id })
+        .where(and(eq(branchMemberships.userId, id), isNull(branchMemberships.endedAt)))
+        .returning({ branchId: branchMemberships.branchId });
+      const branchIds = ended.map((row) => row.branchId);
+      await tx.insert(auditLogs).values({
+        actorId: actor.id,
+        action: "WORKER_DEACTIVATED",
+        entityType: "WORKER",
+        entityId: id,
+        previousValues: { status: worker.status, branchIds },
+        newValues: { status: "INACTIVE", branchIds: [] },
+      });
+      return { branchIds };
+    })
+    .then((result) => {
+      if (typeof result === "string") return result;
+      notifyChange({ workerId: id, branchIds: result.branchIds });
+      return "deactivated" as const;
+    })
+    .catch(() => {
+      console.error("Could not deactivate the worker.");
+      return "save-failed";
+    });
+}
+
 export async function deleteWorker(id: string) {
   const { id: actorId } = await requireSuperAdmin();
   if (!uuidPattern.test(id)) return "delete-failed";

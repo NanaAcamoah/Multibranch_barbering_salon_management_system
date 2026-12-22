@@ -77,6 +77,8 @@ Only the Super Admin can enroll a worker. The Super Admin enters the worker's fu
 
 The Super Admin can view and edit workers from the directory. Deleting a worker permanently removes their local account, profile and branch assignments. The audit log retains the deletion event. A worker referenced by other records cannot be deleted while those references exist.
 
+The Super Admin can deactivate a staff member to block access to protected features, end all current branch assignments and remove the person from active staff lists. Deactivation preserves the profile, Staff ID, attendance, sales, expenses, deductions and audit history.
+
 The Super Admin can add a guarantor during enrollment or later from Edit worker. A guarantor requires a full name and phone number. The Super Admin can view both on the worker profile and clear both to remove the contact.
 
 Account statuses are `PENDING`, `ACTIVE`, `REJECTED`, `SUSPENDED` and `INACTIVE`. Record which Super Admin enrolled the worker and when. Save the enrollment and initial assignments together.
