@@ -84,10 +84,12 @@ mock.module("uploadthing/server", () => ({
 const { removeCatalogueItem, saveCatalogueItem } =
   await import("./src/app/(dashboard)/services/actions.ts");
 const { getBranchCatalogue, getCatalogue } = await import("./src/server/services/catalogue.ts");
-const { saveWorker } = await import("./src/app/(dashboard)/workers/actions.ts");
+const { saveWorker, deactivateStaffMember, removeWorker } =
+  await import("./src/app/(dashboard)/workers/actions.ts");
 const { formatWorkerId, normalizeWorkerId } =
   await import("./src/app/(dashboard)/workers/worker-id.ts");
-const { getWorker, deleteWorker } = await import("./src/server/services/workers.ts");
+const { getWorker, deleteWorker, listWorkers, updateWorkerBranches } =
+  await import("./src/server/services/workers.ts");
 const { listTransactions, getTransaction, voidSale, replaceSale } =
   await import("./src/server/services/transactions.ts");
 const { getBarberProfiles } = await import("./src/server/services/barbers.ts");
@@ -110,7 +112,7 @@ async function subscription(channel, socket = "123.456") {
   );
   return response.status;
 }
-const { submitAttendance, submitDeparture, reviewAttendance } =
+const { submitAttendance, submitDeparture, reviewAttendance, getAttendancePage } =
   await import("./src/server/services/attendance.ts");
 const ids = (rows) => rows.map(({ id }) => id).sort();
 const available = async () => ids(await listAvailableBarbers(home));
@@ -441,6 +443,83 @@ async function verifySalesBeforeClockIn(operator) {
   console.log(
     "Pre-clock-in sale, delayed approval, single deduction, checkout and branch rotation passed",
   );
+  await verifyStaffDeactivation(barber, operator);
+}
+
+async function verifyStaffDeactivation(barber, operator) {
+  const { id } = barber;
+  account = operator;
+  await assert.rejects(deactivateStaffMember(id), /Owner required/);
+  account = owner;
+  assert.ok((await deactivateStaffMember(owner.id)).error);
+  assert.ok((await deactivateStaffMember("invalid")).error);
+  assert.match((await removeWorker(id)).error, /Deactivate/);
+  assert.equal(await updateWorkerBranches(id, [home], [home, other]), "saved");
+  await query(
+    "update worker_profiles set access_code_hash='test', access_code_expires_at=now() where user_id=$1",
+    [id],
+  );
+  const history = () =>
+    query(
+      `select (select count(*) from attendance where user_id=$1) as attendance,
+            (select count(*) from haircut_transactions where barber_id=$1) as sales,
+            (select count(*) from barber_deductions where barber_id=$1) as deductions`,
+      [id],
+    );
+  const records = await history();
+  assert.ok(Object.values(records[0]).every((count) => Number(count) > 0));
+  const before = scheduled.length;
+  await query(
+    "alter table audit_logs add constraint block_deactivation check (action <> 'WORKER_DEACTIVATED') not valid",
+  );
+  assert.ok((await deactivateStaffMember(id)).error);
+  await query("alter table audit_logs drop constraint block_deactivation");
+  assert.equal(scheduled.length, before);
+  const active = await getWorker(id);
+  assert.equal(active.status, "ACTIVE");
+  assert.equal(active.branchIds.length, 2);
+
+  assert.deepEqual(await deactivateStaffMember(id), {});
+  assert.ok((await deactivateStaffMember(id)).error);
+  assert.equal(scheduled.length, before + 1);
+  await scheduled.at(-1)();
+  const { channels } = signals.at(-1);
+  assert.ok(channels.includes("private-account-" + id));
+  assert.ok(channels.includes("private-branch-" + home));
+  assert.ok(channels.includes("private-branch-" + other));
+  assert.equal(await getWorker(id), undefined);
+  assert.ok(!ids(await listWorkers()).includes(id));
+  assert.ok(!ids(await listAvailableBarbers(other)).includes(id));
+  selected = undefined;
+  assert.ok(!ids(await getBarberProfiles()).includes(id));
+  assert.deepEqual(await history(), records);
+  assert.deepEqual(
+    await query(
+      "select status, access_code_hash, access_code_expires_at from users join worker_profiles on user_id=users.id where users.id=$1",
+      [id],
+    ),
+    [{ status: "INACTIVE", access_code_hash: null, access_code_expires_at: null }],
+  );
+  const memberships = await query(
+    "select ended_by, ended_at from branch_memberships where user_id=$1",
+    [id],
+  );
+  assert.equal(memberships.length, 2);
+  assert.ok(memberships.every((row) => row.ended_by === owner.id && row.ended_at));
+  const events = await query(
+    "select actor_id, previous_values, new_values from audit_logs where entity_id=$1 and action='WORKER_DEACTIVATED'",
+    [id],
+  );
+  assert.equal(events.length, 1);
+  assert.equal(events[0].actor_id, owner.id);
+  assert.deepEqual(events[0].previous_values.branchIds.sort(), [home, other].sort());
+  assert.deepEqual(events[0].new_values, { status: "INACTIVE", branchIds: [] });
+  const unlinked = await enroll("CASHIER", false);
+  assert.deepEqual(await removeWorker(unlinked.id), {});
+  assert.deepEqual(await query("select id from users where id=$1", [unlinked.id]), []);
+  console.log(
+    "Staff deactivation, permissions, rollback, access codes, branch closures, preserved history and unlinked deletion passed",
+  );
 }
 
 async function verifySales(manager, cashier, visitor) {
@@ -730,7 +809,7 @@ async function verifyDeductions(workers) {
   data.set("amount", "10.05");
   data.set("reason", "  Damaged equipment  ");
   data.set("workerId", barber.id);
-  const save = (id = crypto.randomUUID()) => saveDeduction(id, data);
+  const save = (id = crypto.randomUUID()) => saveDeduction({ kind: "create", id }, data);
   for (const worker of workers) {
     account = worker;
     await assert.rejects(save(), /Owner required/);
@@ -801,6 +880,7 @@ async function verifyDeductions(workers) {
   assert.equal((await listDeductions({ to: "2026-12-17" })).rows.length, 0);
   assert.ok((await listDeductions({ from: "2026-02-30" })).invalidDates);
   assert.equal((await listDeductions()).rows.length, workers.length * 2);
+  await verifyDeductionChanges(workers);
   const after = await getSalesSummary();
   assert.deepEqual(after.totals, totals);
   assert.deepEqual(after.operations, operations);
@@ -811,6 +891,114 @@ async function verifyDeductions(workers) {
   selected = home;
   console.log(
     "Manual deductions for all roles, mixed history, privacy, audit rollback, retries and unchanged financial reports passed",
+  );
+}
+
+async function verifyDeductionChanges(workers) {
+  const [manager, cashier] = workers;
+  const history = () =>
+    listDeductions({ worker: cashier.id, from: "2026-12-18", to: "2026-12-18" });
+  const { rows } = await history();
+  const manual = rows.find((row) => row.minutesLate === null);
+  const automatic = rows.find((row) => row.minutesLate === 10);
+  const attendanceCharge = async () =>
+    (await getAttendancePage()).own.find((row) => row.day === automatic.effectiveDate).deduction;
+  account = cashier;
+  assert.equal((await attendanceCharge()).amountPesewas, 500);
+  assert.equal((await attendanceCharge()).voidedAt, null);
+  const change = new FormData();
+  change.set("workerId", manager.id);
+  change.set("amount", "2.25");
+  change.set("reason", "Adjusted lateness");
+  change.set("changeReason", "  Approved adjustment  ");
+  const id = crypto.randomUUID();
+  const correct = () => saveDeduction({ kind: "correct", id, originalId: automatic.id }, change);
+  const cancel = (originalId) => saveDeduction({ kind: "void", originalId }, change);
+  for (const worker of workers) {
+    account = worker;
+    await assert.rejects(correct(), /Owner required/);
+    await assert.rejects(cancel(manual.id), /Owner required/);
+    assert.equal((await listDeductions({}, automatic.id)).rows.length, 0);
+  }
+  account = owner;
+  change.set("changeReason", "   ");
+  assert.ok((await correct()).fieldErrors.changeReason);
+  assert.ok((await cancel(manual.id)).fieldErrors.changeReason);
+  change.set("changeReason", "  Approved adjustment  ");
+  change.set("amount", "0");
+  assert.ok((await correct()).fieldErrors.amount);
+  change.set("amount", "5.00");
+  change.set("reason", automatic.reason);
+  assert.ok((await correct()).error);
+  change.set("amount", "2.25");
+  change.set("reason", "Adjusted lateness");
+  await query(
+    "alter table audit_logs add constraint block_correction check (action <> 'DEDUCTION_CORRECTED') not valid",
+  );
+  const before = scheduled.length;
+  assert.ok((await correct()).error);
+  assert.equal(scheduled.length, before);
+  await query("alter table audit_logs drop constraint block_correction");
+  assert.deepEqual((await history()).rows, rows);
+  assert.equal((await listDeductions({}, automatic.id)).rows.length, 1);
+  setSystemTime(new Date("2026-12-19T09:00:00Z"));
+  await assert.rejects(correct(), {
+    message: "redirect /deductions?saved=correct&worker=" + cashier.id,
+  });
+  assert.ok((await correct()).error);
+  assert.ok((await cancel(automatic.id)).error);
+  assert.equal((await listDeductions({}, automatic.id)).rows.length, 0);
+  account = cashier;
+  const corrected = await history();
+  assert.equal(corrected.total, 1230n);
+  assert.equal(corrected.rows.length, 3);
+  const original = corrected.rows.find((row) => row.id === automatic.id);
+  assert.equal(original.amountPesewas, 500);
+  assert.equal(original.minutesLate, 10);
+  assert.equal(original.voidReason, "Approved adjustment");
+  assert.equal(original.replacementAmount, 225);
+  const replacement = corrected.rows.find((row) => row.id === id);
+  assert.equal(replacement.replacesId, automatic.id);
+  assert.equal(replacement.worker.id, cashier.id);
+  assert.equal(replacement.reason, "Adjusted lateness");
+  assert.equal(replacement.effectiveDate, automatic.effectiveDate);
+  assert.ok((await attendanceCharge()).voidedAt);
+  account = owner;
+  const [event] = await query(
+    "select actor_id, previous_values, new_values from audit_logs where entity_id=$1 and action='DEDUCTION_VOIDED'",
+    [automatic.id],
+  );
+  assert.equal(event.actor_id, owner.id);
+  assert.equal(event.previous_values.amountPesewas, 500);
+  assert.equal(event.new_values.replacementId, id);
+  assert.equal(event.new_values.voidReason, "Approved adjustment");
+  assert.ok(event.new_values.voidedAt);
+  change.set("changeReason", "Waived");
+  for (const target of [manual.id, id]) {
+    await assert.rejects(cancel(target), {
+      message: "redirect /deductions?saved=void&worker=" + cashier.id,
+    });
+    assert.ok((await cancel(target)).error);
+  }
+  account = cashier;
+  const cancelled = await history();
+  assert.equal(cancelled.total, 0n);
+  assert.ok(cancelled.rows.every((row) => row.voidedAt));
+  assert.equal(cancelled.rows.find((row) => row.id === manual.id).voidReason, "Waived");
+  account = owner;
+  const managerHistory = () => listDeductions({ worker: manager.id });
+  const originalManual = (await managerHistory()).rows.find((row) => row.minutesLate === null);
+  const correction = { kind: "correct", originalId: originalManual.id, id: crypto.randomUUID() };
+  change.set("reason", originalManual.reason);
+  change.set("changeReason", "Incorrect amount");
+  change.set("amount", "7.50");
+  await assert.rejects(saveDeduction(correction, change), {
+    message: "redirect /deductions?saved=correct&worker=" + manager.id,
+  });
+  assert.equal((await managerHistory()).total, 3750n);
+  setSystemTime(new Date("2026-12-18T09:00:00Z"));
+  console.log(
+    "Deduction corrections, voids, stale submissions, privacy, original dates, zero totals and audit rollback passed",
   );
 }
 

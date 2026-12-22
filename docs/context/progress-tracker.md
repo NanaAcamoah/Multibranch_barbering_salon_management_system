@@ -1,8 +1,8 @@
 # Project progress tracker
 
-**Current phase:** Phase 5. Manual and automatic staff deductions are implemented. The user confirmed Expenses, the dashboard and deductions work. Live Pusher verification remains pending.
+**Current phase:** Phase 5 implementation is complete. Phase 6 covers role-specific dashboards and reporting.
 
-**Pending verification:** Check the Staff sidebar link, enrollment and Staff ID sign-in on desktop and mobile.
+**Pending verification:** Confirm deduction voids in the browser as the Super Admin and affected worker. The Staff sidebar link and Live Cameras placeholder also await browser confirmation.
 
 ## Setup
 
@@ -20,21 +20,32 @@
 
 ## MVP implementation
 
-| Milestone                                                                        | Status                                                                                                     |
-| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Authentication, Super Admin bootstrap and authorization                          | Development bootstrap and dashboard access verified                                                        |
-| Branch management and switching                                                  | Owner, manager and barber switching implemented. User confirmed switching works in the browser.            |
-| Worker and barber enrollment by the Super Admin                                  | Staff ID sign-in and two-step activation work in development. Only the Super Admin enrolls workers.        |
-| Barber profiles and multi-branch assignments                                     | Automatic profiles, scoped directory, optional employment start dates and assignment history implemented.  |
-| Attendance                                                                       | GPS clock-in and clock-out, missed punches and reviews implemented. On-site phone verification pending.    |
-| [Phase 4 POS, service catalogue, sales and reports](../../plan/feature-pos-1.md) | Slices 4.1 through 4.6 implemented. Live Pusher delivery needs verification on mobile and desktop.         |
-| Revenue, expenses and operational profit/loss                                    | Approved revenue, expenses, profit or loss and margin on the owner and manager dashboards.                 |
-| Staff deductions and personal history                                            | The Super Admin can record manual deductions. All workers can view their own automatic and manual entries. |
-| Role-specific dashboards and reporting                                           | The user confirmed the sales dashboard and My performance work.                                            |
-| Audit logging, security verification and automated tests                         | Branch, worker and attendance changes audited. Full review and automated suite pending.                    |
-| Production release                                                               | Not started                                                                                                |
+| Milestone                                                                        | Status                                                                                                    |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Authentication, Super Admin bootstrap and authorization                          | Development bootstrap and dashboard access verified                                                       |
+| Branch management and switching                                                  | Owner, manager and barber switching implemented. User confirmed switching works in the browser.           |
+| Worker and barber enrollment by the Super Admin                                  | The user verified staff enrollment and Staff ID sign-in on mobile and desktop.                            |
+| Barber profiles and multi-branch assignments                                     | Automatic profiles, scoped directory, optional employment start dates and assignment history implemented. |
+| Attendance                                                                       | The user verified GPS attendance. Clock-in, clock-out, missed punches and reviews are implemented.        |
+| [Phase 4 POS, service catalogue, sales and reports](../../plan/feature-pos-1.md) | Slices 4.1 through 4.6 implemented. The user verified live Pusher updates.                                |
+| Revenue, expenses and operational profit/loss                                    | Approved revenue, expenses, profit or loss and margin on the owner and manager dashboards.                |
+| Staff deductions and personal history                                            | The Super Admin can record, correct and void deductions. Workers see their own history and active totals. |
+| Role-specific dashboards and reporting                                           | The user confirmed the sales dashboard and My performance work.                                           |
+| Audit logging, security verification and automated tests                         | Branch, worker and attendance changes audited. Full review and automated suite pending.                   |
+| Production release                                                               | Not started                                                                                               |
 
 ## Documentation updates
+
+- Formatted the Drizzle journal and migration 0022 snapshot for CI. Both files retain the same JSON data.
+- The user verified deduction corrections, live Pusher updates, GPS attendance, and staff enrollment and Staff ID sign-in on mobile and desktop.
+
+- Added a Super Admin-only **Live Cameras** sidebar link and “Coming up soon” page. Camera integration is on hold. Browser verification is pending.
+
+- Added **Deactivate** to the Super Admin’s Staff quick actions. It removes the staff member from active lists, blocks access to protected features, clears outstanding access codes and ends open branch assignments. The profile, Staff ID and operational history remain available for reports and audits. Permanent deletion still requires an unlinked account. The user confirmed staff deactivation works in the browser.
+- Temporary-table checks in `verify-pos.mjs` passed for Super Admin permissions, two branch assignments, audit rollback, repeated submissions, access code removal, directory and POS visibility, preserved sales, attendance and deductions, and permanent deletion of an unlinked account.
+
+- Applied migration 0022 to Neon development. The Super Admin can correct or void automatic and manual deductions with a required explanation. Corrections keep the worker and date and link the replacement to the original. History excludes cancelled amounts from totals. Attendance retains the original arrival and links to the deduction history. The user verified corrections. Browser confirmation of voids is pending.
+- Temporary-table checks in `verify-pos.mjs` and `verify-clock-out.mjs` covered permissions, stale submissions, audit rollback, original dates, zero totals, attendance visibility and unchanged branch and consolidated financial reports.
 
 - Managers and cashiers can open the POS and record sales at their assigned active branches regardless of clock-in status. The server rechecks the operator’s assignment when saving. Barber selection, attendance and deductions are unchanged. Browser verification is pending.
 

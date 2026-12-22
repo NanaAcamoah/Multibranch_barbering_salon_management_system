@@ -421,11 +421,27 @@ export const barberDeductions = pgTable(
     minutesLate: integer("minutes_late"),
     ratePesewas: integer("rate_pesewas"),
     amountPesewas: integer("amount_pesewas").notNull(),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedBy: uuid("voided_by").references(() => users.id),
+    voidReason: text("void_reason"),
+    replacesId: uuid("replaces_id")
+      .unique()
+      .references((): AnyPgColumn => barberDeductions.id),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     index("barber_deductions_barber_date_idx").on(table.workerId, table.effectiveDate),
     check("barber_deductions_reason_required", sql`btrim(${table.reason}) <> ''`),
+    check(
+      "barber_deductions_replacement",
+      sql`${table.replacesId} IS NULL OR (${table.id} <> ${table.replacesId} AND ${table.recordedBy} IS NOT NULL)`,
+    ),
+    check(
+      "barber_deductions_void_details",
+      sql`
+      (${table.voidedAt} IS NULL AND ${table.voidedBy} IS NULL AND ${table.voidReason} IS NULL)
+      OR (${table.voidedAt} IS NOT NULL AND ${table.voidedBy} IS NOT NULL AND nullif(btrim(${table.voidReason}), '') IS NOT NULL)`,
+    ),
     check(
       "barber_deductions_source",
       sql`

@@ -35,6 +35,8 @@ Component inventory for the Multi-Branch Barbering Management System. Maintain t
 
 ## Reusable application patterns
 
+The Super Admin’s **Live Cameras** sidebar link opens `/cameras` with a matching breadcrumb, a CCTV icon and “Coming up soon”.
+
 | Component   | Purpose                                                           | Status                                                                   |
 | ----------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | AppSidebar  | Role-based collapsible navigation                                 | Used across dashboard and branch pages.                                  |
@@ -51,7 +53,9 @@ Record the reason an existing primitive cannot satisfy a requirement before intr
 
 ## Maintenance
 
+- Formatting the metadata for migration 0022 left the deduction controls and history unchanged.
 - **Deductions** shows a filtered total and paginated history with Manual and Automatic labels. Each worker sees their own amounts, reasons and dates. The Super Admin can filter by staff member or open **Add deduction** here or on an active worker’s profile. Review the staff member, GHS amount and required reason in AlertDialog before recording. Manual entries take effect today in Ghana.
+- **Correct** and **Void** open the deduction form for a Super Admin. Confirm the staff member, date, original amount, change and required explanation in AlertDialog. Both histories mark corrected and voided entries, strike through their amounts and show the time and explanation. Only active entries count toward the filtered total. Attendance links to the day’s deductions when the original lateness charge was voided.
 
 - **Attendance** shows barbers, branch managers and cashiers “Your shift starts at 8:00 am” and the GHS 0.50 rate before clock-in. Today’s attendance and Recent attendance show the confirmed arrival, start time, minutes late, rate and deduction. The Super Admin can see the same breakdown in Daily attendance. Managers see their own deductions only.
 
@@ -101,6 +105,7 @@ Record the reason an existing primitive cannot satisfy a requirement before intr
 - Super Admins use **Staff** → **Enroll staff** for all roles. Each person appears once with a photo, name, Staff ID, role and buttons to view, edit or delete their profile. The delete button uses AlertDialog to confirm permanent removal of the local account, profile and branch assignments.
 - Enrollment and editing start with a circular avatar preview and a photo button for JPEG, PNG, or WebP images up to 5 MB. The form explains that anyone with the photo link can view it. The detail page shows the avatar, Staff ID and current assignments. Changes to branch assignments are made on the edit page. See the [UploadThing setup](library-docs.md#uploadthing) for storage settings.
 - Enrollment accepts an optional photo, surfaces save errors above the form, and opens the saved profile with a success message and Staff ID. A failed photo upload can be retried or skipped without re-entering the worker's details.
+- **Staff** has separate **Deactivate** (person-minus) and **Delete** (trash) actions. Each opens its own AlertDialog. Deactivation blocks app access and ends current assignments while keeping history. When linked records prevent deletion, the error directs the Super Admin to Deactivate.
 - Enrollment and editing include an optional Guarantor section with name and phone inputs. Both fields must be filled or cleared together. The staff profile shows the saved values or “Not provided” for each field.
 - The staff directory, profile, enrollment confirmation and access code panel display Staff IDs such as `EHS-IT-45` with a random two-digit number from 10 to 99. Staff sign-in, activation and password reset accept only EHS IDs, including lowercase input. An invalid ID shows the expected format.
 - The staff portal links to `/worker-sign-in`. For setup and reset, workers verify their ID and one-time code before the new password fields appear. The password must contain 8 to 64 characters. An eye icon in the password field shows or hides the password. The Super Admin generates the 12-character code from the staff profile.
