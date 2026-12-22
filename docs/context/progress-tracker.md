@@ -36,6 +36,7 @@
 
 ## Documentation updates
 
+- Formatted the Drizzle journal and migration 0022 snapshot for CI. Both files retain the same JSON data.
 - The user verified deduction corrections, live Pusher updates, GPS attendance, and staff enrollment and Staff ID sign-in on mobile and desktop.
 
 - Added a Super Admin-only **Live Cameras** sidebar link and “Coming up soon” page. Camera integration is on hold. Browser verification is pending.

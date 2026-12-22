@@ -53,6 +53,7 @@ Record the reason an existing primitive cannot satisfy a requirement before intr
 
 ## Maintenance
 
+- Formatting the metadata for migration 0022 left the deduction controls and history unchanged.
 - **Deductions** shows a filtered total and paginated history with Manual and Automatic labels. Each worker sees their own amounts, reasons and dates. The Super Admin can filter by staff member or open **Add deduction** here or on an active worker’s profile. Review the staff member, GHS amount and required reason in AlertDialog before recording. Manual entries take effect today in Ghana.
 - **Correct** and **Void** open the deduction form for a Super Admin. Confirm the staff member, date, original amount, change and required explanation in AlertDialog. Both histories mark corrected and voided entries, strike through their amounts and show the time and explanation. Only active entries count toward the filtered total. Attendance links to the day’s deductions when the original lateness charge was voided.
 
