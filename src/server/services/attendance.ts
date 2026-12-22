@@ -94,10 +94,12 @@ const attendanceFields = {
 };
 
 const deductionFields = {
+  // Drizzle uses the first selected column to detect a missing left-joined row.
+  amountPesewas: barberDeductions.amountPesewas,
   startTime: barberDeductions.startTime,
   minutesLate: barberDeductions.minutesLate,
   ratePesewas: barberDeductions.ratePesewas,
-  amountPesewas: barberDeductions.amountPesewas,
+  voidedAt: barberDeductions.voidedAt,
 };
 
 export async function getAttendancePage(dayFilter?: string) {

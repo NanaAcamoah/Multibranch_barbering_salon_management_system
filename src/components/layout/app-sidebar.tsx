@@ -2,6 +2,7 @@
 
 import {
   Building2,
+  Cctv,
   ChartNoAxesCombined,
   Clock,
   FileMinus,
@@ -37,6 +38,7 @@ const destinations = [
   { href: "/deductions", label: "Deductions", icon: FileMinus },
   { href: "/branches", label: "Branches", icon: Building2, ownerOnly: true },
   { href: "/workers", label: "Staff", icon: Users },
+  { href: "/cameras", label: "Live Cameras", icon: Cctv, ownerOnly: true },
 ] as const;
 
 export function AppSidebar({

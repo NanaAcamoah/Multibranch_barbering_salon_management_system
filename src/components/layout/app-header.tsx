@@ -47,7 +47,9 @@ function AppBreadcrumbs() {
                   ? "POS"
                   : pathname === "/deductions"
                     ? "Deductions"
-                    : "Branches";
+                    : pathname === "/cameras"
+                      ? "Live Cameras"
+                      : "Branches";
   const detail = pathname.startsWith(`${sectionHref}/`);
   const detailLabel = transactions
     ? "Transaction details"
