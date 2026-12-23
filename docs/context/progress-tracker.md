@@ -36,6 +36,12 @@
 
 ## Documentation updates
 
+- Redesigned **Business performance** with a compact financial summary, full-width trend chart and activity row. Comparison arrows appear only when a reference period is selected and a value changes. The heatmap and highlights share a row on wide screens. The regular dashboard keeps its existing cards. Browser verification is pending.
+
+- The Super Admin dashboard has a **Business performance** button. Only this report loads the additional queries and Recharts graphs. **Back to dashboard** returns to the regular view. In the report, current weeks, months and years run through today in Ghana. Previous period compares corresponding elapsed dates, completed presets compare full periods, and custom ranges use the same number of preceding days. Owners can also choose a separate comparison day or range. Staff dashboards keep their existing filters and scope.
+- The owner report groups approved sales by service time and recorded branch, counts voids separately and aggregates unvoided expenses by date. Single-day trends use hourly revenue and customers. Expenses and profit remain daily. The report includes a customer heatmap, branch breakdown, barber totals and highlights. Browser verification is pending.
+- The temporary-table suite in `verify-pos.mjs` passed for the standard dashboard, owner comparisons, branch scope, staff restrictions, single days, partial weeks, month ends, leap years, empty days and expense-only losses.
+
 - Formatted the Drizzle journal and migration 0022 snapshot for CI. Both files retain the same JSON data.
 - The user verified deduction corrections, live Pusher updates, GPS attendance, and staff enrollment and Staff ID sign-in on mobile and desktop.
 

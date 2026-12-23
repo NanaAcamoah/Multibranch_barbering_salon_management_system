@@ -95,6 +95,7 @@ const { listTransactions, getTransaction, voidSale, replaceSale } =
 const { getBarberProfiles } = await import("./src/server/services/barbers.ts");
 const { getSalesSummary, getMyPerformance, getPosTotals } =
   await import("./src/server/services/reports.ts");
+const getBusinessSummary = (filters = {}) => getSalesSummary({ ...filters, view: "performance" });
 const { listExpenses } = await import("./src/server/services/expenses.ts");
 const { saveExpense } = await import("./src/app/(dashboard)/expenses/actions.ts");
 const { saveDeduction } = await import("./src/app/(dashboard)/deductions/actions.ts");
@@ -1035,6 +1036,20 @@ async function verifyExpenses(manager, cashier, visitor) {
   const elsewhere = { ...create, id: crypto.randomUUID(), branchId: other };
   await saved(elsewhere);
   assert.deepEqual(await results(), { costs: 3005n, profit: -3005n, marginHundredths: null });
+  const expenseOnly = await getBusinessSummary();
+  assert.equal(expenseOnly.performance.trend[8].revenue, 0n);
+  assert.equal(expenseOnly.performance.trend[8].costs, 0n);
+  selected = undefined;
+  const consolidated = await getBusinessSummary({
+    period: "custom",
+    from: "2027-01-04",
+    to: "2027-01-05",
+  });
+  assert.equal(consolidated.performance.locations.find((row) => row.id === other).profit, -3005n);
+  assert.equal(consolidated.performance.locations.find((row) => row.id === home).profit, 9015n);
+  assert.equal(consolidated.performance.trend[0].costs, 3005n);
+  assert.equal(consolidated.performance.trend[1].revenue, 0n);
+  assert.equal(consolidated.operations.profit, 6010n);
   selected = home;
   account = manager;
   await assert.rejects(save(category), /redirect/);
@@ -1152,6 +1167,50 @@ async function verifyReports(manager, cashier, visitor, office) {
     );
   }
   const range = { period: "custom", from: "2027-01-03", to: "2027-01-04" };
+  assert.equal((await getSalesSummary({ compare: "previous" })).performance, undefined);
+  const ownerView = await getBusinessSummary();
+  assert.equal(ownerView.active, undefined);
+  assert.equal(ownerView.performance.comparison, undefined);
+  assert.equal(ownerView.performance.hourly, true);
+  assert.equal(ownerView.performance.trend[8].revenue, 12020n);
+  assert.equal(ownerView.performance.heat[0].customers, 1);
+  assert.equal(ownerView.performance.trend.length, 11);
+  assert.deepEqual(ids(ownerView.performance.locations), [home, other].sort());
+  const week = await getBusinessSummary({ period: "week", compare: "previous" });
+  assert.equal(week.range.to, "2027-01-04");
+  assert.equal(week.performance.comparison.range.from, "2026-12-28");
+  assert.equal(week.performance.comparison.range.to, "2026-12-28");
+  const year = await getBusinessSummary({ period: "last-year", compare: "previous" });
+  assert.equal(year.range.from, "2026-01-01");
+  assert.equal(year.range.to, "2026-12-31");
+  assert.equal(year.performance.trend.length, 12);
+  assert.equal(year.performance.trend[11].revenue, 98505n);
+  assert.equal(year.performance.comparison.range.from, "2025-01-01");
+  assert.equal(year.performance.comparison.range.to, "2025-12-31");
+  const single = await getBusinessSummary({
+    period: "custom",
+    from: range.to,
+    compare: "custom",
+    compareFrom: range.from,
+  });
+  assert.equal(single.performance.comparison.totals.revenue, 6010n);
+  assert.equal(single.performance.comparison.operations.profit, 6010n);
+  assert.equal(single.totals.revenue, ownerView.totals.revenue);
+  assert.ok(
+    (await getBusinessSummary({ compare: "custom", compareFrom: range.to, compareTo: range.from }))
+      .error,
+  );
+  assert.ok((await getBusinessSummary({ compare: ["custom", "previous"] })).error);
+  const prior = (await getBusinessSummary({ ...range, compare: "previous" })).performance
+    .comparison;
+  assert.equal(prior.range.from, "2027-01-01");
+  assert.equal(prior.range.to, "2027-01-02");
+  setSystemTime(new Date("2028-02-29T12:00:00Z"));
+  const leap = await getBusinessSummary({ period: "year", compare: "previous" });
+  assert.equal(leap.performance.comparison.range.to, "2027-02-28");
+  const feb = await getBusinessSummary({ period: "month", compare: "previous" });
+  assert.equal(feb.performance.comparison.range.to, "2028-01-31");
+  setSystemTime(new Date("2027-01-04T10:00:00Z"));
   assert.equal((await getSalesSummary(range)).totals.revenue, 27045n);
   assert.equal((await getSalesSummary({ period: "last-month" })).totals.revenue, 98505n);
   assert.ok((await getSalesSummary({ ...range, from: "2027-02-29" })).error);
@@ -1162,12 +1221,17 @@ async function verifyReports(manager, cashier, visitor, office) {
   );
   selected = other;
   assert.equal((await getSalesSummary()).totals.services, 4);
+  const local = await getBusinessSummary({ compare: "previous" });
+  assert.deepEqual(local.performance.locations, []);
+  assert.equal(local.performance.comparison.totals.revenue, 0n);
   account = cashier;
-  const today = await getSalesSummary({ period: "year" });
+  const today = await getBusinessSummary({ period: "year" });
   assert.equal(today.totals.services, 3);
   assert.equal(today.barbers, undefined);
+  assert.equal(today.performance, undefined);
   assert.deepEqual(ids(today.active), [visitor.id]);
   account = manager;
+  assert.equal((await getBusinessSummary({ compare: "previous" })).performance, undefined);
   assert.equal((await getSalesSummary()).totals.services, 3);
   assert.equal((await getMyPerformance()).totals.services, 4);
   account = visitor;
