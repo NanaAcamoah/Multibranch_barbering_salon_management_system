@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { ArrowLeft, ChartNoAxesCombined } from "lucide-react";
 import { Suspense } from "react";
+import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
 import { getBarberProfiles } from "@/server/services/barbers";
 import { getBranchContext } from "@/server/services/branches";
@@ -16,14 +18,50 @@ async function OwnProfile() {
 
 async function DashboardContent({ searchParams }: Props) {
   const { role, selected, owner } = await getBranchContext();
+  const filters = await searchParams;
+  const detailed = owner && filters.view === "performance";
+  const params = new URLSearchParams();
+  if (!detailed) params.set("view", "performance");
+  if (typeof filters.period === "string" && filters.period !== "last-year") {
+    params.set("period", filters.period);
+    if (filters.period === "custom" && typeof filters.from === "string") {
+      params.set("from", filters.from);
+      params.set("to", typeof filters.to === "string" && filters.to ? filters.to : filters.from);
+    }
+  }
 
   return (
     <div className="space-y-8">
-      <PageHeader title={owner ? "Super Admin dashboard" : "Dashboard"} />
+      <PageHeader
+        title={detailed ? "Business performance" : owner ? "Super Admin dashboard" : "Dashboard"}
+        actions={
+          owner && (
+            <Button
+              asChild
+              variant={detailed ? "outline" : "default"}
+              className="min-h-11 sm:min-h-9"
+            >
+              <Link prefetch={false} href={params.size ? "/dashboard?" + params : "/dashboard"}>
+                {detailed ? (
+                  <>
+                    <ArrowLeft aria-hidden="true" />
+                    Back to dashboard
+                  </>
+                ) : (
+                  <>
+                    <ChartNoAxesCombined aria-hidden="true" />
+                    Business performance
+                  </>
+                )}
+              </Link>
+            </Button>
+          )
+        }
+      />
       <Suspense
         fallback={
           <p role="status" className="text-muted-foreground text-sm">
-            Loading sales…
+            {detailed ? "Loading performance…" : "Loading sales…"}
           </p>
         }
       >

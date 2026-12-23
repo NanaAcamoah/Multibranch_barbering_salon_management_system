@@ -13,6 +13,7 @@ Component inventory for the Multi-Branch Barbering Management System. Maintain t
 | Table       | `src/components/ui/table.tsx`        | 2026-12-11        | Branch directory.                                          |
 | Badge       | `src/components/ui/badge.tsx`        | 2026-12-11        | Branch status uses the shared success and neutral pairs.   |
 | Card        | `src/components/ui/card.tsx`         | 2026-12-11        | Dashboard sales metrics.                                   |
+| Chart       | `src/components/ui/chart.tsx`        | 2026-12-23        | Business performance trend and branch charts.              |
 | Select      | `src/components/ui/select.tsx`       | 2026-12-11        | Branch directory selection with reduced-motion support.    |
 | AlertDialog | `src/components/ui/alert-dialog.tsx` | 2026-12-11        | Confirms deactivation and uses a theme-token overlay.      |
 | Sidebar     | `src/components/ui/sidebar.tsx`      | 2026-12-11        | Desktop icon collapse and mobile navigation drawer.        |
@@ -27,6 +28,7 @@ Component inventory for the Multi-Branch Barbering Management System. Maintain t
 | Dependency                | Purpose                | Installation status                                                                                                                                                         |
 | ------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | shadcn/ui Sidebar         | Collapsible navigation | Installed for protected dashboard routes.                                                                                                                                   |
+| Recharts                  | Interactive charts     | Loaded on demand in Business performance.                                                                                                                                   |
 | @tanstack/react-table     | Advanced tables        | Not verified                                                                                                                                                                |
 | Sonner                    | Toast notifications    | Not verified                                                                                                                                                                |
 | next-themes               | Theme preferences      | Installed in `src/app/layout.tsx`. Defaults to Light and saves the selected Light or Dark theme.                                                                            |
@@ -34,6 +36,10 @@ Component inventory for the Multi-Branch Barbering Management System. Maintain t
 | @clerk/nextjs             | Authentication UI      | Staff portal dialogs and account menu at `/` (`src/app/page.tsx`), with centered branding and sign-in introduction. The `auth.jpeg` panel appears from the `lg` breakpoint. |
 
 ## Reusable application patterns
+
+The Super Admin’s **Business performance** button opens a dedicated report on `/dashboard?view=performance`. **Back to dashboard** restores the regular view. The report uses the header branch selector, the dashboard period links, **Last year** and a custom day or range. **Compare with** defaults to Off. Previous period and Choose dates reveal reference dates, values and directional changes.
+
+The report groups revenue, expenses, operational profit or loss and margin above a full-width trend chart. **View figures** shows the underlying amounts. A compact activity row combines sales and customers served, then shows services and voids. **Customer activity** and **Highlights** sit side by side on wide screens and stack on mobile. Select a heatmap date to see hourly results. All branches adds a comparison bar chart and table before the barber breakdown.
 
 The Super Admin’s **Live Cameras** sidebar link opens `/cameras` with a matching breadcrumb, a CCTV icon and “Coming up soon”.
 
