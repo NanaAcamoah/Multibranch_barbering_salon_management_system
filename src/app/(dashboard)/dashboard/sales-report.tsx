@@ -1,4 +1,6 @@
 import {
+  ArrowDownRight,
+  ArrowUpRight,
   Banknote,
   CircleOff,
   Percent,
@@ -11,7 +13,9 @@ import {
 import Form from "next/form";
 import Link from "next/link";
 import { StatCard } from "@/components/shared/stat-card";
+import { PerformanceChart } from "./performance-chart";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -22,10 +26,17 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { getSalesSummary, periods, type ReportFilters } from "@/server/services/reports";
+import {
+  getSalesSummary,
+  percentageHundredths,
+  periods,
+  type ReportFilters,
+} from "@/server/services/reports";
 
 type Summary = Extract<Awaited<ReturnType<typeof getSalesSummary>>, { totals: unknown }>;
 type Totals = Summary["totals"];
+type Performance = NonNullable<Summary["performance"]>;
+type BusinessSummary = Extract<Summary, { performance: Performance }>;
 const currency = new Intl.NumberFormat("en-GH", {
   style: "currency",
   currency: "GHS",
@@ -57,22 +68,157 @@ export function worked(minutes: number) {
   return Math.floor(minutes / 60) + "h " + (minutes % 60) + "m";
 }
 
+function interval(range: Summary["range"]) {
+  return reportDate(range.from) + (range.from === range.to ? "" : " – " + reportDate(range.to));
+}
+
+function change(
+  current: bigint | number | null,
+  previous: bigint | number | null | undefined,
+  kind: "money" | "count" | "margin",
+  inverse = false,
+) {
+  if (previous === undefined) return;
+  if (previous === null) return "Previously —";
+  const prior =
+    kind === "money"
+      ? formatPesewas(BigInt(previous))
+      : kind === "margin"
+        ? percentage.format(decimal(BigInt(previous))) + "%"
+        : previous.toLocaleString("en-GH");
+  if (current === null) return "Previously " + prior;
+  const difference = BigInt(current) - BigInt(previous);
+  const sign = difference > 0 ? "+" : "";
+  if (difference === BigInt(0)) return <>No change · vs {prior}</>;
+  const percent = percentageHundredths(difference, BigInt(previous));
+  let delta: string;
+  if (kind === "margin") delta = percentage.format(decimal(difference)) + " percentage points";
+  else if (percent !== null && percent !== BigInt(0))
+    delta = percentage.format(decimal(percent)) + "%";
+  else delta = kind === "money" ? formatPesewas(difference) : difference.toLocaleString("en-GH");
+  const favorable = inverse ? difference < 0 : difference > 0;
+  const Arrow = difference > 0 ? ArrowUpRight : ArrowDownRight;
+  return (
+    <>
+      <span className={favorable ? "text-positive font-medium" : "text-negative font-medium"}>
+        <Arrow aria-hidden="true" className="mr-0.5 inline size-4" />
+        {sign}
+        {delta}
+      </span>{" "}
+      · vs {prior}
+    </>
+  );
+}
+
+function compareParams(filters: ReportFilters) {
+  const params = new URLSearchParams();
+  if (filters.compare === "previous") params.set("compare", "previous");
+  if (filters.compare === "custom") {
+    params.set("compare", "custom");
+    if (typeof filters.compareFrom === "string") params.set("compareFrom", filters.compareFrom);
+    if (typeof filters.compareTo === "string") params.set("compareTo", filters.compareTo);
+  }
+  return params;
+}
+
+function ComparisonFilter({ filters }: { filters: ReportFilters }) {
+  const params = new URLSearchParams({ view: "performance" });
+  if (typeof filters.period === "string") params.set("period", filters.period);
+  if (filters.period === "custom") {
+    if (typeof filters.from === "string") params.set("from", filters.from);
+    if (typeof filters.to === "string") params.set("to", filters.to);
+  }
+  const off = "/dashboard?" + params;
+  return (
+    <div className="border-border flex flex-wrap items-center gap-2 border-t pt-3">
+      <span className="text-muted-foreground mr-1 text-sm font-medium">Compare with</span>
+      <Button
+        asChild
+        variant={!filters.compare ? "secondary" : "outline"}
+        className="min-h-11 sm:min-h-9"
+      >
+        <Link
+          href={off}
+          scroll={false}
+          prefetch={false}
+          aria-current={!filters.compare ? "page" : undefined}
+        >
+          Off
+        </Link>
+      </Button>
+      <Button
+        asChild
+        variant={filters.compare === "previous" ? "secondary" : "outline"}
+        className="min-h-11 sm:min-h-9"
+      >
+        <Link
+          href={off + "&compare=previous"}
+          scroll={false}
+          prefetch={false}
+          aria-current={filters.compare === "previous" ? "page" : undefined}
+        >
+          Previous period
+        </Link>
+      </Button>
+      <details
+        open={filters.compare === "custom"}
+        key={filters.compare?.toString() ?? "off"}
+        className="min-w-0"
+      >
+        <summary className="text-primary cursor-pointer px-2 py-2 text-sm font-medium">
+          Choose dates
+        </summary>
+        <Form action="/dashboard" scroll={false} className="mt-2 flex flex-wrap items-end gap-3">
+          {Array.from(params, ([name, value]) => (
+            <input key={name} type="hidden" name={name} value={value} />
+          ))}
+          <input type="hidden" name="compare" value="custom" />
+          <div className="grid min-w-0 gap-2">
+            <Label htmlFor="compareFrom">Compare from</Label>
+            <Input
+              id="compareFrom"
+              name="compareFrom"
+              type="date"
+              required
+              defaultValue={typeof filters.compareFrom === "string" ? filters.compareFrom : ""}
+            />
+          </div>
+          <div className="grid min-w-0 gap-2">
+            <Label htmlFor="compareTo">To (optional)</Label>
+            <Input
+              id="compareTo"
+              name="compareTo"
+              type="date"
+              defaultValue={typeof filters.compareTo === "string" ? filters.compareTo : ""}
+            />
+          </div>
+          <Button type="submit">Compare dates</Button>
+        </Form>
+      </details>
+    </div>
+  );
+}
+
 export function PeriodFilter({
   path,
   filters,
   cashier = false,
+  owner = false,
 }: {
   path: "/dashboard" | "/performance";
   filters: ReportFilters;
   cashier?: boolean;
+  owner?: boolean;
 }) {
   if (cashier) return null;
   const period = filters.period ?? "today";
+  const comparison = compareParams(owner ? filters : {});
+  if (owner) comparison.set("view", "performance");
   return (
     <div className="space-y-3">
       <nav aria-label="Reporting period" className="flex flex-wrap gap-2">
         {Object.entries(periods)
-          .filter(([key]) => key !== "custom")
+          .filter(([key]) => key !== "custom" && (owner || key !== "last-year"))
           .map(([key, label]) => (
             <Button
               key={key}
@@ -81,7 +227,11 @@ export function PeriodFilter({
               className="min-h-11 sm:min-h-9"
             >
               <Link
-                href={key === "today" ? path : path + "?period=" + key}
+                href={
+                  key === "today" && !comparison.size
+                    ? path
+                    : path + "?period=" + key + (comparison.size ? "&" + comparison : "")
+                }
                 prefetch={false}
                 scroll={false}
                 aria-current={period === key ? "page" : undefined}
@@ -97,8 +247,11 @@ export function PeriodFilter({
         </summary>
         <Form action={path} scroll={false} className="mt-3 flex flex-wrap items-end gap-3">
           <input type="hidden" name="period" value="custom" />
+          {Array.from(comparison, ([name, value]) => (
+            <input key={name} type="hidden" name={name} value={value} />
+          ))}
           <div className="grid min-w-0 gap-2">
-            <Label htmlFor="from">From</Label>
+            <Label htmlFor="from">{owner ? "Date" : "From"}</Label>
             <Input
               id="from"
               name="from"
@@ -108,18 +261,19 @@ export function PeriodFilter({
             />
           </div>
           <div className="grid min-w-0 gap-2">
-            <Label htmlFor="to">To</Label>
+            <Label htmlFor="to">{owner ? "To (optional)" : "To"}</Label>
             <Input
               id="to"
               name="to"
               type="date"
-              required
+              required={!owner}
               defaultValue={typeof filters.to === "string" ? filters.to : ""}
             />
           </div>
           <Button type="submit">Apply dates</Button>
         </Form>
       </details>
+      {owner && <ComparisonFilter filters={filters} />}
     </div>
   );
 }
@@ -141,8 +295,7 @@ export function SalesTotals({
   return (
     <div className="space-y-4">
       <p className="text-muted-foreground text-sm wrap-anywhere">
-        {branch} · {reportDate(range.from)}
-        {range.from !== range.to ? " – " + reportDate(range.to) : ""} · Ghana time
+        {branch} · {interval(range)} · Ghana time
       </p>
       <div
         className={
@@ -235,6 +388,397 @@ export function SalesTable({
   );
 }
 
+const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const shortDate = new Intl.DateTimeFormat("en-GH", {
+  day: "numeric",
+  month: "short",
+  timeZone: "Africa/Accra",
+});
+const monthYear = new Intl.DateTimeFormat("en-GH", {
+  month: "short",
+  year: "numeric",
+  timeZone: "Africa/Accra",
+});
+
+function trendLabel(key: string) {
+  if (key.length === 2) return key + ":00";
+  if (key.length === 4) return key;
+  if (key.length === 7) return monthYear.format(new Date(key + "-01T00:00:00Z"));
+  return shortDate.format(new Date(key + "T00:00:00Z"));
+}
+
+function heatLabel(key: string) {
+  return key.length === 1
+    ? weekdays[Number(key)]
+    : key.length === 2
+      ? key + ":00"
+      : reportDate(key);
+}
+
+function Highlights({
+  performance,
+  barbers,
+  totals,
+}: {
+  performance: Performance;
+  barbers: NonNullable<Summary["barbers"]>;
+  totals: Totals;
+}) {
+  const { comparison, heat, locations, hourly, byWeekday } = performance;
+  const peak = Math.max(...heat.map((item) => item.customers));
+  const busiest = heat.filter((item) => item.customers === peak);
+  const insights: string[] = [];
+  if (comparison) {
+    const delta = totals.revenue - comparison.totals.revenue;
+    insights.push(
+      delta === BigInt(0)
+        ? "Revenue was unchanged."
+        : "Revenue was " +
+            formatPesewas(delta < 0 ? -delta : delta) +
+            (delta > 0 ? " higher" : " lower") +
+            " than in the comparison period.",
+    );
+  }
+  if (peak > 0) {
+    const unit = hourly ? "hour" : byWeekday ? "weekday" : "day";
+    insights.push(
+      busiest.length === 1
+        ? "The busiest " +
+            unit +
+            " was " +
+            heatLabel(busiest[0].key) +
+            " (" +
+            peak.toLocaleString("en-GH") +
+            (peak === 1 ? " customer)." : " customers).")
+        : busiest.length +
+            " " +
+            unit +
+            "s tied at " +
+            peak.toLocaleString("en-GH") +
+            (peak === 1 ? " customer each." : " customers each."),
+    );
+    const most = Math.max(...barbers.map((item) => item.transactions));
+    const leaders = barbers.filter((item) => item.transactions === most);
+    if (barbers.length > 1) {
+      insights.push(
+        (leaders.length === 1
+          ? leaders[0].name + " served the most customers"
+          : leaders.length + " barbers tied for most customers") +
+          " (" +
+          most.toLocaleString("en-GH") +
+          ").",
+      );
+    }
+  } else insights.push("No approved sales in this period.");
+  const trading = locations.filter((item) => item.transactions || item.costs > 0);
+  if (trading.length > 1) {
+    const best = trading.reduce((a, b) => (a.profit > b.profit ? a : b));
+    const leaders = trading.filter((item) => item.profit === best.profit);
+    if (best.profit > 0)
+      insights.push(
+        (leaders.length === 1
+          ? best.name + " had the highest operational profit"
+          : leaders.length + " branches tied for highest operational profit") +
+          " (" +
+          formatPesewas(best.profit) +
+          ").",
+      );
+  }
+  return (
+    <section className="border-border bg-muted space-y-3 rounded-xl border p-4 text-sm">
+      <h3 className="text-base font-semibold">Highlights</h3>
+      <ul className="divide-border divide-y leading-relaxed wrap-anywhere">
+        {insights.map((insight) => (
+          <li key={insight} className="py-3 first:pt-0 last:pb-0">
+            {insight}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function ActivityMap({ performance }: { performance: Performance }) {
+  const { heat, hourly, byWeekday } = performance;
+  const peak = Math.max(...heat.map((item) => item.customers));
+  const offset =
+    hourly || byWeekday ? 0 : (new Date(heat[0].key + "T00:00:00Z").getUTCDay() + 6) % 7;
+  return (
+    <Card className="border-border min-w-0 border ring-0">
+      <CardHeader>
+        <CardTitle>
+          <h3>Customer activity</h3>
+        </CardTitle>
+        <CardDescription>
+          {hourly
+            ? "Customers by hour in Ghana time."
+            : byWeekday
+              ? "Customers by weekday across the selected dates."
+              : "Customers by day. Select a date for hourly results."}{" "}
+          Stronger shading means more customers.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {peak ? (
+          <div className="max-h-80 overflow-auto">
+            <div
+              className={
+                hourly ? "grid grid-cols-4 gap-1 sm:grid-cols-6" : "grid min-w-80 grid-cols-7 gap-1"
+              }
+            >
+              {!hourly &&
+                !byWeekday &&
+                weekdays.map((day) => (
+                  <span
+                    key={day}
+                    aria-hidden="true"
+                    className="bg-card text-muted-foreground sticky top-0 py-1 text-center text-xs font-medium"
+                  >
+                    {day}
+                  </span>
+                ))}
+              {heat.map(({ key, customers }, i) => {
+                const tone = !customers
+                  ? "bg-muted text-muted-foreground"
+                  : customers === peak
+                    ? "bg-primary text-primary-foreground"
+                    : customers > peak / 2
+                      ? "bg-chart-1/30 text-foreground"
+                      : "bg-chart-1/10 text-foreground";
+                const className =
+                  "flex min-h-12 flex-col items-center justify-center rounded-md text-xs tabular-nums " +
+                  tone;
+                const content = (
+                  <>
+                    <span>{byWeekday || hourly ? heatLabel(key) : trendLabel(key)}</span>
+                    <strong className="text-sm">{customers.toLocaleString("en-GH")}</strong>
+                  </>
+                );
+                if (hourly || byWeekday)
+                  return (
+                    <span key={key} className={className}>
+                      {content}
+                    </span>
+                  );
+                return (
+                  <Link
+                    key={key}
+                    prefetch={false}
+                    href={"/dashboard?view=performance&period=custom&from=" + key}
+                    className={
+                      className +
+                      " hover:ring-ring focus-visible:ring-ring hover:ring-2 hover:ring-inset focus-visible:ring-2 focus-visible:ring-inset"
+                    }
+                    style={i === 0 ? { gridColumnStart: offset + 1 } : undefined}
+                    aria-label={
+                      reportDate(key) +
+                      ", " +
+                      customers +
+                      (customers === 1 ? " customer" : " customers")
+                    }
+                  >
+                    {content}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <p className="text-muted-foreground">No customers served during this period.</p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function FinancialTable({
+  rows,
+  label,
+  hourly = false,
+}: {
+  rows: {
+    id: string;
+    name: string;
+    customers: number;
+    revenue: bigint;
+    costs: bigint;
+    profit: bigint;
+  }[];
+  label: string;
+  hourly?: boolean;
+}) {
+  return (
+    <div className="border-border bg-card max-h-80 overflow-auto rounded-lg border">
+      <Table aria-label={"Performance by " + label} className="tabular-nums [&_tr>*]:px-3">
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">{label}</TableHead>
+            {["Customers", "Revenue", ...(hourly ? [] : ["Expenses", "Profit or loss"])].map(
+              (text) => (
+                <TableHead key={text} scope="col" className="text-right">
+                  {text}
+                </TableHead>
+              ),
+            )}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row) => (
+            <TableRow key={row.id}>
+              <TableHead scope="row" className="min-w-28 wrap-anywhere whitespace-normal">
+                {row.name}
+              </TableHead>
+              <TableCell className="text-right">{row.customers.toLocaleString("en-GH")}</TableCell>
+              <TableCell className="text-right">{formatPesewas(row.revenue)}</TableCell>
+              {!hourly && (
+                <>
+                  <TableCell className="text-right">{formatPesewas(row.costs)}</TableCell>
+                  <TableCell className={row.profit < 0 ? "text-negative text-right" : "text-right"}>
+                    {formatPesewas(row.profit)}
+                  </TableCell>
+                </>
+              )}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
+function BusinessReport({ summary }: { summary: BusinessSummary }) {
+  const { branch, range, performance, totals, operations, barbers } = summary;
+  const { trend, unit, locations, hourly, comparison } = performance;
+  const trendRows = trend.map((row) => ({ ...row, id: row.key, name: trendLabel(row.key) }));
+  const financials = [
+    {
+      label: "Gross revenue",
+      value: formatPesewas(totals.revenue),
+      delta: change(totals.revenue, comparison?.totals.revenue, "money"),
+    },
+    {
+      label: "Expenses",
+      value: formatPesewas(operations.costs),
+      delta: change(operations.costs, comparison?.operations.costs, "money", true),
+    },
+    {
+      label: "Operational profit or loss",
+      value: formatPesewas(operations.profit),
+      delta: change(operations.profit, comparison?.operations.profit, "money"),
+    },
+    {
+      label: "Margin",
+      value:
+        operations.marginHundredths === null
+          ? "—"
+          : percentage.format(decimal(operations.marginHundredths)) + "%",
+      delta: change(operations.marginHundredths, comparison?.operations.marginHundredths, "margin"),
+    },
+  ];
+  const activity = [
+    {
+      label: "Sales / customers served",
+      value: totals.transactions,
+      delta: change(totals.transactions, comparison?.totals.transactions, "count"),
+    },
+    {
+      label: "Services",
+      value: totals.services,
+      delta: change(totals.services, comparison?.totals.services, "count"),
+    },
+    {
+      label: "Voids",
+      value: totals.voids,
+      delta: change(totals.voids, comparison?.totals.voids, "count", true),
+    },
+  ];
+  return (
+    <>
+      <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-sm">
+        <p className="wrap-anywhere">
+          <strong className="text-foreground font-medium">{branch}</strong> · {interval(range)}
+          {comparison && <> · Compared with {interval(comparison.range)}</>} · Ghana time
+        </p>
+        <Link
+          className="text-primary underline underline-offset-4"
+          href={"/expenses?from=" + range.from + "&to=" + range.to}
+        >
+          View expenses
+        </Link>
+      </div>
+      <Card className="border-border min-w-0 border ring-0">
+        <CardContent>
+          <dl
+            aria-label="Financial summary"
+            className="grid grid-cols-2 gap-x-4 gap-y-3 tabular-nums lg:grid-cols-4"
+          >
+            {financials.map(({ label, value, delta }) => (
+              <div key={label} className="min-w-0 space-y-1 wrap-anywhere">
+                <dt className="text-muted-foreground text-sm">{label}</dt>
+                <dd className="text-lg font-semibold tracking-tight sm:text-xl">{value}</dd>
+                {comparison && <dd className="text-muted-foreground text-xs">{delta}</dd>}
+              </div>
+            ))}
+          </dl>
+        </CardContent>
+        <CardHeader className="border-border border-t pt-4">
+          <CardTitle>
+            <h3>{unit} trend</h3>
+          </CardTitle>
+          <CardDescription>
+            {hourly
+              ? "Revenue in GHS. Expenses and profit are recorded by day."
+              : "Revenue, expenses and operational profit in GHS."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <PerformanceChart mode={hourly ? "hourly" : "trend"} rows={trendRows} />
+          <details>
+            <summary className="text-primary w-fit cursor-pointer py-2 font-medium">
+              View figures
+            </summary>
+            <FinancialTable
+              label={hourly ? "Hour" : unit === "Weekly" ? "Week starting" : "Period"}
+              hourly={hourly}
+              rows={trendRows}
+            />
+          </details>
+          <dl
+            aria-label="Activity summary"
+            className="border-border flex flex-wrap gap-x-8 gap-y-2 border-t pt-3 tabular-nums"
+          >
+            {activity.map(({ label, value, delta }) => (
+              <div key={label} className="flex flex-wrap items-baseline gap-x-2">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="font-semibold">{value.toLocaleString("en-GH")}</dd>
+                {comparison && <dd className="text-muted-foreground text-xs">{delta}</dd>}
+              </div>
+            ))}
+          </dl>
+        </CardContent>
+      </Card>
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <ActivityMap performance={performance} />
+        <Highlights performance={performance} barbers={barbers} totals={totals} />
+      </div>
+      {locations.length > 0 && (
+        <section className="space-y-3">
+          <h3 className="font-semibold">Branch performance</h3>
+          <Card className="border-border border ring-0">
+            <CardContent>
+              <PerformanceChart mode="branches" rows={locations} />
+            </CardContent>
+          </Card>
+          <FinancialTable
+            label="Branch"
+            rows={locations.map((row) => ({ ...row, customers: row.transactions }))}
+          />
+        </section>
+      )}
+    </>
+  );
+}
+
 export async function DashboardSales({ searchParams }: { searchParams: Promise<ReportFilters> }) {
   const filters = await searchParams;
   const summary = await getSalesSummary(filters);
@@ -242,7 +786,7 @@ export async function DashboardSales({ searchParams }: { searchParams: Promise<R
   if ("error" in summary)
     return (
       <>
-        <PeriodFilter path="/dashboard" filters={filters} />
+        <PeriodFilter path="/dashboard" filters={filters} owner={summary.detailed} />
         <p role="alert" className="text-destructive text-sm">
           {summary.error}
         </p>
@@ -250,10 +794,25 @@ export async function DashboardSales({ searchParams }: { searchParams: Promise<R
     );
   return (
     <section className="min-w-0 space-y-5">
-      <h2 className="text-lg font-semibold">{summary.personal ? "My sales" : "Sales overview"}</h2>
-      <PeriodFilter path="/dashboard" filters={filters} cashier={summary.cashier} />
-      <SalesTotals {...summary} showTransactions />
-      {summary.operations ? (
+      <h2 className="text-lg font-semibold">
+        {summary.performance
+          ? "Reporting period"
+          : summary.personal
+            ? "My sales"
+            : "Sales overview"}
+      </h2>
+      <PeriodFilter
+        path="/dashboard"
+        filters={filters}
+        cashier={summary.cashier}
+        owner={!!summary.performance}
+      />
+      {summary.performance ? (
+        <BusinessReport summary={summary} />
+      ) : (
+        <SalesTotals {...summary} showTransactions />
+      )}
+      {!summary.performance && summary.operations ? (
         <section className="space-y-3">
           <h3 className="font-semibold">Operating results</h3>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
