@@ -36,6 +36,8 @@
 
 ## Documentation updates
 
+- Updated the POS with a searchable barber picker, branch-specific **Popular** services, paginated cards and an editable cart. The mobile summary expands for quantity changes. Simulated checks with 50 barbers and 200 services covered search, filtering, pagination, changing barbers, cart quantities and stale reviews. The Neon temporary-table suite passed, including branch ranking, inactive services and the 30-day cutoff. The user confirmed the updated POS works in the browser.
+
 - The Super Admin’s Services page now shows category counts and opens one category at a time. Saving a category or service reopens the relevant category. Rendered markup checks passed for collapsed and expanded states, unknown category IDs, service counts, grouping, inactive categories and empty categories. Temporary-table checks verified save redirects, including moves between categories. Browser verification is pending.
 
 - Services now preview a code from the category and service name. The server assigns a unique code on save, using numeric suffixes starting at 2 for duplicates. Edits preserve assigned codes and fill missing ones. This uses the existing unique constraint from migration 0025. The catalogue checks in `verify-pos.mjs` passed for all 11 examples, duplicate handling, edits, ignored form overrides and audit history. Browser verification is pending.
