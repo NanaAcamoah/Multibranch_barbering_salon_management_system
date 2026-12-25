@@ -304,8 +304,8 @@ async function verifyCatalogue(manager, cashier, barber) {
   const saveItem = (version = null) => saveCatalogueItem("service", serviceId, version, service);
   const saveGroup = (version = null) =>
     saveCatalogueItem("category", categoryId, version, category);
-  const saved = (action, kind = "service") =>
-    assert.rejects(action, { message: "redirect /services?saved=" + kind });
+  const saved = (action, kind = "service", expanded = service.get("categoryId")) =>
+    assert.rejects(action, { message: `redirect /services?saved=${kind}&expanded=${expanded}` });
   const version = async () => (await getCatalogue()).services[0].updatedAt.toISOString();
   const categoryVersion = async () => (await getCatalogue()).categories[0].updatedAt.toISOString();
   const price = async () => (await getBranchCatalogue(selected)).map((item) => item.pricePesewas);
@@ -431,7 +431,11 @@ async function verifyCatalogue(manager, cashier, barber) {
   // An inactive service in another category still reserves its code.
   const otherCategory = crypto.randomUUID();
   category.set("name", "Club");
-  await saved(saveCatalogueItem("category", otherCategory, null, category), "category");
+  await saved(
+    saveCatalogueItem("category", otherCategory, null, category),
+    "category",
+    otherCategory,
+  );
   service.set("categoryId", otherCategory);
   service.set("name", "Cut Only");
   const secondId = crypto.randomUUID();
@@ -445,6 +449,7 @@ async function verifyCatalogue(manager, cashier, barber) {
   );
   // An older service without a code receives one on its next save.
   await query("update services set code=null where id=$1", [secondId]);
+  service.set("categoryId", categoryId);
   service.set("name", "shape + black  dye");
   await saved(saveCatalogueItem("service", secondId, second.updatedAt.toISOString(), service));
   assert.equal((await getBranchCatalogue(home))[0].code, "CSBD");

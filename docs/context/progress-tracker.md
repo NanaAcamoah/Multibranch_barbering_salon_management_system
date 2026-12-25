@@ -36,6 +36,8 @@
 
 ## Documentation updates
 
+- The Super Admin’s Services page now shows category counts and opens one category at a time. Saving a category or service reopens the relevant category. Rendered markup checks passed for collapsed and expanded states, unknown category IDs, service counts, grouping, inactive categories and empty categories. Temporary-table checks verified save redirects, including moves between categories. Browser verification is pending.
+
 - Services now preview a code from the category and service name. The server assigns a unique code on save, using numeric suffixes starting at 2 for duplicates. Edits preserve assigned codes and fill missing ones. This uses the existing unique constraint from migration 0025. The catalogue checks in `verify-pos.mjs` passed for all 11 examples, duplicate handling, edits, ignored form overrides and audit history. Browser verification is pending.
 
 - Added a **Compare** switch to the Super Admin’s Business performance report. It starts with Previous period when enabled and hides comparison controls and indicators when disabled. Rendered markup checks passed for both states, reporting dates, previous and custom comparisons across period changes and owner-only visibility. Browser verification is pending.
