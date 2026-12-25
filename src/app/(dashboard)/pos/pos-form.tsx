@@ -34,6 +34,10 @@ function money(pesewas: number) {
   return currency.format(pesewas / 100);
 }
 
+function serviceLabel(name: string, code?: string | null) {
+  return code ? `${name} (${code})` : name;
+}
+
 function ServiceCard({
   service,
   quantity,
@@ -43,6 +47,7 @@ function ServiceCard({
   quantity: number;
   change: (difference: number) => void;
 }) {
+  const label = serviceLabel(service.name, service.code);
   return (
     <li className="bg-card text-card-foreground border-border flex min-w-0 flex-col gap-3 rounded-lg border p-4">
       <div className="flex items-start gap-3">
@@ -62,7 +67,7 @@ function ServiceCard({
         </span>
         <div className="min-w-0 wrap-anywhere">
           <p className="text-muted-foreground text-xs">{service.categoryName}</p>
-          <h3 className="font-medium">{service.name}</h3>
+          <h3 className="font-medium">{label}</h3>
           {service.description && (
             <p className="text-muted-foreground text-sm">{service.description}</p>
           )}
@@ -77,7 +82,7 @@ function ServiceCard({
               variant="outline"
               size="icon"
               className="size-11"
-              aria-label={"Remove one " + service.name}
+              aria-label={"Remove one " + label}
               onClick={() => change(-1)}
             >
               <Minus aria-hidden="true" />
@@ -88,7 +93,7 @@ function ServiceCard({
               variant="outline"
               size="icon"
               className="size-11"
-              aria-label={"Add one " + service.name}
+              aria-label={"Add one " + label}
               onClick={() => change(1)}
             >
               <Plus aria-hidden="true" />
@@ -96,7 +101,7 @@ function ServiceCard({
           </div>
         ) : (
           <Button type="button" variant="outline" className="min-h-11" onClick={() => change(1)}>
-            <Plus aria-hidden="true" /> Add<span className="sr-only"> {service.name}</span>
+            <Plus aria-hidden="true" /> Add<span className="sr-only"> {label}</span>
           </Button>
         )}
       </div>
@@ -104,7 +109,7 @@ function ServiceCard({
   );
 }
 
-function SaleLines({ items }: { items: Item[] }) {
+function SaleLines({ items, catalogue }: { items: Item[]; catalogue: Map<string, Service> }) {
   return (
     <ul className="divide-border divide-y text-sm">
       {items.map((line) => (
@@ -113,7 +118,9 @@ function SaleLines({ items }: { items: Item[] }) {
           className="flex items-start justify-between gap-3 py-2 tabular-nums"
         >
           <div className="min-w-0 wrap-anywhere">
-            <p className="font-medium">{line.serviceName}</p>
+            <p className="font-medium">
+              {serviceLabel(line.serviceName, catalogue.get(line.serviceId)?.code)}
+            </p>
             <p className="text-muted-foreground">
               {line.quantity} × {money(line.pricePesewas)}
             </p>
@@ -152,7 +159,7 @@ export function PosForm({
   const visible = services.filter(
     (row) =>
       (!activeCategory || activeCategory === row.categoryId) &&
-      [row.name, row.description, row.categoryName].some((text) =>
+      [row.name, row.code, row.description, row.categoryName].some((text) =>
         text?.toLowerCase().includes(term),
       ),
   );
@@ -318,7 +325,7 @@ export function PosForm({
           {services.length ? (
             <>
               <div className="grid gap-2">
-                <Label htmlFor="search">Search services</Label>
+                <Label htmlFor="search">Search services by name or code</Label>
                 <Input
                   type="search"
                   name="search"
@@ -383,7 +390,7 @@ export function PosForm({
         <div className="hidden space-y-3 xl:block">
           <h2 className="text-lg font-semibold">Current sale</h2>
           <p className="text-sm wrap-anywhere">{barber?.fullName ?? "Choose a barber"}</p>
-          <SaleLines items={items} />
+          <SaleLines items={items} catalogue={catalogue} />
         </div>
         {success && (
           <p role="status" className="text-status-success-fg text-sm font-medium">
@@ -447,7 +454,7 @@ export function PosForm({
               {barber && !barber.clockedIn && (
                 <p className="text-muted-foreground text-sm">You can record this sale now.</p>
               )}
-              <SaleLines items={review.items} />
+              <SaleLines items={review.items} catalogue={catalogue} />
               {staleReview && !pending ? (
                 <p role="alert" className="text-destructive text-sm">
                   {barber

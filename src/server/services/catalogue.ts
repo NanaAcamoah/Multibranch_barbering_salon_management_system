@@ -1,12 +1,14 @@
 import "server-only";
 import { notifyChange } from "./realtime";
-import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
+import { availableServiceCode, serviceCodeBase } from "@/app/(dashboard)/services/service-code";
 import {
   auditLogs,
   branches,
   serviceBranchSettings,
   serviceCategories,
   services,
+  users,
 } from "@/db/schema";
 import { requireSuperAdmin } from "@/server/auth/require-active-user";
 import { requirePosOperator } from "./pos";
@@ -25,6 +27,7 @@ const categoryFields = {
 const serviceFields = {
   id: services.id,
   name: services.name,
+  code: services.code,
   active: services.active,
   categoryId: services.categoryId,
   description: services.description,
@@ -88,6 +91,7 @@ async function branchServices(branchId: string) {
     .select({
       id: services.id,
       name: services.name,
+      code: services.code,
       description: services.description,
       categoryId: services.categoryId,
       categoryName: serviceCategories.name,
@@ -244,16 +248,17 @@ export async function saveCategory({ id, version, name, active }: CategoryInput)
 export async function saveService(input: ServiceInput) {
   const { id: actorId } = await requireSuperAdmin();
   const { db } = await import("@/db");
-  const { id, version, picture, removePicture, settings, ...values } = input;
+  const { id, version, picture, removePicture, settings, ...details } = input;
   const upload = picture ? await uploadPicture(picture, "service") : undefined;
   if (upload?.error) return upload.error;
 
   try {
     const result = await db.transaction(async (tx) => {
       const [category] = await tx
-        .select({ id: serviceCategories.id })
+        .select({ name: serviceCategories.name })
         .from(serviceCategories)
-        .where(eq(serviceCategories.id, values.categoryId));
+        .where(eq(serviceCategories.id, details.categoryId))
+        .for("share");
       if (!category) return { status: "invalid-category" } as const;
 
       // Replace only a complete branch form so stale tabs cannot clear newer settings.
@@ -264,6 +269,12 @@ export async function saveService(input: ServiceInput) {
       }
       const overrides = settings.filter((row) => !row.available || row.pricePesewas !== null);
       const forService = eq(serviceBranchSettings.serviceId, id);
+      // Serialize code allocation across categories on the single owner's row, as for Staff IDs.
+      await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.id, actorId))
+        .for("no key update");
       let previousValues;
       let oldPicture: string | null = null;
       if (version !== null) {
@@ -277,6 +288,7 @@ export async function saveService(input: ServiceInput) {
         oldPicture = current.pictureKey;
         previousValues = {
           name: current.name,
+          code: current.code,
           active: current.active,
           categoryId: current.categoryId,
           description: current.description,
@@ -292,6 +304,19 @@ export async function saveService(input: ServiceInput) {
             .where(forService),
         };
       }
+      let code = previousValues?.code;
+      if (!code) {
+        const base = serviceCodeBase(category.name, details.name);
+        const taken = await tx
+          .select({ code: services.code })
+          .from(services)
+          .where(like(services.code, base + "%"));
+        code = availableServiceCode(
+          base,
+          new Set(taken.flatMap((row) => (row.code ? [row.code] : []))),
+        );
+      }
+      const values = { ...details, code };
       const pictureKey = upload?.key ?? (removePicture ? null : oldPicture);
       if (version === null) {
         await tx.insert(services).values({ id, ...values, pictureKey });

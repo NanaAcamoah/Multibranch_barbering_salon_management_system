@@ -2,7 +2,8 @@
 
 import { Eye, Pencil, Trash2, UserRoundMinus } from "lucide-react";
 import Link from "next/link";
-import { useActionState } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useTransition } from "react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -14,9 +15,54 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import type { WorkerRole } from "@/server/services/workers";
 import { deactivateStaffMember, removeWorker, type WorkerFormState } from "./actions";
 
 type Worker = { id: string; name: string };
+
+export function StaffDirectoryActions({ role }: { role?: WorkerRole }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+
+  function selectRole(value: string) {
+    const destination =
+      value === "BARBER"
+        ? "/barbers"
+        : value === "MANAGER" || value === "CASHIER"
+          ? `/workers?role=${value}`
+          : "/workers";
+    startTransition(() => router.replace(destination, { scroll: false }));
+  }
+
+  return (
+    <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
+      <Select value={role ?? "all"} onValueChange={selectRole} disabled={pending}>
+        <SelectTrigger aria-label="Filter by role" className="min-h-11 w-full sm:w-52">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">All staff</SelectItem>
+          <SelectItem value="BARBER">Barbers only</SelectItem>
+          <SelectItem value="MANAGER">Branch managers only</SelectItem>
+          <SelectItem value="CASHIER">Cashiers only</SelectItem>
+        </SelectContent>
+      </Select>
+      <Button asChild className="min-h-11 w-full sm:w-auto">
+        <Link href="/workers/new">Enroll staff</Link>
+      </Button>
+      <span role="status" className="sr-only">
+        {pending && "Loading staff…"}
+      </span>
+    </div>
+  );
+}
 
 export function WorkerActions({ id, name }: Worker) {
   return (

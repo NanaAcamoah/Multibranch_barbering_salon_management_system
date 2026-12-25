@@ -128,73 +128,91 @@ function ComparisonFilter({ filters }: { filters: ReportFilters }) {
     if (typeof filters.from === "string") params.set("from", filters.from);
     if (typeof filters.to === "string") params.set("to", filters.to);
   }
-  const off = "/dashboard?" + params;
+  const enabled = filters.compare !== undefined;
+  const periodFields = Array.from(params, ([name, value]) => (
+    <input key={name} type="hidden" name={name} value={value} />
+  ));
   return (
     <div className="border-border flex flex-wrap items-center gap-2 border-t pt-3">
-      <span className="text-muted-foreground mr-1 text-sm font-medium">Compare with</span>
-      <Button
-        asChild
-        variant={!filters.compare ? "secondary" : "outline"}
-        className="min-h-11 sm:min-h-9"
-      >
-        <Link
-          href={off}
-          scroll={false}
-          prefetch={false}
-          aria-current={!filters.compare ? "page" : undefined}
+      <Form action="/dashboard" scroll={false}>
+        {periodFields}
+        {!enabled && <input type="hidden" name="compare" value="previous" />}
+        <Button
+          type="submit"
+          variant="ghost"
+          role="switch"
+          aria-checked={enabled}
+          className="min-h-11 gap-2 transition-colors sm:min-h-9"
         >
-          Off
-        </Link>
-      </Button>
-      <Button
-        asChild
-        variant={filters.compare === "previous" ? "secondary" : "outline"}
-        className="min-h-11 sm:min-h-9"
-      >
-        <Link
-          href={off + "&compare=previous"}
-          scroll={false}
-          prefetch={false}
-          aria-current={filters.compare === "previous" ? "page" : undefined}
-        >
-          Previous period
-        </Link>
-      </Button>
-      <details
-        open={filters.compare === "custom"}
-        key={filters.compare?.toString() ?? "off"}
-        className="min-w-0"
-      >
-        <summary className="text-primary cursor-pointer px-2 py-2 text-sm font-medium">
-          Choose dates
-        </summary>
-        <Form action="/dashboard" scroll={false} className="mt-2 flex flex-wrap items-end gap-3">
-          {Array.from(params, ([name, value]) => (
-            <input key={name} type="hidden" name={name} value={value} />
-          ))}
-          <input type="hidden" name="compare" value="custom" />
-          <div className="grid min-w-0 gap-2">
-            <Label htmlFor="compareFrom">Compare from</Label>
-            <Input
-              id="compareFrom"
-              name="compareFrom"
-              type="date"
-              required
-              defaultValue={typeof filters.compareFrom === "string" ? filters.compareFrom : ""}
+          Compare
+          <span
+            aria-hidden="true"
+            className={`inline-flex h-5 w-9 items-center rounded-full p-0.5 motion-safe:transition-colors ${enabled ? "bg-primary" : "bg-muted-foreground"}`}
+          >
+            <span
+              className={`size-4 rounded-full motion-safe:transition-transform ${enabled ? "bg-primary-foreground translate-x-4" : "bg-background"}`}
             />
-          </div>
-          <div className="grid min-w-0 gap-2">
-            <Label htmlFor="compareTo">To (optional)</Label>
-            <Input
-              id="compareTo"
-              name="compareTo"
-              type="date"
-              defaultValue={typeof filters.compareTo === "string" ? filters.compareTo : ""}
-            />
-          </div>
-          <Button type="submit">Compare dates</Button>
-        </Form>
-      </details>
+          </span>
+          <span aria-hidden="true" className="w-6 text-left">
+            {enabled ? "On" : "Off"}
+          </span>
+        </Button>
+      </Form>
+      {enabled && (
+        <>
+          <Button
+            asChild
+            variant={filters.compare === "previous" ? "secondary" : "outline"}
+            className="min-h-11 sm:min-h-9"
+          >
+            <Link
+              href={"/dashboard?" + params + "&compare=previous"}
+              scroll={false}
+              prefetch={false}
+              aria-current={filters.compare === "previous" ? "page" : undefined}
+            >
+              Previous period
+            </Link>
+          </Button>
+          <details
+            open={filters.compare === "custom"}
+            key={filters.compare?.toString() ?? "off"}
+            className="min-w-0"
+          >
+            <summary className="text-primary cursor-pointer px-2 py-2 text-sm font-medium">
+              Choose dates
+            </summary>
+            <Form
+              action="/dashboard"
+              scroll={false}
+              className="mt-2 flex flex-wrap items-end gap-3"
+            >
+              {periodFields}
+              <input type="hidden" name="compare" value="custom" />
+              <div className="grid min-w-0 gap-2">
+                <Label htmlFor="compareFrom">Compare from</Label>
+                <Input
+                  id="compareFrom"
+                  name="compareFrom"
+                  type="date"
+                  required
+                  defaultValue={typeof filters.compareFrom === "string" ? filters.compareFrom : ""}
+                />
+              </div>
+              <div className="grid min-w-0 gap-2">
+                <Label htmlFor="compareTo">To (optional)</Label>
+                <Input
+                  id="compareTo"
+                  name="compareTo"
+                  type="date"
+                  defaultValue={typeof filters.compareTo === "string" ? filters.compareTo : ""}
+                />
+              </div>
+              <Button type="submit">Compare dates</Button>
+            </Form>
+          </details>
+        </>
+      )}
     </div>
   );
 }
