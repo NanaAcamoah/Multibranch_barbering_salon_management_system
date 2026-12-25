@@ -1,0 +1,1 @@
+ALTER TABLE "worker_profiles" ADD COLUMN "bank_details_encrypted" text;

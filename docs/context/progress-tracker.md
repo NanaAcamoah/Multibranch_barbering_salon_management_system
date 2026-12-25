@@ -36,6 +36,25 @@
 
 ## Documentation updates
 
+- Services now preview a code from the category and service name. The server assigns a unique code on save, using numeric suffixes starting at 2 for duplicates. Edits preserve assigned codes and fill missing ones. This uses the existing unique constraint from migration 0025. The catalogue checks in `verify-pos.mjs` passed for all 11 examples, duplicate handling, edits, ignored form overrides and audit history. Browser verification is pending.
+
+- Added a **Compare** switch to the Super Admin’s Business performance report. It starts with Previous period when enabled and hides comparison controls and indicators when disabled. Rendered markup checks passed for both states, reporting dates, previous and custom comparisons across period changes and owner-only visibility. Browser verification is pending.
+
+- Super Admin expense search now runs 300 ms after typing stops. Clearing the search keeps the date range. The first page, matching total and count refresh together. Simulated typing and temporary-table checks passed for rapid input, clearing, manual submission, reset, title and description matches, date and branch scope, empty results and totals. Browser verification is pending.
+
+- Removed dates from expense forms and confirmation dialogs for every role. The server assigns the Ghana date at save time and preserves the original date on corrections. Historical date filters and report grouping remain available. Browser verification is pending.
+- Temporary-table checks verified automatic dates without form input, ignored past and future dates, new expenses at Ghana midnight and corrections across days. Formatting, lint, TypeScript and the production build passed.
+
+- Replaced expense categories with free-text titles and branch suggestions. Migration 0024 preserved both development expense titles and the GHS 42.00 total. Description and receipt reference are optional. Search includes cancelled entries, with only valid expenses counted for the Super Admin and managers. Cashier history and suggestions cover today in Ghana and corrections are limited to their own entries today. Browser verification is pending.
+- Temporary-table tests in `verify-pos.mjs` passed for branch-scoped suggestions, duplicate titles, title and description search, totals across pages, future dates, Ghana midnight, cashier ownership, linked corrections, voids, audit rollback and dashboard calculations.
+
+- Cashiers can open **Expenses**, view history, record expenses and correct entries at their assigned active branch. Voiding expenses, managing categories and viewing operating results remain restricted. Browser verification is pending.
+- Temporary-table tests in `verify-pos.mjs` passed for cashier expense recording, linked corrections, audit attribution, branch restrictions, denied voids, category permissions and operating totals. TypeScript, lint, formatting and the production build passed.
+
+- Replaced the Super Admin’s Staff directory toggle with a role dropdown. Manager and cashier filters use the directory URL, and Barbers only keeps the existing branch selection and assignment history. Managers who also cut hair appear in both relevant views. Browser verification is pending.
+
+- Added optional encrypted bank details to staff enrollment, editing and the Super Admin profile view. Migration 0023 is applied on Neon development. Temporary-table tests passed for validation, masking, access restrictions, replacement, removal, stale edits, missing keys and audit privacy. TypeScript, lint, formatting and the production build passed. Browser verification is pending. Automatic payments and account verification remain outside this change.
+
 - Redesigned **Business performance** with a compact financial summary, full-width trend chart and activity row. Comparison arrows appear only when a reference period is selected and a value changes. The heatmap and highlights share a row on wide screens. The regular dashboard keeps its existing cards. Browser verification is pending.
 
 - The Super Admin dashboard has a **Business performance** button. Only this report loads the additional queries and Recharts graphs. **Back to dashboard** returns to the regular view. In the report, current weeks, months and years run through today in Ghana. Previous period compares corresponding elapsed dates, completed presets compare full periods, and custom ranges use the same number of preceding days. Owners can also choose a separate comparison day or range. Staff dashboards keep their existing filters and scope.

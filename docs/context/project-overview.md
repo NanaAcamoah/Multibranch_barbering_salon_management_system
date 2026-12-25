@@ -33,7 +33,7 @@ Multiple independent businesses, barber compensation and payroll, commissions, c
 - **SUPER_ADMIN:** The business owner. Manages all branches, enrolls workers including barbers, assigns roles, manages branch assignments and account status, manages services and records sales, manages expenses, records staff deductions with reasons and accesses consolidated reports and audit logs.
 - **MANAGER:** Operates within assigned branches. Records sales, optionally provides barber services, manages branch expenses and views branch reports. Cannot enroll workers, create branches, assign roles or change worker branch assignments.
 - **BARBER:** Can hold active assignments at multiple branches and switch between them as they rotate. Views own transaction history, performance across branches and deductions, and updates permitted profile information.
-- **CASHIER:** Combined receptionist/cashier role. Records sales for active barbers in the assigned branch and views permitted transaction history and operational summaries. Cannot void sales or access confidential profit reports.
+- **CASHIER:** Records sales, views permitted transaction history and operational summaries, and records expenses at the assigned branch. Can see today’s branch expenses and correct their own entries today. Cannot void sales or expenses, view expense totals or access confidential profit reports.
 
 | Permission                                 | Owner         | Manager                              | Barber              | Cashier                 |
 | ------------------------------------------ | ------------- | ------------------------------------ | ------------------- | ----------------------- |
@@ -45,7 +45,7 @@ Multiple independent businesses, barber compensation and payroll, commissions, c
 | Record a sale                              | Active branch | Active, assigned branch              | No                  | Active, assigned branch |
 | Void sales                                 | All           | Assigned, today, except own services | No                  | No                      |
 | View sales                                 | All           | Assigned                             | Own across branches | Assigned, today         |
-| Manage expenses                            | All           | Assigned                             | No                  | No                      |
+| Manage expenses                            | All           | Assigned                             | No                  | Today, own corrections  |
 | Record manual deductions                   | Yes           | No                                   | No                  | No                      |
 | View manual deductions                     | All           | Own                                  | Own                 | Own                     |
 | View automatic lateness deductions         | All           | Own                                  | Own                 | Own                     |
@@ -81,6 +81,8 @@ The Super Admin can deactivate a staff member to block access to protected featu
 
 The Super Admin can add a guarantor during enrollment or later from Edit worker. A guarantor requires a full name and phone number. The Super Admin can view both on the worker profile and clear both to remove the contact.
 
+The Super Admin can optionally record one bank account per staff member across all branches. A bank name, account holder’s name and account number are required together. The bank branch is optional. The profile shows only the final four digits of the account number. The Super Admin can replace the details or confirm removal. Recording these details does not verify the account or initiate payments.
+
 Account statuses are `PENDING`, `ACTIVE`, `REJECTED`, `SUSPENDED` and `INACTIVE`. Record which Super Admin enrolled the worker and when. Save the enrollment and initial assignments together.
 
 ### 5.5 Barber profiles and branch rotation
@@ -113,7 +115,9 @@ Gross revenue is the sum of approved, non-voided haircut amounts for the selecte
 
 ### 5.10 Operational expenses
 
-Authorized managers and the owner can record branch expenses. Store expense ID, branch, category, description, positive amount, expense date, recording user, optional receipt reference and timestamps. Categories may include rent, utilities, supplies, equipment, maintenance, cleaning, transport and marketing. Payroll calculations are excluded; recording an externally determined wage expense is optional. Filter by branch, date and category. Audit corrections and voids; exclude voided expenses from reports. Receipt uploads are optional and require a storage solution if implemented.
+Expenses belong to a selected active branch. Require a title of up to 100 characters and a positive GHS amount. The server assigns the Ghana business date at save time for all roles. Corrections keep the original expense date. Allow an optional description of up to 500 characters and an optional receipt reference. Suggest up to five distinct matching titles from valid expenses in the current branch and authorized date scope. Match without regard to case.
+
+The owner and assigned managers can correct and void expenses, including those from previous days. Cashiers can record and view today’s branch expenses and only correct entries they recorded today. Preserve original records and audit corrections and voids. Search titles and descriptions, including cancelled entries. The owner and managers can filter by date and see totals and counts across all matching pages, excluding voided and superseded records. Payroll calculations remain outside scope.
 
 ### 5.11 Operational profit and loss
 
@@ -190,7 +194,7 @@ Responsive and accessible interfaces; efficient data retrieval and pagination; r
 - Ending an assignment preserves history and removes operator access at that branch.
 - Voids and linked replacements update the original service period exactly once. Managers cannot void their own services.
 - Branch and consolidated revenue, expenses and operational profit reconcile with underlying records.
-- Cashiers cannot void transactions or view restricted financial reports.
+- Cashiers can record expenses and correct their own entries today at their assigned active branch. They cannot access historical expenses, void expenses or sales, or view expense totals or restricted financial reports.
 - Unauthorized direct requests fail even when UI restrictions are bypassed.
 - Administrative and financial corrections are auditable.
 

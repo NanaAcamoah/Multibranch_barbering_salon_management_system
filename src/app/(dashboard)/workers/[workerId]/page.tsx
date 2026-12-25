@@ -77,6 +77,39 @@ async function WorkerDetails({ params, searchParams }: PageProps<"/workers/[work
             {worker.guarantorPhoneNumber ?? "Not provided"}
           </dd>
         </div>
+        {worker.bank && worker.bank !== "unavailable" ? (
+          <>
+            <div>
+              <dt className="text-muted-foreground">Bank name</dt>
+              <dd className="font-medium wrap-anywhere">{worker.bank.bankName}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Bank branch</dt>
+              <dd className="font-medium wrap-anywhere">
+                {worker.bank.bankBranch ?? "Not provided"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Account holder</dt>
+              <dd className="font-medium wrap-anywhere">{worker.bank.accountHolder}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Account number</dt>
+              <dd className="font-medium tabular-nums">
+                <span aria-hidden="true">•••• </span>
+                <span className="sr-only">Ending in </span>
+                {worker.bank.lastFour}
+              </dd>
+            </div>
+          </>
+        ) : (
+          <div className="sm:col-span-2">
+            <dt className="text-muted-foreground">Bank details</dt>
+            <dd className="font-medium">
+              {worker.bank === "unavailable" ? "Temporarily unavailable" : "Not provided"}
+            </dd>
+          </div>
+        )}
         <div className="sm:col-span-2">
           <dt className="text-muted-foreground">Branch assignments</dt>
           <dd className="font-medium">

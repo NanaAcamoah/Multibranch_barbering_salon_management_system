@@ -102,6 +102,7 @@ export const services = pgTable(
       .notNull()
       .references(() => serviceCategories.id),
     name: text("name").notNull(),
+    code: text("code").unique("services_code_unique"),
     description: text("description"),
     pictureKey: text("picture_key"),
     pricePesewas: integer("price_pesewas").notNull(),
@@ -111,6 +112,10 @@ export const services = pgTable(
   },
   (table) => [
     check("services_name_required", sql`btrim(${table.name}) <> ''`),
+    check(
+      "services_normalized_code",
+      sql`${table.code} <> '' AND ${table.code} = upper(btrim(${table.code}))`,
+    ),
     check("services_positive_price", sql`${table.pricePesewas} > 0`),
     index("services_category_idx").on(table.categoryId),
   ],
@@ -165,6 +170,7 @@ export const workerProfiles = pgTable(
     phoneNumber: text("phone_number").notNull(),
     guarantorName: text("guarantor_name"),
     guarantorPhoneNumber: text("guarantor_phone_number"),
+    bankDetailsEncrypted: text("bank_details_encrypted"),
     pictureKey: text("picture_key"),
     enrolledBy: uuid("enrolled_by")
       .notNull()
@@ -301,6 +307,7 @@ export const haircutTransactionItems = pgTable(
   ],
 );
 
+// Retained for the original category references on pre-0024 expenses and audit events.
 export const expenseCategories = pgTable(
   "expense_categories",
   {
@@ -323,10 +330,9 @@ export const expenses = pgTable(
     branchId: uuid("branch_id")
       .notNull()
       .references(() => branches.id),
-    categoryId: uuid("category_id")
-      .notNull()
-      .references(() => expenseCategories.id),
-    description: text("description").notNull(),
+    categoryId: uuid("category_id").references(() => expenseCategories.id),
+    title: text("title").notNull(),
+    description: text("description"),
     amountPesewas: integer("amount_pesewas").notNull(),
     expenseDate: date("expense_date").notNull(),
     receiptReference: text("receipt_reference"),
@@ -343,9 +349,11 @@ export const expenses = pgTable(
   },
   (table) => [
     index("expenses_branch_date_idx").on(table.branchId, table.expenseDate),
-    index("expenses_category_date_idx").on(table.categoryId, table.expenseDate),
     check("expenses_positive_amount", sql`${table.amountPesewas} > 0`),
-    check("expenses_description_required", sql`btrim(${table.description}) <> ''`),
+    check(
+      "expenses_valid_title",
+      sql`btrim(${table.title}) <> '' AND length(${table.title}) <= 100`,
+    ),
     check("expenses_distinct_replacement", sql`${table.id} <> ${table.replacesId}`),
     check(
       "expenses_void_details",

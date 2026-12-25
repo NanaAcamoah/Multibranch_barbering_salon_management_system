@@ -3,6 +3,17 @@
 import { Camera, LoaderCircle } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -71,6 +82,132 @@ function FieldError({ id, children }: { id?: string; children: string }) {
   );
 }
 
+type SavedBank = { bankName: string; lastFour: string; version: string } | "unavailable" | null;
+
+const bankFields = [
+  ["bankName", "Bank name"],
+  ["bankBranch", "Bank branch (optional)"],
+  ["accountHolder", "Account holder’s name"],
+  ["accountNumber", "Account number"],
+] as const;
+
+function BankDetails({
+  saved,
+  errors,
+  pending,
+}: {
+  saved?: SavedBank;
+  errors: WorkerFormState["fieldErrors"];
+  pending: boolean;
+}) {
+  const [action, setAction] = useState<"replace" | "remove" | "">("");
+  const [fields, setFields] = useState({
+    bankName: "",
+    bankBranch: "",
+    accountHolder: "",
+    accountNumber: "",
+  });
+  const required = action === "replace" || Object.values(fields).some((value) => value.trim());
+
+  return (
+    <fieldset className="grid min-w-0 gap-4 sm:grid-cols-2" disabled={pending}>
+      <legend className="mb-2 text-sm font-medium">Bank details (optional)</legend>
+      {saved === "unavailable" ? (
+        <p className="text-muted-foreground text-sm sm:col-span-2">
+          Saved bank details are unavailable. You can still edit the rest of this profile.
+        </p>
+      ) : saved ? (
+        <div className="grid gap-2 sm:col-span-2">
+          <p className="text-sm wrap-anywhere">
+            {saved.bankName} · Account ending in {saved.lastFour}
+          </p>
+          {action ? (
+            <>
+              <input type="hidden" name="bankAction" value={action} />
+              <input type="hidden" name="bankVersion" value={saved.version} />
+              <p role="status" className="text-muted-foreground text-sm">
+                {action === "replace"
+                  ? "Enter the new account details below to replace this account when you save."
+                  : "Saving changes will remove this account."}
+              </p>
+              <Button
+                type="button"
+                className="justify-self-start"
+                variant="outline"
+                onClick={() => {
+                  setFields({ bankName: "", bankBranch: "", accountHolder: "", accountNumber: "" });
+                  setAction("");
+                }}
+              >
+                Keep saved account
+              </Button>
+            </>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={() => setAction("replace")}>
+                Replace account
+              </Button>
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="text-destructive hover:text-destructive"
+                  >
+                    Remove bank details
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Remove bank details?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      The account ending in {saved.lastFour} will be removed when you save changes
+                      to this staff profile.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction variant="destructive" onClick={() => setAction("remove")}>
+                      Remove bank details
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </div>
+          )}
+        </div>
+      ) : (
+        <p className="text-muted-foreground text-sm sm:col-span-2">
+          Leave blank or enter the bank name, account holder’s name and account number.
+        </p>
+      )}
+      {(!saved || action === "replace") &&
+        bankFields.map(([name, label]) => {
+          const error = errors?.[name];
+          const number = name === "accountNumber";
+          return (
+            <div key={name} className="grid content-start gap-2">
+              <Label htmlFor={name}>{label}</Label>
+              <Input
+                id={name}
+                name={name}
+                autoComplete="off"
+                inputMode={number ? "numeric" : undefined}
+                maxLength={number ? 32 : 120}
+                required={required && name !== "bankBranch"}
+                value={fields[name]}
+                onChange={(event) => setFields({ ...fields, [name]: event.target.value })}
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? name + "-error" : undefined}
+              />
+              {error && <FieldError id={name + "-error"}>{error}</FieldError>}
+            </div>
+          );
+        })}
+    </fieldset>
+  );
+}
+
 export function WorkerForm({
   id,
   branches = [],
@@ -84,6 +221,7 @@ export function WorkerForm({
     phoneNumber: string;
     guarantorName: string | null;
     guarantorPhoneNumber: string | null;
+    bank: SavedBank;
     role: string;
     managerBarber: boolean;
     pictureUrl?: string;
@@ -347,6 +485,12 @@ export function WorkerForm({
           )}
         </div>
       </fieldset>
+      <BankDetails
+        key={initial?.bank && initial.bank !== "unavailable" ? initial.bank.version : "empty"}
+        saved={initial?.bank}
+        errors={errors}
+        pending={pending}
+      />
       {!editing && (
         <BranchOptions
           branches={branches}

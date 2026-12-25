@@ -23,6 +23,14 @@ async function EditWorkerContent({ params }: PageProps<"/workers/[workerId]/edit
           phoneNumber: worker.phoneNumber,
           guarantorName: worker.guarantorName,
           guarantorPhoneNumber: worker.guarantorPhoneNumber,
+          bank:
+            worker.bank && worker.bank !== "unavailable"
+              ? {
+                  bankName: worker.bank.bankName,
+                  lastFour: worker.bank.lastFour,
+                  version: worker.bank.version,
+                }
+              : worker.bank,
           role: worker.role,
           managerBarber: worker.managerBarber,
           pictureUrl: worker.pictureUrl,

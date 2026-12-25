@@ -1,5 +1,7 @@
 "use client";
 
+import Form from "next/form";
+import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { AppNavigationLink } from "@/components/layout/app-navigation-link";
 import {
@@ -14,42 +16,29 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { saveExpense, type ExpenseAction, type ExpenseState } from "./actions";
+import type { ExpenseFilters } from "@/server/services/expenses";
+import { findExpenseTitles, saveExpense, type ExpenseAction, type ExpenseState } from "./actions";
 
 type Props = {
   action: ExpenseAction;
   back: string;
-  categories?: { id: string; name: string }[];
-  today?: string;
-  category?: { name: string; active: boolean };
   original?: {
-    categoryId: string;
+    title: string;
     amountPesewas: number;
-    expenseDate: string;
-    description: string;
+    description: string | null;
     receiptReference: string | null;
   };
 };
 
-export function ExpenseForm({ action, back, categories, today, category, original }: Props) {
+export function ExpenseForm({ action, back, original }: Props) {
   const form = useRef<HTMLFormElement>(null);
   const [dirty, setDirty] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [name, setName] = useState(category?.name ?? "");
-  const [active, setActive] = useState(category?.active ?? true);
-  const [categoryId, setCategoryId] = useState(
-    categories?.find((item) => item.id === original?.categoryId)?.id ?? "",
-  );
+  const [title, setTitle] = useState(original?.title ?? "");
+  const [query, setQuery] = useState("");
+  const [suggestions, setSuggestions] = useState<string[]>([]);
   const [amount, setAmount] = useState(original ? (original.amountPesewas / 100).toFixed(2) : "");
-  const [expenseDate, setDate] = useState(original?.expenseDate ?? today ?? "");
   const [description, setDescription] = useState(original?.description ?? "");
   const [receipt, setReceipt] = useState(original?.receiptReference ?? "");
   const [reason, setReason] = useState("");
@@ -59,13 +48,25 @@ export function ExpenseForm({ action, back, categories, today, category, origina
   );
   const voiding = action.kind === "void";
   const review = voiding || action.kind === "correct";
-  const submitLabel = voiding
-    ? "Void expense"
-    : review
-      ? "Replace expense"
-      : action.kind === "category"
-        ? "Save category"
-        : "Record expense";
+  const submitLabel = voiding ? "Void expense" : review ? "Replace expense" : "Record expense";
+
+  useEffect(() => {
+    if (!query) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const matches = await findExpenseTitles(action.branchId, query);
+        if (active) setSuggestions(matches);
+      } catch {
+        // A lookup failure should never prevent free-text entry.
+        if (active) setSuggestions([]);
+      }
+    }, 300);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [action.branchId, query]);
 
   useEffect(() => {
     if (!dirty || pending) return;
@@ -121,93 +122,65 @@ export function ExpenseForm({ action, back, categories, today, category, origina
             {state.error}
           </p>
         ) : null}
-        {action.kind === "category" ? (
+        {!voiding ? (
           <>
-            <div className="grid gap-2">
-              <Label htmlFor="name">Category name *</Label>
+            <div className="grid min-w-0 gap-2">
+              <Label htmlFor="title">Title *</Label>
               <Input
-                {...field("name")}
+                {...field("title")}
                 required
-                maxLength={120}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
+                maxLength={100}
+                value={title}
+                placeholder="Electricity prepaid…"
+                onChange={(event) => {
+                  setTitle(event.target.value);
+                  setQuery(event.target.value);
+                  setSuggestions([]);
+                }}
                 className="min-h-11"
               />
-              {error("name")}
-            </div>
-            <Label className="min-h-11 cursor-pointer gap-3">
-              <input
-                type="checkbox"
-                name="active"
-                className="accent-primary size-4"
-                checked={active}
-                onChange={(event) => setActive(event.target.checked)}
-              />
-              Available for new expenses
-            </Label>
-          </>
-        ) : !voiding ? (
-          <>
-            <div className="grid gap-2">
-              <Label htmlFor="categoryId">Category *</Label>
-              <Select
-                name="categoryId"
-                required
-                value={categoryId}
-                onValueChange={(value) => {
-                  setCategoryId(value);
-                  setDirty(true);
-                }}
-              >
-                <SelectTrigger
-                  id="categoryId"
-                  aria-invalid={Boolean(state.fieldErrors?.categoryId)}
-                  aria-describedby={state.fieldErrors?.categoryId ? "categoryId-error" : undefined}
-                  className="min-h-11 w-full min-w-0"
+              {error("title")}
+              {suggestions.length ? (
+                <div
+                  role="group"
+                  aria-label="Suggested titles"
+                  className="flex min-w-0 flex-wrap gap-2"
                 >
-                  <SelectValue placeholder="Choose a category…" />
-                </SelectTrigger>
-                <SelectContent>
-                  {categories?.map((item) => (
-                    <SelectItem key={item.id} value={item.id}>
-                      {item.name}
-                    </SelectItem>
+                  {suggestions.map((suggestion) => (
+                    <Button
+                      key={suggestion}
+                      type="button"
+                      variant="outline"
+                      className="h-auto min-h-11 max-w-full wrap-anywhere whitespace-normal"
+                      onClick={() => {
+                        setTitle(suggestion);
+                        setQuery("");
+                        setSuggestions([]);
+                        form.current?.querySelector<HTMLInputElement>("#amount")?.focus();
+                      }}
+                    >
+                      {suggestion}
+                    </Button>
                   ))}
-                </SelectContent>
-              </Select>
-              {error("categoryId")}
+                </div>
+              ) : null}
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="grid min-w-0 content-start gap-2">
-                <Label htmlFor="amount">Amount (GHS) *</Label>
-                <Input
-                  {...field("amount")}
-                  required
-                  inputMode="decimal"
-                  value={amount}
-                  onChange={(event) => setAmount(event.target.value)}
-                  className="min-h-11 tabular-nums"
-                />
-                {error("amount")}
-              </div>
-              <div className="grid min-w-0 content-start gap-2">
-                <Label htmlFor="expenseDate">Expense date *</Label>
-                <Input
-                  {...field("expenseDate")}
-                  required
-                  type="date"
-                  value={expenseDate}
-                  onChange={(event) => setDate(event.target.value)}
-                  className="min-h-11"
-                />
-                {error("expenseDate")}
-              </div>
+            <div className="grid min-w-0 gap-2">
+              <Label htmlFor="amount">Amount (GHS) *</Label>
+              <Input
+                {...field("amount")}
+                required
+                inputMode="decimal"
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+                className="min-h-11 tabular-nums"
+              />
+              {error("amount")}
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="description">Description *</Label>
+              <Label htmlFor="description">Description (optional)</Label>
               <Textarea
                 {...field("description")}
-                required
                 maxLength={500}
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
@@ -251,7 +224,7 @@ export function ExpenseForm({ action, back, categories, today, category, origina
       </fieldset>
       {review ? (
         <AlertDialog open={confirming} onOpenChange={setConfirming}>
-          <AlertDialogContent className="max-h-[90dvh] overflow-y-auto">
+          <AlertDialogContent className="max-h-[90dvh] overflow-y-auto overscroll-contain">
             <AlertDialogHeader>
               <AlertDialogTitle>{submitLabel}?</AlertDialogTitle>
               <AlertDialogDescription>
@@ -260,7 +233,7 @@ export function ExpenseForm({ action, back, categories, today, category, origina
               </AlertDialogDescription>
             </AlertDialogHeader>
             <p className="text-sm wrap-anywhere tabular-nums">
-              {description} · GHS {amount} · {expenseDate}
+              {title} · GHS {amount}
             </p>
             <p className="text-muted-foreground text-sm wrap-anywhere">{reason}</p>
             <AlertDialogFooter>
@@ -277,5 +250,89 @@ export function ExpenseForm({ action, back, categories, today, category, origina
         </AlertDialog>
       ) : null}
     </form>
+  );
+}
+
+export function ExpenseFilterForm({
+  live,
+  cashier,
+  filters,
+}: {
+  live: boolean;
+  cashier: boolean;
+  filters: ExpenseFilters;
+}) {
+  const form = useRef<HTMLFormElement>(null);
+  const timer = useRef<number | undefined>(undefined);
+
+  function cancelSearch() {
+    window.clearTimeout(timer.current);
+    timer.current = undefined;
+  }
+
+  useEffect(() => cancelSearch, []);
+
+  function scheduleSearch() {
+    cancelSearch();
+    timer.current = window.setTimeout(() => form.current?.requestSubmit(), 300);
+  }
+
+  return (
+    <Form
+      ref={form}
+      replace={live}
+      onSubmit={cancelSearch}
+      action="/expenses"
+      scroll={false}
+      className={
+        cashier
+          ? "grid items-end gap-4 sm:grid-cols-[1fr_auto]"
+          : "grid items-end gap-4 sm:grid-cols-2 xl:grid-cols-4"
+      }
+    >
+      <div className="grid min-w-0 gap-2">
+        <Label htmlFor="search">Search expenses</Label>
+        <Input
+          id="search"
+          name="search"
+          type="search"
+          placeholder="Title or description…"
+          defaultValue={filters.search ?? ""}
+          onChange={live ? scheduleSearch : undefined}
+          autoComplete="off"
+          maxLength={100}
+          className="min-h-11"
+        />
+      </div>
+      {!cashier &&
+        (["from", "to"] as const).map((key) => (
+          <div key={key} className="grid min-w-0 gap-2">
+            <Label htmlFor={key}>{key === "from" ? "From" : "To"}</Label>
+            <Input
+              type="date"
+              id={key}
+              name={key}
+              defaultValue={filters[key] ?? ""}
+              className="min-h-11"
+            />
+          </div>
+        ))}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" variant="outline" className="min-h-11">
+          Apply filters
+        </Button>
+        <Button asChild variant="ghost" className="min-h-11">
+          <Link
+            href="/expenses"
+            onNavigate={() => {
+              cancelSearch();
+              form.current?.reset();
+            }}
+          >
+            Reset
+          </Link>
+        </Button>
+      </div>
+    </Form>
   );
 }

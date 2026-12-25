@@ -21,6 +21,10 @@ export type WorkerFormState = {
       | "phoneNumber"
       | "guarantorName"
       | "guarantorPhoneNumber"
+      | "bankName"
+      | "bankBranch"
+      | "accountHolder"
+      | "accountNumber"
       | "profilePicture"
       | "role"
       | "employmentStartDate"
@@ -52,6 +56,16 @@ export async function saveWorker(
   const phoneNumber = readText(data, "phoneNumber");
   const guarantorName = readText(data, "guarantorName") || null;
   const guarantorPhoneNumber = readText(data, "guarantorPhoneNumber") || null;
+  const bankAction = readText(data, "bankAction");
+  const version = readText(data, "bankVersion");
+  const bankName = readText(data, "bankName");
+  const bankBranch = readText(data, "bankBranch") || null;
+  const accountHolder = readText(data, "accountHolder");
+  const accountNumber = readText(data, "accountNumber");
+  const bank =
+    bankName || bankBranch || accountHolder || accountNumber || bankAction === "replace"
+      ? { bankName, bankBranch, accountHolder, accountNumber }
+      : undefined;
   const file = data.get("profilePicture");
   const profilePicture = file instanceof File && file.size ? file : undefined;
   const role = readText(data, "role");
@@ -77,6 +91,24 @@ export async function saveWorker(
     ) {
       fieldErrors.guarantorPhoneNumber = "Enter a valid phone number for the guarantor.";
     }
+  }
+  if (
+    bankAction &&
+    (mode !== "edit" ||
+      (bankAction !== "replace" && bankAction !== "remove") ||
+      (bankAction === "remove" && bank))
+  ) {
+    return { error: "Check the bank details and try again." };
+  }
+  if (bank) {
+    if (!bankName || bankName.length > 120)
+      fieldErrors.bankName = "Enter a bank name up to 120 characters.";
+    if (bankBranch && bankBranch.length > 120)
+      fieldErrors.bankBranch = "Enter a bank branch up to 120 characters.";
+    if (!accountHolder || accountHolder.length > 120)
+      fieldErrors.accountHolder = "Enter the account holder’s name, up to 120 characters.";
+    if (!/^\d{5,32}$/.test(accountNumber))
+      fieldErrors.accountNumber = "Enter 5 to 32 digits without spaces.";
   }
   if (!isWorkerRole(role)) fieldErrors.role = "Choose a role.";
   if (employmentStartDate) {
@@ -113,8 +145,24 @@ export async function saveWorker(
   };
   const result =
     mode === "enroll"
-      ? await enrollWorker({ ...values, profilePicture, branchIds })
-      : await editWorker({ ...values, profilePicture });
+      ? await enrollWorker({ ...values, profilePicture, branchIds, bank })
+      : await editWorker({
+          ...values,
+          profilePicture,
+          bankChange:
+            bankAction === "remove"
+              ? { action: "remove", version }
+              : bank
+                ? bankAction === "replace"
+                  ? { action: "replace", version, details: bank }
+                  : { action: "add", details: bank }
+                : undefined,
+        });
+  if (result === "bank-unavailable") {
+    return {
+      error: "Bank details changed or are unavailable. Reload the profile before editing them.",
+    };
+  }
   if (result === "invalid-branches") {
     return { fieldErrors: { branchIds: "Choose branches that are still active." } };
   }

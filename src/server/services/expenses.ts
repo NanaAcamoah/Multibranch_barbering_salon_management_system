@@ -1,90 +1,150 @@
 import "server-only";
-import { and, asc, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { redirect } from "next/navigation";
 import {
   auditLogs,
   branches,
   branchMemberships,
-  expenseCategories,
   expenses,
   users,
   workerProfiles,
 } from "@/db/schema";
-import { requireActiveUser, requireSuperAdmin } from "@/server/auth/require-active-user";
+import { requireActiveUser } from "@/server/auth/require-active-user";
 import { getBranchContext } from "./branches";
 import { notifyChange } from "./realtime";
 import { startOfDay } from "./transactions";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const pageSize = 20;
-const categoryFields = {
-  id: expenseCategories.id,
-  name: expenseCategories.name,
-  active: expenseCategories.active,
-  updatedAt: expenseCategories.updatedAt,
-};
+const replacement = alias(expenses, "replacement");
 
 async function expenseAccess() {
   const account = await requireActiveUser();
-  if (account.role !== "SUPER_ADMIN" && account.role !== "MANAGER") redirect("/dashboard");
+  const canVoid = account.role === "SUPER_ADMIN" || account.role === "MANAGER";
+  if (!canVoid && account.role !== "CASHIER") redirect("/dashboard");
   const { owner, selected } = await getBranchContext();
-  return { account, owner, selected };
+  const today = new Date().toISOString().slice(0, 10);
+  return { account, owner, selected, canVoid, today };
 }
 
-export type ExpenseFilters = { from?: string; to?: string; category?: string; page?: string };
+function cashierCorrection(userId: string, today: string) {
+  const start = new Date(today + "T00:00:00Z");
+  return and(
+    eq(expenses.recordedBy, userId),
+    eq(expenses.expenseDate, today),
+    gte(expenses.createdAt, start),
+    lt(expenses.createdAt, new Date(start.getTime() + 86400000)),
+  );
+}
+
+function searchPattern(search: string) {
+  return "%" + search.replace(/[\\_%]/g, "\\$&") + "%";
+}
+
+export async function suggestExpenseTitles(branchId: string, search: string) {
+  const { account, selected, today } = await expenseAccess();
+  if (
+    !selected ||
+    selected.status !== "ACTIVE" ||
+    selected.id !== branchId ||
+    typeof search !== "string" ||
+    !search.trim() ||
+    search.length > 100
+  )
+    return [];
+  const { db } = await import("@/db");
+  const titles = await db
+    .select({ title: sql<string>`min(${expenses.title})` })
+    .from(expenses)
+    .where(
+      and(
+        eq(expenses.branchId, selected.id),
+        account.role === "CASHIER" ? eq(expenses.expenseDate, today) : undefined,
+        isNull(expenses.voidedAt),
+        ilike(expenses.title, searchPattern(search.trim())),
+      ),
+    )
+    .groupBy(sql`lower(${expenses.title})`)
+    .orderBy(desc(sql`max(${expenses.createdAt})`), sql`lower(${expenses.title})`)
+    .limit(5);
+  return titles.map(({ title }) => title);
+}
+
+export type ExpenseFilters = { from?: string; to?: string; search?: string; page?: string };
 
 export async function listExpenses(
-  { from, to, category, page }: ExpenseFilters = {},
+  { from, to, search, page }: ExpenseFilters = {},
   editId?: string,
 ) {
-  const { owner, selected } = await expenseAccess();
+  const { account, owner, selected, canVoid, today } = await expenseAccess();
   if (!owner && !selected) return;
+  const cashier = account.role === "CASHIER";
   const { db } = await import("@/db");
-  const invalidDates = Boolean(
-    (from && !startOfDay(from)) || (to && !startOfDay(to)) || (from && to && from > to),
-  );
+  const invalidDates =
+    !cashier &&
+    Boolean((from && !startOfDay(from)) || (to && !startOfDay(to)) || (from && to && from > to));
   const current = editId ? 1 : Math.max(1, Math.min(1000000, Math.trunc(Number(page)) || 1));
+  const pattern = search?.trim() && searchPattern(search.trim().slice(0, 100));
+  const ownToday = cashierCorrection(account.id, today);
   const filter = editId
     ? uuid.test(editId)
-      ? and(eq(expenses.id, editId), isNull(expenses.voidedAt))
+      ? and(eq(expenses.id, editId), isNull(expenses.voidedAt), cashier ? ownToday : undefined)
       : sql`false`
     : and(
         invalidDates ? sql`false` : undefined,
-        from && !invalidDates ? gte(expenses.expenseDate, from) : undefined,
-        to && !invalidDates ? lte(expenses.expenseDate, to) : undefined,
-        category
-          ? uuid.test(category)
-            ? eq(expenses.categoryId, category)
-            : sql`false`
+        !cashier && from && !invalidDates ? gte(expenses.expenseDate, from) : undefined,
+        !cashier && to && !invalidDates ? lte(expenses.expenseDate, to) : undefined,
+        pattern
+          ? or(ilike(expenses.title, pattern), ilike(expenses.description, pattern))
           : undefined,
       );
-  const [categories, rows] = await Promise.all([
-    db.select(categoryFields).from(expenseCategories).orderBy(asc(expenseCategories.name)),
+  const scope = and(
+    selected && eq(expenses.branchId, selected.id),
+    cashier ? eq(expenses.expenseDate, today) : undefined,
+    filter,
+  );
+  const [rows, totals] = await Promise.all([
     db
       .select({
         id: expenses.id,
-        categoryId: expenses.categoryId,
+        title: expenses.title,
         description: expenses.description,
         expenseDate: expenses.expenseDate,
         amountPesewas: expenses.amountPesewas,
         receiptReference: expenses.receiptReference,
         voidReason: expenses.voidReason,
         replacesId: expenses.replacesId,
+        corrected: sql<boolean>`${replacement.id} is not null`,
+        canCorrect: cashier ? sql<boolean>`${ownToday}` : sql<boolean>`true`,
         branch: branches.name,
         recorder: workerProfiles.fullName,
       })
       .from(expenses)
       .innerJoin(branches, eq(expenses.branchId, branches.id))
       .leftJoin(workerProfiles, eq(workerProfiles.userId, expenses.recordedBy))
-      .where(and(selected && eq(expenses.branchId, selected.id), filter))
+      .leftJoin(replacement, eq(replacement.replacesId, expenses.id))
+      .where(scope)
       .orderBy(desc(expenses.expenseDate), desc(expenses.createdAt), desc(expenses.id))
       .limit(pageSize + 1)
       .offset((current - 1) * pageSize),
+    cashier || editId
+      ? []
+      : db
+          .select({
+            total: sql<bigint>`coalesce(sum(${expenses.amountPesewas}),0)`.mapWith(BigInt),
+            count: sql<number>`count(*)`.mapWith(Number),
+          })
+          .from(expenses)
+          .where(and(scope, isNull(expenses.voidedAt))),
   ]);
   return {
     owner,
     selected,
-    categories,
+    canVoid,
+    cashier,
+    today,
+    summary: totals[0],
     invalidDates,
     page: current,
     rows: rows.slice(0, pageSize),
@@ -92,62 +152,9 @@ export async function listExpenses(
   };
 }
 
-export async function saveExpenseCategory(
-  id: string,
-  version: string | null,
-  name: string,
-  active: boolean,
-) {
-  const { id: actorId } = await requireSuperAdmin();
-  if (!uuid.test(id) || !name || name.length > 120)
-    return { error: "Enter a category name up to 120 characters." };
-  const { db } = await import("@/db");
-  const result = await db
-    .transaction(async (tx) => {
-      const [actor] = await tx
-        .select({ id: users.id })
-        .from(users)
-        .where(
-          and(eq(users.id, actorId), eq(users.status, "ACTIVE"), eq(users.role, "SUPER_ADMIN")),
-        )
-        .for("share");
-      if (!actor) return { error: "You can no longer manage expense categories." };
-      let previousValues;
-      if (version === null) {
-        await tx.insert(expenseCategories).values({ id, name, active });
-      } else {
-        const [original] = await tx
-          .select(categoryFields)
-          .from(expenseCategories)
-          .where(eq(expenseCategories.id, id))
-          .for("update");
-        if (!original || original.updatedAt.toISOString() !== version)
-          return { error: "This category changed. Reload and try again." };
-        previousValues = { name: original.name, active: original.active };
-        await tx
-          .update(expenseCategories)
-          .set({ name, active, updatedAt: new Date() })
-          .where(eq(expenseCategories.id, id));
-      }
-      await tx.insert(auditLogs).values({
-        actorId,
-        entityId: id,
-        entityType: "EXPENSE_CATEGORY",
-        action: version === null ? "EXPENSE_CATEGORY_CREATED" : "EXPENSE_CATEGORY_UPDATED",
-        previousValues,
-        newValues: { name, active },
-      });
-    })
-    .catch(() => ({
-      error: "Could not save the category. Check that the name is unique and try again.",
-    }));
-  if (!result) notifyChange({ catalogue: true });
-  return result;
-}
-
 type Entry = Pick<
   typeof expenses.$inferInsert,
-  "description" | "categoryId" | "expenseDate" | "amountPesewas" | "receiptReference"
+  "description" | "title" | "amountPesewas" | "receiptReference"
 >;
 type Change =
   | { kind: "create"; id: string; entry: Entry }
@@ -155,27 +162,27 @@ type Change =
   | { kind: "void"; originalId: string; reason: string };
 
 export async function changeExpense(branchId: string, change: Change) {
-  const { account, selected } = await expenseAccess();
+  const { account, selected, canVoid } = await expenseAccess();
   const denied = {
     error: "This expense or branch is unavailable. Refresh and check your branch selection.",
   };
   if (!selected || selected.id !== branchId || selected.status !== "ACTIVE") return denied;
+  if (change.kind === "void" && !canVoid) return denied;
   if (
     change.kind !== "create" &&
     (!uuid.test(change.originalId) || !change.reason.trim() || change.reason.length > 500)
   )
     return { error: "Enter a reason of up to 500 characters." };
   if (change.kind !== "void") {
-    const { categoryId, expenseDate, amountPesewas, description, receiptReference } = change.entry;
+    const { title, amountPesewas, description, receiptReference } = change.entry;
     if (
       !uuid.test(change.id) ||
-      !uuid.test(categoryId) ||
-      !startOfDay(expenseDate) ||
+      !title.trim() ||
+      title.length > 100 ||
       !Number.isInteger(amountPesewas) ||
       amountPesewas <= 0 ||
       amountPesewas > 2147483647 ||
-      !description.trim() ||
-      description.length > 500 ||
+      (description?.length ?? 0) > 500 ||
       (receiptReference?.length ?? 0) > 120
     )
       return { error: "Check the expense details and try again." };
@@ -198,7 +205,7 @@ export async function changeExpense(branchId: string, change: Change) {
         .where(and(eq(branches.id, branchId), eq(branches.status, "ACTIVE")))
         .for("share");
       if (!branch) return denied;
-      if (account.role === "MANAGER") {
+      if (account.role !== "SUPER_ADMIN") {
         const [membership] = await tx
           .select({ id: branchMemberships.id })
           .from(branchMemberships)
@@ -214,19 +221,9 @@ export async function changeExpense(branchId: string, change: Change) {
         if (!membership) return denied;
       }
       const audit = { actorId: actor.id, branchId, entityType: "EXPENSE" };
-      if (change.kind !== "void") {
-        const [category] = await tx
-          .select({ id: expenseCategories.id })
-          .from(expenseCategories)
-          .where(
-            and(
-              eq(expenseCategories.id, change.entry.categoryId),
-              eq(expenseCategories.active, true),
-            ),
-          )
-          .for("share");
-        if (!category) return { error: "Choose an active expense category." };
-      }
+      const createdAt = new Date();
+      const today = createdAt.toISOString().slice(0, 10);
+      let expenseDate = today;
       if (change.kind !== "create") {
         const [original] = await tx
           .select()
@@ -234,12 +231,14 @@ export async function changeExpense(branchId: string, change: Change) {
           .where(
             and(
               eq(expenses.id, change.originalId),
+              canVoid ? undefined : cashierCorrection(account.id, today),
               eq(expenses.branchId, branchId),
               isNull(expenses.voidedAt),
             ),
           )
           .for("update");
         if (!original) return denied;
+        expenseDate = original.expenseDate;
         if (
           change.kind === "correct" &&
           Object.entries(change.entry).every(
@@ -260,7 +259,7 @@ export async function changeExpense(branchId: string, change: Change) {
           previousValues: {
             amountPesewas: original.amountPesewas,
             expenseDate: original.expenseDate,
-            categoryId: original.categoryId,
+            title: original.title,
           },
           newValues: {
             ...voided,
@@ -274,6 +273,8 @@ export async function changeExpense(branchId: string, change: Change) {
           id: change.id,
           branchId,
           recordedBy: actor.id,
+          createdAt,
+          expenseDate,
           replacesId: change.kind === "correct" ? change.originalId : null,
         };
         await tx.insert(expenses).values(values);

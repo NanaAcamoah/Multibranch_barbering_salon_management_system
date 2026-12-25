@@ -1,9 +1,8 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/page-header";
-import { Button } from "@/components/ui/button";
 import { getBarberProfiles } from "@/server/services/barbers";
 import { getBranchContext } from "@/server/services/branches";
+import { StaffDirectoryActions } from "../workers/worker-actions";
 import { BarberProfile } from "./barber-profile";
 
 async function BarberDirectory() {
@@ -13,21 +12,7 @@ async function BarberDirectory() {
   ]);
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Staff"
-        actions={
-          owner && (
-            <div className="flex flex-wrap gap-3">
-              <Button asChild variant="outline">
-                <Link href="/workers">All staff</Link>
-              </Button>
-              <Button asChild>
-                <Link href="/workers/new">Enroll staff</Link>
-              </Button>
-            </div>
-          )
-        }
-      />
+      <PageHeader title="Staff" actions={owner && <StaffDirectoryActions role="BARBER" />} />
       {profiles.length ? (
         <ul className="grid items-start gap-4 lg:grid-cols-2">
           {profiles.map((profile) => (
