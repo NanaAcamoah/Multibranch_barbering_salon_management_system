@@ -240,6 +240,8 @@ mock.module("react", () => ({
   useTransition: () => [false, () => assert.fail("A stale review was submitted")],
 }));
 mock.module("./src/app/(dashboard)/pos/actions.ts", () => ({ submitSale: () => assert.fail() }));
+let mobile = false;
+mock.module("@/hooks/use-mobile", () => ({ useIsMobile: () => mobile }));
 const { PosForm } = await import("./src/app/(dashboard)/pos/pos-form.tsx");
 const barber = { id: "provider", fullName: "Test", saleCount: 0, clockedIn: false };
 const service = {
@@ -262,14 +264,75 @@ function render(services = [service], barbers = [barber]) {
     if (Array.isArray(node)) return node.forEach(visit);
     if (!node?.props) return;
     nodes.push(node);
+    if (["BarberPicker", "BarberDetails", "SaleLines", "ServiceCard"].includes(node.type?.name)) {
+      visit(node.type(node.props));
+    }
     visit(node.props.children);
   }
   visit(tree);
-  return (predicate) => nodes.find(predicate)?.props;
+  const find = (predicate) => nodes.find(predicate)?.props;
+  find.all = (predicate) => nodes.filter(predicate).map((node) => node.props);
+  return find;
 }
-render()((node) => node.key === "provider").onClick();
+const choose = (find, id) => find((node) => node.key === id).children.props.onClick();
+const team = Array.from({ length: 50 }, (_, i) => ({
+  ...barber,
+  id: "staff-" + i,
+  fullName: "Barber " + i,
+  clockedIn: i === 49,
+}));
+const catalogue = Array.from({ length: 200 }, (_, i) => ({
+  ...service,
+  id: "service-" + i,
+  code: "CUT" + i,
+  categoryId: i % 2 ? "cat" : "other",
+  categoryName: i % 2 ? "Hair" : "General",
+  popularRank: i === 45 ? 1 : i === 4 ? 2 : undefined,
+}));
+const pos = () => render(catalogue, team);
+const cards = () =>
+  pos()
+    .all((node) => node.props.service)
+    .map((props) => props.service.id);
+const searchPos = (name, value) =>
+  pos()((node) => node.props.name === name).onChange({ target: { value } });
+const click = (label) => pos()((node) => node.props["aria-label"] === label).onClick();
+assert.equal(pos().all((node) => node.props.person)[0].person.id, "staff-49");
+searchPos("barber-search", "BARBER 32");
+assert.equal(pos().all((node) => node.props.person).length, 1);
+choose(pos(), "staff-32");
+assert.deepEqual(cards(), ["service-45", "service-4"]);
+pos()((node) => node.props["aria-label"]?.startsWith("Add Cut (CUT45), Hair")).onClick();
+searchPos("search", "cut199");
+assert.deepEqual(cards(), ["service-199"]);
+searchPos("search", "");
+assert.equal(cards().length, 12);
+click("Next page of services");
+assert.equal(cards()[0], "service-12");
+pos()((node) => node.key === "cat").onClick();
+assert.equal(cards()[0], "service-1");
+mobile = true;
+assert.equal(cards().length, 6);
+searchPos("barber-search", "");
+choose(pos(), "staff-3");
+assert.equal(pos()((node) => node.props.selected).selected.id, "staff-3");
+const toggle = () => pos()((node) => node.props["aria-controls"] === "sale-details");
+toggle().onClick();
+assert.equal(toggle()["aria-expanded"], true);
+click("Add one Cut (CUT45)");
+const draft = () => pos()((node) => node.props.items).items;
+assert.equal(draft()[0].quantity, 2);
+click("Remove one Cut (CUT45)");
+click("Remove one Cut (CUT45)");
+assert.deepEqual(draft(), []);
+mobile = false;
+hooks.length = 0;
+console.log(
+  "Barber search, popular ranking, catalogue search, pagination, mobile cart and quantities passed",
+);
+choose(render(), "provider");
 render()((node) => node.props.service?.id === "cut").change(1);
-render()((node) => node.props.onOpenChange).onOpenChange(true);
+render()((node) => node.props.open === false && node.props.onOpenChange).onOpenChange(true);
 const quantity = (find) => find((node) => node.props.service?.id === "cut").quantity;
 const button = (find) => find((node) => node.props.children === "Record sale");
 const beforeClockIn = render();

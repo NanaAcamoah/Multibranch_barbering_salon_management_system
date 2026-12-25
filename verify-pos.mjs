@@ -767,11 +767,24 @@ async function verifySales(manager, cashier, visitor) {
   assert.deepEqual(first, retry);
   assert.deepEqual(await recordSale({ ...sale, items: [...sale.items].reverse() }), first);
   assert.deepEqual(await getPosTotals(home), { customers: 1, services: 4, revenue: 11000n });
+  const popular = async () =>
+    (await getBranchCatalogue(selected))
+      .filter((row) => row.popularRank)
+      .sort((a, b) => a.popularRank - b.popularRank)
+      .map((row) => row.id);
+  assert.deepEqual(await popular(), [cut, trim]);
   await assert.rejects(getPosTotals(other), /redirect/);
   await fail({ ...sale, barberId: manager.id });
   await fail({ ...sale, items: [{ ...sale.items[0], quantity: 2 }, sale.items[1]] });
   account = owner;
   await fail(sale);
+  selected = other;
+  assert.deepEqual(await popular(), []);
+  selected = home;
+  const saleTime = new Date();
+  setSystemTime(new Date(saleTime.getTime() + 30 * 86400000));
+  assert.deepEqual(await popular(), []);
+  setSystemTime(saleTime);
   const [saved] = await query("select * from haircut_transactions");
   assert.equal(saved.status, "APPROVED");
   assert.equal(saved.operator_id, cashier.id);
@@ -816,6 +829,7 @@ async function verifySales(manager, cashier, visitor) {
   assert.ok((await recordSale(revised)).reference);
   await query("update services set name='New cut',active=false where id=$1", [cut]);
   account = cashier;
+  assert.deepEqual(await popular(), [trim]);
   assert.deepEqual(await recordSale(sale), first);
   const [original] = await query(
     "select service_name,price_pesewas from haircut_transaction_items where transaction_id=$1 and service_id=$2",
