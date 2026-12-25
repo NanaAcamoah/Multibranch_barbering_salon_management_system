@@ -67,12 +67,12 @@ export async function saveCatalogueItem(
   const fieldErrors: Record<string, string> = {};
   if (!name || name.length > 120) fieldErrors.name = "Enter a name up to 120 characters.";
   const common = { id, version, name, active };
+  const categoryId = kind === "category" ? id : text(data, "categoryId");
   let result;
   if (kind === "category") {
     if (fieldErrors.name) return { fieldErrors };
     result = await saveCategory(common);
   } else {
-    const categoryId = text(data, "categoryId");
     const description = text(data, "description") || null;
     const pricePesewas = parsePrice(text(data, "price"));
     if (!uuid.test(categoryId)) fieldErrors.categoryId = "Choose a category.";
@@ -128,7 +128,7 @@ export async function saveCatalogueItem(
       return { fieldErrors: { picture: "Upload failed. Try again or discard the new photo." } };
     case "saved":
       revalidatePath("/services");
-      redirect("/services?saved=" + kind);
+      redirect(`/services?saved=${kind}&expanded=${categoryId}`);
     default:
       return { error: "Could not save the " + kind + ". Try again." };
   }
