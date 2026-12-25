@@ -69,6 +69,11 @@ async function Catalogue({ searchParams }: { searchParams: SearchParams }) {
             id={id}
             kind={kind}
             initial={initial}
+            takenCodes={
+              editingService && !service?.code
+                ? services.flatMap(({ code }) => (code ? [code] : []))
+                : []
+            }
             categories={
               editingService ? categories.map(({ id, name, active }) => ({ id, name, active })) : []
             }
@@ -185,6 +190,7 @@ async function Catalogue({ searchParams }: { searchParams: SearchParams }) {
             )}
             {items.map((item) => {
               const count = exceptions.get(item.id) ?? 0;
+              const label = item.code ? `${item.name} (${item.code})` : item.name;
               return (
                 <div
                   key={item.id}
@@ -206,7 +212,7 @@ async function Catalogue({ searchParams }: { searchParams: SearchParams }) {
                   </span>
                   <div className="min-w-0 space-y-1 wrap-anywhere">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-medium">{item.name}</h3>
+                      <h3 className="font-medium">{label}</h3>
                       <Status active={item.active} />
                     </div>
                     {item.description && (
@@ -231,14 +237,14 @@ async function Catalogue({ searchParams }: { searchParams: SearchParams }) {
                     >
                       <Link
                         href={"/services?service=" + item.id}
-                        aria-label={`Edit service ${item.name}`}
+                        aria-label={`Edit service ${label}`}
                       >
                         <Pencil aria-hidden="true" />
                       </Link>
                     </Button>
                     <DeleteCatalogueItem
                       id={item.id}
-                      name={item.name}
+                      name={label}
                       version={item.updatedAt.toISOString()}
                     />
                   </div>

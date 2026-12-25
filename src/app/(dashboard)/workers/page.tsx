@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/page-header";
-import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -11,29 +10,19 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { listWorkers } from "@/server/services/workers";
-import { WorkerActions } from "./worker-actions";
+import { StaffDirectoryActions, WorkerActions } from "./worker-actions";
 import { WorkerAvatar } from "./worker-avatar";
 import { formatWorkerId } from "./worker-id";
 import { isWorkerRole, workerRoleLabels } from "./worker-roles";
 
-async function WorkerDirectory() {
-  const workers = await listWorkers();
+async function WorkerDirectory({ searchParams }: PageProps<"/workers">) {
+  const { role } = await searchParams;
+  const filter = role === "MANAGER" || role === "CASHIER" ? role : undefined;
+  const workers = await listWorkers(filter);
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Staff"
-        actions={
-          <div className="flex flex-wrap gap-3">
-            <Button asChild variant="outline">
-              <Link href="/barbers">Barbers only</Link>
-            </Button>
-            <Button asChild>
-              <Link href="/workers/new">Enroll staff</Link>
-            </Button>
-          </div>
-        }
-      />
+      <PageHeader title="Staff" actions={<StaffDirectoryActions role={filter} />} />
       {workers.length ? (
         <div className="bg-card border-border rounded-lg border">
           <Table>
@@ -87,16 +76,22 @@ async function WorkerDirectory() {
           </Table>
         </div>
       ) : (
-        <p className="text-muted-foreground text-sm">No staff enrolled yet.</p>
+        <p role="status" className="text-muted-foreground text-sm">
+          {filter === "MANAGER"
+            ? "No branch managers to show."
+            : filter === "CASHIER"
+              ? "No cashiers to show."
+              : "No staff enrolled yet."}
+        </p>
       )}
     </div>
   );
 }
 
-export default function WorkersPage() {
+export default function WorkersPage(props: PageProps<"/workers">) {
   return (
     <Suspense fallback={<p className="text-muted-foreground p-6 text-sm">Loading staff…</p>}>
-      <WorkerDirectory />
+      <WorkerDirectory {...props} />
     </Suspense>
   );
 }

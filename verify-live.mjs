@@ -210,14 +210,19 @@ console.log(
   "Two authorized devices refreshed, unrelated account isolated, publication failure, reconnect, denial, fallback, focus, midnight, duplicate signals and cleanup passed",
 );
 
+const timerWindow = globalThis.window;
 delete globalThis.window;
 delete globalThis.document;
 // Re-render the client form with the same hook state, as a router refresh does.
 const React = await import("react");
 const hooks = [];
 let cursor;
+let cleanup;
 mock.module("react", () => ({
   ...React,
+  useEffect(effect) {
+    cleanup = effect();
+  },
   useState(initial) {
     const i = cursor++;
     if (i >= hooks.length) hooks[i] = initial;
@@ -291,3 +296,60 @@ for (const view of [
 }
 assert.equal(quantity(render()), 1);
 console.log("Draft quantities, open review and stale price, service and barber checks passed");
+
+mock.module("./src/app/(dashboard)/expenses/actions.ts", () => ({
+  saveExpense: () => assert.fail(),
+  findExpenseTitles: () => assert.fail(),
+}));
+const { ExpenseFilterForm } = await import("./src/app/(dashboard)/expenses/expense-form.tsx");
+globalThis.window = timerWindow;
+hooks.length = 0;
+cursor = 0;
+const filters = { from: "2026-12-01", to: "2026-12-20", page: "3" };
+const filterForm = ExpenseFilterForm({ live: true, cashier: false, filters }).props;
+const [searchField, dates, controls] = filterForm.children;
+const search = searchField.props.children[1].props;
+const inputs = [search, ...dates.map((date) => date.props.children[1].props)];
+const values = Object.fromEntries(inputs.map((input) => [input.name, input.defaultValue]));
+const submissions = [];
+filterForm.ref.current = {
+  requestSubmit() {
+    filterForm.onSubmit();
+    submissions.push({ ...values });
+  },
+  reset() {
+    values.search = "";
+  },
+};
+function typeSearch(value) {
+  values.search = value;
+  search.onChange();
+}
+assert.equal(filterForm.replace, true);
+assert.equal(filterForm.scroll, false);
+typeSearch("el");
+advance(200);
+typeSearch("electric");
+advance(299);
+assert.equal(submissions.length, 0);
+advance(1);
+assert.deepEqual(submissions, [{ search: "electric", from: filters.from, to: filters.to }]);
+typeSearch("");
+advance(300);
+assert.deepEqual(submissions[1], { search: "", from: filters.from, to: filters.to });
+typeSearch("soap");
+filterForm.ref.current.requestSubmit();
+advance(300);
+assert.equal(submissions.length, 3);
+typeSearch("pending");
+controls.props.children[1].props.children.props.onNavigate();
+advance(300);
+assert.equal(submissions.length, 3);
+typeSearch("leaving");
+cleanup();
+assert.equal(timers.size, 0);
+delete globalThis.window;
+setSystemTime();
+console.log(
+  "Admin expense search delay, date filters, page reset, clearing and cancellation passed",
+);

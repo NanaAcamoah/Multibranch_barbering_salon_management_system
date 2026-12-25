@@ -31,6 +31,7 @@ import {
   profilePictureRequirements,
 } from "../workers/profile-picture";
 import { removeCatalogueItem, saveCatalogueItem, type CatalogueFormState } from "./actions";
+import { availableServiceCode, serviceCodeBase } from "./service-code";
 
 export function DeleteCatalogueItem({
   id,
@@ -175,6 +176,7 @@ export function ServiceForm({
   id,
   kind,
   initial,
+  takenCodes,
   categories,
   branches,
 }: {
@@ -184,11 +186,13 @@ export function ServiceForm({
     name: string;
     active: boolean;
     updatedAt: Date;
+    code?: string | null;
     categoryId?: string;
     description?: string | null;
     pricePesewas?: number;
     pictureUrl?: string;
   };
+  takenCodes: string[];
   categories: { id: string; name: string; active: boolean }[];
   branches: Branch[];
 }) {
@@ -210,6 +214,9 @@ export function ServiceForm({
     return saveCatalogueItem(kind, id, initial?.updatedAt.toISOString() ?? null, data);
   }, {});
   const errors = state.fieldErrors;
+  const categoryName = categories.find((option) => option.id === category)?.name ?? "";
+  const code =
+    initial?.code ?? availableServiceCode(serviceCodeBase(categoryName, name), new Set(takenCodes));
 
   useEffect(() => {
     if (!dirty || pending) return;
@@ -283,6 +290,21 @@ export function ServiceForm({
                 </SelectContent>
               </Select>
               <FieldError id="categoryId" error={errors?.categoryId} />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="code">Service code</Label>
+              <Input
+                id="code"
+                readOnly
+                value={code}
+                className="bg-muted min-h-11"
+                aria-describedby="code-hint"
+              />
+              <p id="code-hint" className="text-muted-foreground text-sm">
+                {initial?.code
+                  ? "This code stays the same when you edit the service."
+                  : "Generated from the category and service name. A number is added if the code is taken."}
+              </p>
             </div>
             <PriceField pricePesewas={initial?.pricePesewas} error={errors?.price} />
             <div className="grid gap-2">

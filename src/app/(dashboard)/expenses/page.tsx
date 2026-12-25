@@ -1,24 +1,14 @@
 import { randomUUID } from "node:crypto";
-import Form from "next/form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { listExpenses, type ExpenseFilters } from "@/server/services/expenses";
-import { reportDate } from "../dashboard/sales-report";
+import { formatPesewas, reportDate } from "../dashboard/sales-report";
 import { money, type SearchParams } from "../transactions/transaction-display";
-import { ExpenseForm } from "./expense-form";
+import { ExpenseFilterForm, ExpenseForm } from "./expense-form";
 
 function expenseUrl(filters: ExpenseFilters, extra: Record<string, string> = {}) {
   const query = new URLSearchParams({ ...filters, ...extra }).toString();
@@ -28,9 +18,9 @@ function expenseUrl(filters: ExpenseFilters, extra: Record<string, string> = {})
 async function Expenses({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   const filters: ExpenseFilters = {};
-  for (const key of ["category", "from", "to", "page"] as const) {
+  for (const key of ["search", "from", "to", "page"] as const) {
     const value = params[key];
-    if (typeof value === "string" && value && value !== "all") filters[key] = value.slice(0, 100);
+    if (typeof value === "string" && value) filters[key] = value.slice(0, 100);
   }
   const editId = params.correct ?? params.void;
   if (editId !== undefined && (typeof editId !== "string" || !editId)) notFound();
@@ -42,35 +32,22 @@ async function Expenses({ searchParams }: { searchParams: SearchParams }) {
         <p>Contact the Super Admin for an active branch assignment.</p>
       </>
     );
-  const { owner, selected, categories, rows, invalidDates, page, hasNext } = data;
-  const back = expenseUrl(filters);
-  const active = categories.filter((item) => item.active).map(({ id, name }) => ({ id, name }));
-  const canRecord = selected?.status === "ACTIVE";
-  if (params.group) {
-    if (!owner) notFound();
-    const category = categories.find((item) => item.id === params.group);
-    if (!category && params.group !== "new") notFound();
-    const id = category?.id ?? randomUUID();
-    return (
-      <div className="mx-auto max-w-2xl space-y-6">
-        <PageHeader title={category ? "Edit expense category" : "Add expense category"} />
-        <ExpenseForm
-          key={id}
-          back={back}
-          action={{ kind: "category", id, version: category?.updatedAt.toISOString() ?? null }}
-          category={category && { name: category.name, active: category.active }}
-        />
-      </div>
-    );
+  const { selected, cashier, today, canVoid, rows, summary, invalidDates, page, hasNext } = data;
+  if (params.void && !canVoid) notFound();
+  if (cashier) {
+    delete filters.from;
+    delete filters.to;
   }
+  const back = expenseUrl(filters);
+  const canRecord = selected?.status === "ACTIVE";
   if (editId || params.new === "1") {
     const original = editId ? rows[0] : undefined;
     const voiding = Boolean(params.void);
-    if (!selected || !canRecord || (editId && !original) || (!voiding && !active.length))
+    if (!selected || !canRecord || (editId && !original))
       return (
         <div className="space-y-4">
           <PageHeader title="Expense unavailable" />
-          <p>Check the selected branch, category and expense status.</p>
+          <p>Check the selected branch and expense status.</p>
           <Button asChild>
             <Link href={back}>Back to expenses</Link>
           </Button>
@@ -85,14 +62,7 @@ async function Expenses({ searchParams }: { searchParams: SearchParams }) {
         />
         <p className="text-muted-foreground text-sm wrap-anywhere">
           {selected.name} ({selected.code})
-          {original
-            ? " · " +
-              reportDate(original.expenseDate) +
-              " · " +
-              money(original.amountPesewas) +
-              " · " +
-              original.description
-            : null}
+          {original ? " · " + money(original.amountPesewas) + " · " + original.title : null}
         </p>
         <ExpenseForm
           key={branchId + (editId ?? "new") + (voiding ? "void" : "")}
@@ -105,40 +75,28 @@ async function Expenses({ searchParams }: { searchParams: SearchParams }) {
               : { kind: "create", branchId, id }
           }
           original={original}
-          categories={active}
-          today={new Date().toISOString().slice(0, 10)}
         />
       </div>
     );
   }
-  const names = new Map(categories.map((item) => [item.id, item.name]));
   const saved =
-    params.saved === "category"
-      ? "Category saved."
-      : params.saved === "create"
-        ? "Expense recorded."
-        : params.saved === "correct"
-          ? "Expense corrected."
-          : params.saved === "void"
-            ? "Expense voided."
-            : null;
+    params.saved === "create"
+      ? "Expense recorded."
+      : params.saved === "correct"
+        ? "Expense corrected."
+        : params.saved === "void"
+          ? "Expense voided."
+          : null;
   return (
     <div className="space-y-6">
       <PageHeader
         title="Expenses"
         actions={
-          <div className="flex flex-wrap gap-3">
-            {owner ? (
-              <Button asChild variant={active.length ? "outline" : "default"} className="min-h-11">
-                <Link href={expenseUrl(filters, { group: "new" })}>Add category</Link>
-              </Button>
-            ) : null}
-            {canRecord && active.length ? (
-              <Button asChild className="min-h-11">
-                <Link href={expenseUrl(filters, { new: "1" })}>Record expense</Link>
-              </Button>
-            ) : null}
-          </div>
+          canRecord ? (
+            <Button asChild className="min-h-11">
+              <Link href={expenseUrl(filters, { new: "1" })}>Record expense</Link>
+            </Button>
+          ) : undefined
         }
       />
       {saved ? (
@@ -151,78 +109,25 @@ async function Expenses({ searchParams }: { searchParams: SearchParams }) {
           Select an active branch above to record or change expenses.
         </p>
       ) : null}
-      {!active.length ? (
+      {cashier ? (
         <p className="text-muted-foreground text-sm">
-          {owner
-            ? "Add or activate an expense category to start recording expenses."
-            : "Ask the Super Admin to activate an expense category."}
+          Today in Ghana · {reportDate(today)}. You can correct expenses you recorded today.
         </p>
       ) : null}
-      {owner && categories.length ? (
-        <details>
-          <summary className="text-primary w-fit cursor-pointer text-sm font-medium">
-            Manage categories ({categories.length})
-          </summary>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {categories.map((item) => (
-              <Button
-                key={item.id}
-                asChild
-                variant="outline"
-                className="h-auto min-h-11 max-w-full wrap-anywhere whitespace-normal"
-              >
-                <Link href={expenseUrl(filters, { group: item.id })}>
-                  {item.name}
-                  {!item.active ? " · Inactive" : ""}
-                </Link>
-              </Button>
-            ))}
-          </div>
-        </details>
+      <ExpenseFilterForm
+        key={data.owner ? "admin" : back}
+        live={data.owner}
+        cashier={cashier}
+        filters={filters}
+      />
+      {summary && !invalidDates ? (
+        <div role="status" className="flex flex-wrap items-baseline gap-x-3 gap-y-1 tabular-nums">
+          <h2 className="text-lg font-semibold">Total expenses · {formatPesewas(summary.total)}</h2>
+          <span className="text-muted-foreground text-sm">
+            {summary.count} valid {summary.count === 1 ? "expense" : "expenses"}
+          </span>
+        </div>
       ) : null}
-      <Form
-        key={back}
-        action="/expenses"
-        scroll={false}
-        className="grid items-end gap-4 sm:grid-cols-2 xl:grid-cols-4"
-      >
-        <div className="grid min-w-0 gap-2">
-          <Label htmlFor="category">Category</Label>
-          <Select name="category" defaultValue={filters.category ?? "all"}>
-            <SelectTrigger id="category" className="min-h-11 w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All categories</SelectItem>
-              {categories.map((item) => (
-                <SelectItem key={item.id} value={item.id}>
-                  {item.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        {(["from", "to"] as const).map((key) => (
-          <div key={key} className="grid min-w-0 gap-2">
-            <Label htmlFor={key}>{key === "from" ? "From" : "To"}</Label>
-            <Input
-              type="date"
-              id={key}
-              name={key}
-              defaultValue={filters[key]}
-              className="min-h-11"
-            />
-          </div>
-        ))}
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="outline" className="min-h-11">
-            Apply filters
-          </Button>
-          <Button asChild variant="ghost" className="min-h-11">
-            <Link href="/expenses">Reset</Link>
-          </Button>
-        </div>
-      </Form>
       {invalidDates ? (
         <p role="alert" className="text-destructive text-sm">
           Enter valid dates in chronological order.
@@ -242,37 +147,45 @@ async function Expenses({ searchParams }: { searchParams: SearchParams }) {
             >
               <div className="min-w-0 flex-1 basis-60 space-y-1.5 wrap-anywhere">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold">{names.get(row.categoryId)}</span>
+                  <span className="font-semibold">{row.title}</span>
                   {row.voidReason ? (
                     <Badge
                       variant="secondary"
                       className="bg-status-neutral-bg text-status-neutral-fg"
                     >
-                      Voided
+                      {row.corrected ? "Corrected" : "Voided"}
                     </Badge>
                   ) : null}
                   {row.replacesId ? <Badge variant="secondary">Replacement</Badge> : null}
                 </div>
-                <p>{row.description}</p>
+                {row.description ? <p>{row.description}</p> : null}
                 <p className="text-muted-foreground">
                   {reportDate(row.expenseDate)} · {row.branch} · Recorded by{" "}
                   {row.recorder ?? "Super Admin"}
                 </p>
                 {row.receiptReference ? <p>Receipt {row.receiptReference}</p> : null}
-                {row.voidReason ? <p>Reason for voiding — {row.voidReason}</p> : null}
+                {row.voidReason ? (
+                  <p>
+                    Reason for {row.corrected ? "correction" : "voiding"} — {row.voidReason}
+                  </p>
+                ) : null}
               </div>
               <div className="flex flex-wrap items-center justify-end gap-3">
-                <span className="font-semibold tabular-nums">{money(row.amountPesewas)}</span>
+                <span className="font-semibold tabular-nums">
+                  {row.voidReason ? <s>{money(row.amountPesewas)}</s> : money(row.amountPesewas)}
+                </span>
                 {canRecord && !row.voidReason ? (
                   <>
-                    {active.length ? (
+                    {row.canCorrect ? (
                       <Button asChild variant="outline" className="min-h-11">
                         <Link href={expenseUrl(filters, { correct: row.id })}>Correct</Link>
                       </Button>
                     ) : null}
-                    <Button asChild variant="ghost" className="text-destructive min-h-11">
-                      <Link href={expenseUrl(filters, { void: row.id })}>Void</Link>
-                    </Button>
+                    {canVoid ? (
+                      <Button asChild variant="ghost" className="text-destructive min-h-11">
+                        <Link href={expenseUrl(filters, { void: row.id })}>Void</Link>
+                      </Button>
+                    ) : null}
                   </>
                 ) : null}
               </div>

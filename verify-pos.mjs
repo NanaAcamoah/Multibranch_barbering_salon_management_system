@@ -83,6 +83,8 @@ mock.module("uploadthing/server", () => ({
 
 const { removeCatalogueItem, saveCatalogueItem } =
   await import("./src/app/(dashboard)/services/actions.ts");
+const { availableServiceCode, serviceCodeBase } =
+  await import("./src/app/(dashboard)/services/service-code.ts");
 const { getBranchCatalogue, getCatalogue } = await import("./src/server/services/catalogue.ts");
 const { saveWorker, deactivateStaffMember, removeWorker } =
   await import("./src/app/(dashboard)/workers/actions.ts");
@@ -96,8 +98,9 @@ const { getBarberProfiles } = await import("./src/server/services/barbers.ts");
 const { getSalesSummary, getMyPerformance, getPosTotals } =
   await import("./src/server/services/reports.ts");
 const getBusinessSummary = (filters = {}) => getSalesSummary({ ...filters, view: "performance" });
-const { listExpenses } = await import("./src/server/services/expenses.ts");
-const { saveExpense } = await import("./src/app/(dashboard)/expenses/actions.ts");
+const { changeExpense, listExpenses } = await import("./src/server/services/expenses.ts");
+const { saveExpense, findExpenseTitles } =
+  await import("./src/app/(dashboard)/expenses/actions.ts");
 const { saveDeduction } = await import("./src/app/(dashboard)/deductions/actions.ts");
 const { listDeductions, listDeductionWorkers } =
   await import("./src/server/services/deductions.ts");
@@ -121,7 +124,7 @@ const clockIn = () => submitAttendance({ kind: "clock-in", latitude: 0, longitud
 const arrivalId = async (id) =>
   (await query("select id from attendance where user_id=$1", [id]))[0].id;
 
-async function save(worker, mode, optIn = false, branch = home) {
+function workerForm(worker, optIn = false, branch = home) {
   const data = new FormData();
   data.set("role", worker.role);
   data.set("fullName", "Test " + worker.role);
@@ -129,10 +132,133 @@ async function save(worker, mode, optIn = false, branch = home) {
   data.set("employmentStartDate", "2026-12-01");
   if (optIn) data.set("managerBarber", "on");
   data.set("branchIds", branch);
+  return data;
+}
+
+async function save(worker, mode, optIn = false, branch = home) {
+  const data = workerForm(worker, optIn, branch);
   await assert.rejects(saveWorker(worker.id, mode, data), {
     message: "redirect /workers/" + worker.id + (mode === "enroll" ? "?enrolled=1" : ""),
   });
   worker.managerBarber = optIn;
+}
+
+async function verifyStaffFilters(manager, office, cashier, barber) {
+  assert.deepEqual(ids(await listWorkers()), [manager.id, office.id, cashier.id, barber.id].sort());
+  assert.deepEqual(ids(await listWorkers("MANAGER")), [manager.id, office.id].sort());
+  assert.deepEqual(ids(await listWorkers("CASHIER")), [cashier.id]);
+  assert.deepEqual(ids(await getBarberProfiles()), [manager.id, barber.id].sort());
+  for (const user of [manager, cashier, barber]) {
+    account = user;
+    await assert.rejects(listWorkers("MANAGER"), /Owner required/);
+    await assert.rejects(listWorkers("CASHIER"), /Owner required/);
+  }
+  account = owner;
+  console.log("Staff role filters, dual-role managers and directory permissions passed");
+}
+
+async function verifyBankDetails() {
+  account = owner;
+  const worker = { id: crypto.randomUUID(), role: "CASHIER" };
+  const { id } = worker;
+  const data = workerForm(worker);
+  const saved = (form, mode = "edit") =>
+    assert.rejects(saveWorker(id, mode, form), {
+      message: "redirect /workers/" + id + (mode === "enroll" ? "?enrolled=1" : ""),
+    });
+  const encrypted = async () =>
+    (
+      await query("select bank_details_encrypted as value from worker_profiles where user_id=$1", [
+        id,
+      ])
+    )[0].value;
+  const key = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64");
+  process.env.STAFF_BANK_ENCRYPTION_KEY = key;
+  data.set("bankBranch", "Test bank branch");
+  const partial = await saveWorker(id, "enroll", data);
+  assert.deepEqual(Object.keys(partial.fieldErrors).sort(), [
+    "accountHolder",
+    "accountNumber",
+    "bankName",
+  ]);
+  data.set("bankName", "Fixture Bank");
+  data.set("accountHolder", "Test Beneficiary");
+  data.set("accountNumber", "012-34");
+  assert.ok((await saveWorker(id, "enroll", data)).fieldErrors.accountNumber);
+  data.set("accountNumber", "0000123456");
+  await saved(data, "enroll");
+  const original = await encrypted();
+  assert.match(original, /^v1:/);
+  const profile = await getWorker(id);
+  const { version, ...summary } = profile.bank;
+  assert.ok(version);
+  assert.deepEqual(summary, {
+    bankName: "Fixture Bank",
+    accountHolder: "Test Beneficiary",
+    bankBranch: "Test bank branch",
+    lastFour: "3456",
+  });
+  assert.ok(!("bankDetailsEncrypted" in profile));
+  assert.ok(!JSON.stringify(profile).includes("0000123456"));
+  const directoryEntry = (await listWorkers()).find((row) => row.id === id);
+  assert.ok(!("bank" in directoryEntry) && !("bankDetailsEncrypted" in directoryEntry));
+  for (const role of ["BARBER", "CASHIER", "MANAGER"]) {
+    account = { ...worker, role };
+    await assert.rejects(getWorker(id), /Owner required/);
+    await assert.rejects(saveWorker(id, "edit", data), /Owner required/);
+  }
+  account = owner;
+  const ordinary = workerForm(worker);
+  ordinary.set("phoneNumber", "0247654321");
+  delete process.env.STAFF_BANK_ENCRYPTION_KEY;
+  assert.equal((await getWorker(id)).bank, "unavailable");
+  await saved(ordinary);
+  const remove = workerForm(worker);
+  remove.set("bankAction", "remove");
+  remove.set("bankVersion", version);
+  assert.ok((await saveWorker(id, "edit", remove)).error);
+  assert.equal(await encrypted(), original);
+  process.env.STAFF_BANK_ENCRYPTION_KEY = key;
+  data.set("phoneNumber", "0247654321");
+  data.set("bankAction", "replace");
+  data.set("bankVersion", version);
+  data.delete("bankBranch");
+  data.set("accountNumber", "0012340099");
+  await saved(data);
+  assert.notEqual(await encrypted(), original);
+  assert.equal((await getWorker(id)).bank.lastFour, "0099");
+  assert.equal((await getWorker(id)).bank.bankBranch, null);
+  assert.ok((await saveWorker(id, "edit", remove)).error);
+  remove.set("bankVersion", (await getWorker(id)).bank.version);
+  await saved(remove);
+  assert.equal(await encrypted(), null);
+  assert.equal((await getWorker(id)).bank, null);
+  const audits = await query(
+    "select previous_values, new_values from audit_logs where entity_id=$1",
+    [id],
+  );
+  assert.deepEqual(
+    audits
+      .map((row) => row.new_values?.bankChange)
+      .filter(Boolean)
+      .sort(),
+    ["add", "remove", "replace"],
+  );
+  assert.ok(!JSON.stringify(audits).includes(original));
+  for (const value of [
+    "Fixture Bank",
+    "Test Beneficiary",
+    "Test bank branch",
+    "0000123456",
+    "0012340099",
+  ]) {
+    assert.ok(!JSON.stringify(audits).includes(value));
+    assert.ok(!original.includes(value));
+  }
+  assert.equal(await deleteWorker(id), "deleted");
+  console.log(
+    "Staff bank details, validation, masking, permissions, key failure and audit privacy passed",
+  );
 }
 async function enroll(role, optIn, branch) {
   const worker = { id: crypto.randomUUID(), role };
@@ -142,13 +268,32 @@ async function enroll(role, optIn, branch) {
 }
 
 async function verifyCatalogue(manager, cashier, barber) {
+  for (const [group, name, code] of [
+    ["Adults", "Cut only", "AHO"],
+    ["Adults", "Shape + Black Dye", "ASBD"],
+    ["Adults", "Shape only", "ASO"],
+    ["Children", "cut + black  dye", "CHBD"],
+    ["Children", "Cut Only", "CHO"],
+    ["Children", "shape+black dye", "CSBD"],
+    ["Children", "shape only", "CSO"],
+    ["General", "color dye portion", "CDP"],
+    [" general ", "Gold Dye Portion", "GDP"],
+    ["Teenagers", "CUT + BLACK DYE", "THBD"],
+    ["Teenagers", "cut only", "THO"],
+    ["Hair", "Fade", "HF"],
+    ["Adults", " ", ""],
+    ["", "Cut only", ""],
+  ]) {
+    assert.equal(serviceCodeBase(group, name), code);
+  }
+  assert.equal(availableServiceCode("AHO", new Set(["AHO", "AHO2", "AHO4"])), "AHO3");
   const categoryId = crypto.randomUUID();
   const serviceId = crypto.randomUUID();
   const category = new FormData();
-  category.set("name", "Hair");
+  category.set("name", "Children");
   category.set("active", "on");
   const service = new FormData();
-  service.set("name", "Fade");
+  service.set("name", "Cut Only");
   service.set("active", "on");
   service.set("categoryId", categoryId);
   service.set("price", "30.05");
@@ -199,12 +344,18 @@ async function verifyCatalogue(manager, cashier, barber) {
   service.set("picture", blank);
   await saved(saveItem());
   assert.equal(photos.size, 0);
+  assert.equal((await getCatalogue()).services[0].code, "CHO");
   assert.equal((await getCatalogue()).services[0].pictureUrl, undefined);
   assert.equal((await getBranchCatalogue(home))[0].pictureUrl, undefined);
+  service.set("code", "FORGED");
+  service.set("name", "Fade");
   service.set("picture", png);
   await saved(saveItem(await version()));
+  assert.equal((await getCatalogue()).services[0].code, "CHO");
+  assert.equal((await getBranchCatalogue(home))[0].code, "CHO");
   assert.equal(photos.size, 1);
   service.set("picture", blank);
+  service.delete("code");
   assert.equal((await getCatalogue()).settings.length, 0);
   assert.deepEqual(await price(), [3005]);
   await assert.rejects(getBranchCatalogue(other), /redirect/);
@@ -238,6 +389,7 @@ async function verifyCatalogue(manager, cashier, barber) {
   service.delete("price-" + other);
   service.set("removePicture", "on");
   await saved(saveItem(await version()));
+  assert.equal((await getBranchCatalogue(home))[0].code, "CHO");
   assert.equal(photos.size, 0);
   assert.equal((await getCatalogue()).services[0].pictureUrl, undefined);
   service.delete("picture");
@@ -259,6 +411,8 @@ async function verifyCatalogue(manager, cashier, barber) {
     [serviceId],
   );
   assert.equal(logs.length, 5);
+  assert.ok(logs.every((log) => log.new_values.code === "CHO"));
+  assert.ok(logs.some((log) => log.previous_values?.code === "CHO"));
   assert.ok(
     logs.some(
       (log) => log.previous_values?.settings.length === 2 && !log.new_values.settings.length,
@@ -273,6 +427,30 @@ async function verifyCatalogue(manager, cashier, barber) {
   assert.equal(photos.size, 0);
   assert.deepEqual(await price(), []);
   await query("alter table audit_logs drop constraint block_service");
+  service.delete("picture");
+  // An inactive service in another category still reserves its code.
+  const otherCategory = crypto.randomUUID();
+  category.set("name", "Club");
+  await saved(saveCatalogueItem("category", otherCategory, null, category), "category");
+  service.set("categoryId", otherCategory);
+  service.set("name", "Cut Only");
+  const secondId = crypto.randomUUID();
+  service.set("code", "FORGED");
+  await saved(saveCatalogueItem("service", secondId, null, service));
+  const second = (await getCatalogue()).services.find((item) => item.id === secondId);
+  assert.equal(second.code, "CHO2");
+  await assert.rejects(
+    query("update services set code='CHO' where id=$1", [secondId]),
+    /duplicate key/,
+  );
+  // An older service without a code receives one on its next save.
+  await query("update services set code=null where id=$1", [secondId]);
+  service.set("name", "shape + black  dye");
+  await saved(saveCatalogueItem("service", secondId, second.updatedAt.toISOString(), service));
+  assert.equal((await getBranchCatalogue(home))[0].code, "CSBD");
+  await query("delete from services where id=$1", [secondId]);
+  await query("delete from service_categories where id=$1", [otherCategory]);
+  console.log("Automatic service codes, stable edits, suffixes, legacy blanks and audits passed");
   console.log(
     "Catalogue permissions, uploads, exact prices, defaults, overrides, deactivation, stale edits and audit rollback passed",
   );
@@ -1004,32 +1182,21 @@ async function verifyDeductionChanges(workers) {
 }
 
 async function verifyExpenses(manager, cashier, visitor) {
-  const categoryId = crypto.randomUUID();
-  const category = { kind: "category", id: categoryId, version: null };
-  const categoryData = new FormData();
-  categoryData.set("name", "Supplies");
-  categoryData.set("active", "on");
   const data = new FormData();
   data.set("description", "Cleaning supplies");
   data.set("receiptReference", "R-10");
-  data.set("categoryId", categoryId);
-  data.set("expenseDate", "2027-01-04");
+  data.set("title", "Other branch supplies");
   const create = { kind: "create", id: crypto.randomUUID(), branchId: home };
-  const save = (action) => saveExpense(action, action.kind === "category" ? categoryData : data);
+  const save = (action) => saveExpense(action, data);
   const saved = (action) =>
     assert.rejects(save(action), { message: "redirect /expenses?saved=" + action.kind });
   const results = async () => (await getSalesSummary()).operations;
-  for (const worker of [cashier, visitor]) {
-    account = worker;
-    await assert.rejects(listExpenses(), /redirect/);
-    await assert.rejects(save(create), /redirect/);
-    assert.equal(await results(), undefined);
-  }
+  account = visitor;
+  await assert.rejects(listExpenses(), /redirect/);
+  await assert.rejects(save(create), /redirect/);
+  assert.equal(await results(), undefined);
   account = owner;
   selected = undefined;
-  await saved(category);
-  categoryData.set("name", " supplies ");
-  assert.ok((await save({ ...category, id: crypto.randomUUID() })).error);
   data.set("amount", "30.05");
   assert.ok((await save(create)).error);
   selected = other;
@@ -1052,7 +1219,6 @@ async function verifyExpenses(manager, cashier, visitor) {
   assert.equal(consolidated.operations.profit, 6010n);
   selected = home;
   account = manager;
-  await assert.rejects(save(category), /redirect/);
   assert.ok((await save({ ...elsewhere, id: crypto.randomUUID() })).error);
   assert.equal((await listExpenses()).rows.length, 0);
   for (const amount of ["0", "-1", "1.005", "1e2", "21474836.48", ""]) {
@@ -1060,20 +1226,29 @@ async function verifyExpenses(manager, cashier, visitor) {
     assert.ok((await save(create)).fieldErrors.amount);
   }
   data.set("amount", "30.05");
-  data.set("expenseDate", "2027-02-29");
-  assert.ok((await save(create)).fieldErrors.expenseDate);
-  data.set("expenseDate", "2027-01-04");
+  for (const title of [" ", "a".repeat(101)]) {
+    data.set("title", title);
+    assert.ok((await save(create)).fieldErrors.title);
+  }
+  data.set("title", "  Detergent  ");
+  // A stale or manually submitted date cannot override the server clock.
+  data.set("expenseDate", "2027-01-05");
   await saved(create);
+  data.delete("expenseDate");
   assert.ok((await save(create)).error);
   assert.deepEqual(await results(), { costs: 3005n, profit: 6010n, marginHundredths: 6667n });
   const history = await listExpenses({
     from: "2027-01-04",
     to: "2027-01-04",
-    category: categoryId,
+    search: "ETER",
   });
   assert.equal(history.rows.length, 1);
+  assert.equal(history.canVoid, true);
   assert.equal(history.rows[0].receiptReference, "R-10");
-  assert.equal((await listExpenses({ category: crypto.randomUUID() })).rows.length, 0);
+  assert.equal(history.rows[0].title, "Detergent");
+  assert.deepEqual(history.summary, { total: 3005n, count: 1 });
+  assert.equal((await listExpenses({ search: "clean" })).rows.length, 1);
+  assert.equal((await listExpenses({ search: "%" })).rows.length, 0);
   assert.equal((await listExpenses({ to: "2027-01-03" })).rows.length, 0);
   assert.ok((await listExpenses({ from: "2027-02-29" })).invalidDates);
   const correction = {
@@ -1105,18 +1280,97 @@ async function verifyExpenses(manager, cashier, visitor) {
   selected = undefined;
   assert.deepEqual(await results(), { costs: 13006n, profit: -3991n, marginHundredths: -4427n });
   assert.equal((await getSalesSummary({ period: "yesterday" })).operations.costs, 0n);
-  const version = (await listExpenses()).categories[0].updatedAt.toISOString();
-  categoryData.delete("active");
-  await saved({ ...category, version });
+  account = cashier;
   selected = home;
-  assert.ok((await save({ ...create, id: crypto.randomUUID() })).error);
+  assert.equal(await results(), undefined);
+  assert.equal((await listExpenses()).canVoid, false);
+  assert.equal((await listExpenses({}, elsewhere.id)).rows.length, 0);
+  assert.ok((await save({ ...elsewhere, id: crypto.randomUUID() })).error);
+  assert.ok(
+    (await save({ ...correction, id: crypto.randomUUID(), originalId: elsewhere.id })).error,
+  );
+  const cashierView = await listExpenses();
+  assert.equal(cashierView.summary, undefined);
+  assert.equal(cashierView.rows.find((row) => row.id === correction.id).canCorrect, false);
+  assert.equal(cashierView.rows.find((row) => row.id === create.id).corrected, true);
+  assert.equal((await listExpenses({}, correction.id)).rows.length, 0);
+  data.set("title", "detergent");
+  data.delete("description");
+  data.delete("receiptReference");
+  assert.ok(
+    (await save({ ...correction, id: crypto.randomUUID(), originalId: correction.id })).error,
+  );
+  assert.deepEqual(await findExpenseTitles(other, "branch"), []);
+  assert.deepEqual(await findExpenseTitles(home, "branch"), []);
+  const purchase = { ...create, id: crypto.randomUUID() };
+  data.set("expenseDate", "2027-01-03");
+  await saved(purchase);
+  data.delete("expenseDate");
+  assert.equal((await findExpenseTitles(home, "DeTer")).length, 1);
+  const [own] = (await listExpenses({}, purchase.id)).rows;
+  assert.equal(own.canCorrect, true);
+  assert.equal(own.expenseDate, "2027-01-04");
+  assert.equal(own.description, null);
+  const replacement = { ...correction, id: crypto.randomUUID(), originalId: purchase.id };
+  data.set("amount", "15.00");
+  setSystemTime(new Date("2027-01-05T00:00:00Z"));
+  assert.equal((await listExpenses({ from: "2027-01-04" })).rows.length, 0);
+  assert.equal((await listExpenses({}, purchase.id)).rows.length, 0);
+  assert.ok((await save(replacement)).error);
+  setSystemTime(new Date("2027-01-04T10:00:00Z"));
+  data.set("title", "Mop");
+  await saved(replacement);
+  const cashierVoid = { kind: "void", branchId: home, originalId: replacement.id };
+  await assert.rejects(save(cashierVoid), /redirect/);
+  assert.ok((await changeExpense(home, { ...cashierVoid, reason: "Duplicate" })).error);
+  const [updated] = (await listExpenses({}, replacement.id)).rows;
+  assert.equal(updated.replacesId, purchase.id);
+  assert.equal(updated.amountPesewas, 1500);
+  account = manager;
+  assert.equal((await results()).costs, 11501n);
+  await saved(cashierVoid);
+  assert.deepEqual(await findExpenseTitles(home, "mop"), []);
+  const cancelled = await listExpenses({ search: "mop" });
+  assert.deepEqual(cancelled.summary, { total: 0n, count: 0 });
+  assert.equal(cancelled.rows[0].corrected, false);
+  account = owner;
   const cancel = { kind: "void", branchId: home, originalId: correction.id };
   await saved(cancel);
   assert.ok((await save(cancel)).error);
   assert.equal((await results()).costs, 0n);
-  assert.equal((await query("select id from audit_logs where entity_type='EXPENSE'")).length, 5);
+  const audits = await query("select actor_id from audit_logs where entity_type='EXPENSE'");
+  assert.equal(audits.length, 9);
+  assert.equal(audits.filter((row) => row.actor_id === cashier.id).length, 3);
+  account = manager;
+  data.set("title", "Late purchase");
+  const late = { ...create, id: crypto.randomUUID() };
+  setSystemTime(new Date("2027-01-04T23:59:59Z"));
+  await saved(late);
+  setSystemTime(new Date("2027-01-05T00:00:00Z"));
+  data.set("amount", "12.50");
+  const revised = { ...correction, id: crypto.randomUUID(), originalId: late.id };
+  await saved(revised);
+  assert.equal((await listExpenses({}, revised.id)).rows[0].expenseDate, "2027-01-04");
+  const nextDay = { ...create, id: crypto.randomUUID() };
+  await saved(nextDay);
+  assert.equal((await listExpenses({}, nextDay.id)).rows[0].expenseDate, "2027-01-05");
+  setSystemTime(new Date("2027-01-04T10:00:00Z"));
+  await query(
+    "insert into expenses (branch_id,title,amount_pesewas,expense_date,recorded_by) select $1,'Filter test '||n,100,'2027-01-03',$2 from generate_series(1,22) n",
+    [home, manager.id],
+  );
+  assert.equal((await findExpenseTitles(home, "filter test")).length, 5);
+  const filtered = await listExpenses({
+    search: "test",
+    from: "2027-01-03",
+    to: "2027-01-03",
+    page: "2",
+  });
+  assert.equal(filtered.rows.length, 2);
+  assert.deepEqual(filtered.summary, { total: 2200n, count: 22 });
+  account = owner;
   console.log(
-    "Expense scope, categories, retries, audit rollback, corrections, voids and operating results passed",
+    "Expense titles, suggestions, scoped search, totals, retries, audit rollback, corrections, voids and cashier restrictions passed",
   );
 }
 
@@ -1282,7 +1536,6 @@ try {
     "service_branch_settings",
     "haircut_transactions",
     "haircut_transaction_items",
-    "expense_categories",
     "expenses",
   ]) {
     await query(
@@ -1293,6 +1546,8 @@ try {
         " including defaults including identity including constraints including indexes)",
     );
   }
+  // LIKE assigns a default name to the copied unique constraint. Match the migration.
+  await query("alter table services rename constraint services_code_key to services_code_unique");
   await query(
     "alter table haircut_transactions add foreign key (operator_id) references users(id), add foreign key (barber_id) references barber_profiles(user_id)",
   );
@@ -1328,6 +1583,9 @@ try {
   assert.equal((await getWorker(manager.id)).workerNumber, first.workerNumber);
   console.log("Distinct two-digit Staff IDs for matching initials and enrollment retries passed");
   await query("update branch_memberships set started_at='2026-12-01T00:00:00Z'");
+  selected = undefined;
+  await verifyStaffFilters(manager, office, cashier, visitor);
+  selected = home;
   assert.equal((await getWorker(cashier.id)).managerBarber, false);
   assert.deepEqual(ids(await getBarberProfiles()), [manager.id]);
   assert.deepEqual(await available(), [manager.id]);
@@ -1467,6 +1725,7 @@ try {
     "Inactive accounts and branches, owner exemption, clock-out, duplicate check-in and midnight expiry passed",
   );
   await verifySalesBeforeClockIn(office);
+  await verifyBankDetails();
 } finally {
   setSystemTime();
   await client.end();

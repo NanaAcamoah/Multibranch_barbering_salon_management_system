@@ -1,4 +1,5 @@
 import "server-only";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { notifyChange } from "./realtime";
 import { and, asc, DrizzleQueryError, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { workerInitials } from "@/app/(dashboard)/workers/worker-id";
@@ -14,6 +15,62 @@ import { requireSuperAdmin } from "@/server/auth/require-active-user";
 import { deleteWorkerPicture, getWorkerPictureUrl, uploadWorkerPicture } from "./worker-pictures";
 
 export type WorkerRole = Exclude<(typeof users.$inferSelect)["role"], "SUPER_ADMIN" | null>;
+
+type BankDetails = {
+  bankName: string;
+  accountHolder: string;
+  accountNumber: string;
+  bankBranch: string | null;
+};
+
+type BankChange =
+  | { action: "add"; details: BankDetails }
+  | { action: "replace"; details: BankDetails; version: string }
+  | { action: "remove"; version: string };
+
+function bankKey() {
+  const value = process.env.STAFF_BANK_ENCRYPTION_KEY;
+  if (!value) throw new Error("Missing staff bank key");
+  const key = Buffer.from(value, "base64");
+  if (key.length !== 32 || key.toString("base64") !== value)
+    throw new Error("Invalid staff bank key");
+  return key;
+}
+
+function encryptBankDetails(id: string, details: BankDetails) {
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", bankKey(), nonce);
+  cipher.setAAD(Buffer.from(id.toLowerCase()));
+  const encrypted = Buffer.concat([cipher.update(JSON.stringify(details), "utf8"), cipher.final()]);
+  return "v1:" + Buffer.concat([nonce, cipher.getAuthTag(), encrypted]).toString("base64");
+}
+
+function bankSummary(id: string, stored: string | null) {
+  if (stored === null) return null;
+  if (!stored.startsWith("v1:")) return "unavailable" as const;
+  try {
+    const bytes = Buffer.from(stored.slice(3), "base64");
+    const nonce = bytes.subarray(0, 12);
+    const decipher = createDecipheriv("aes-256-gcm", bankKey(), nonce);
+    decipher.setAAD(Buffer.from(id.toLowerCase()));
+    decipher.setAuthTag(bytes.subarray(12, 28));
+    const decoded = Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]);
+    const { bankName, bankBranch, accountHolder, accountNumber }: BankDetails = JSON.parse(
+      decoded.toString("utf8"),
+    );
+    // Each save gets a fresh nonce, so a stale form cannot remove a newer account.
+    return {
+      bankName,
+      bankBranch,
+      accountHolder,
+      lastFour: accountNumber.slice(-4),
+      version: nonce.toString("base64url"),
+    };
+  } catch {
+    // Keep unrelated profile edits available if the key or record needs recovery.
+    return "unavailable" as const;
+  }
+}
 
 const workerFields = {
   id: workerProfiles.userId,
@@ -32,18 +89,19 @@ const workerDetailFields = {
   employmentStartDate: barberProfiles.employmentStartDate,
   guarantorName: workerProfiles.guarantorName,
   guarantorPhoneNumber: workerProfiles.guarantorPhoneNumber,
+  bankDetailsEncrypted: workerProfiles.bankDetailsEncrypted,
 };
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function listWorkers() {
+export async function listWorkers(role?: "MANAGER" | "CASHIER") {
   await requireSuperAdmin();
   const { db } = await import("@/db");
   const workers = await db
     .select(workerFields)
     .from(workerProfiles)
     .innerJoin(users, eq(users.id, workerProfiles.userId))
-    .where(ne(users.status, "INACTIVE"))
+    .where(and(ne(users.status, "INACTIVE"), role ? eq(users.role, role) : undefined))
     .orderBy(asc(workerProfiles.enrolledAt), asc(workerProfiles.userId));
   return Promise.all(
     workers.map(async ({ pictureKey, ...worker }) => ({
@@ -70,12 +128,18 @@ export async function getWorker(id: string) {
     .select({ branchId: branchMemberships.branchId })
     .from(branchMemberships)
     .where(and(eq(branchMemberships.userId, id), isNull(branchMemberships.endedAt)));
-  const { pictureKey, ...details } = worker;
+  const { pictureKey, bankDetailsEncrypted, ...details } = worker;
   const pictureUrl = pictureKey ? await getWorkerPictureUrl(pictureKey) : undefined;
-  return { ...details, pictureUrl, branchIds: memberships.map(({ branchId }) => branchId) };
+  return {
+    ...details,
+    bank: bankSummary(id, bankDetailsEncrypted),
+    pictureUrl,
+    branchIds: memberships.map(({ branchId }) => branchId),
+  };
 }
 
 export async function enrollWorker(values: {
+  bank?: BankDetails;
   id: string;
   managerBarber: boolean;
   employmentStartDate: string | null;
@@ -109,6 +173,7 @@ export async function enrollWorker(values: {
       .where(and(eq(workerProfiles.userId, id), eq(workerProfiles.enrolledBy, actorId)));
     if (alreadyEnrolled) return alreadyEnrolled.id;
 
+    const bankDetailsEncrypted = values.bank ? encryptBankDetails(id, values.bank) : null;
     const upload = profilePicture ? await uploadWorkerPicture(profilePicture) : undefined;
     if (upload?.error) return upload.error;
     pictureKey = upload?.key;
@@ -168,6 +233,7 @@ export async function enrollWorker(values: {
           phoneNumber,
           guarantorName: values.guarantorName,
           guarantorPhoneNumber: values.guarantorPhoneNumber,
+          bankDetailsEncrypted,
           pictureKey,
           enrolledBy: actorId,
         })
@@ -185,7 +251,14 @@ export async function enrollWorker(values: {
         action: "WORKER_DIRECTLY_ENROLLED",
         entityType: "WORKER",
         entityId: id,
-        newValues: { workerInitials: initials, workerNumber, role, managerBarber, branchIds },
+        newValues: {
+          workerInitials: initials,
+          workerNumber,
+          role,
+          managerBarber,
+          branchIds,
+          ...(values.bank ? { bankChange: "add" } : {}),
+        },
       });
       return "enrolled";
     });
@@ -229,6 +302,7 @@ async function assignmentChangeTime(tx: Transaction) {
 }
 
 export async function editWorker(values: {
+  bankChange?: BankChange;
   id: string;
   managerBarber: boolean;
   employmentStartDate: string | null;
@@ -254,6 +328,16 @@ export async function editWorker(values: {
     const result = await db.transaction(async (tx) => {
       const worker = await lockWorker(tx, id);
       if (!worker) return { status: "not-found" } as const;
+      const { bankChange } = values;
+      if (bankChange) {
+        const saved = bankSummary(id, worker.bankDetailsEncrypted);
+        if (
+          saved === "unavailable" ||
+          (bankChange.action === "add" ? saved !== null : saved?.version !== bankChange.version)
+        ) {
+          return { status: "bank-unavailable" } as const;
+        }
+      }
       if (role === "CASHIER" && worker.role !== "CASHIER") {
         const assigned = await tx
           .select({ id: branchMemberships.id })
@@ -270,6 +354,7 @@ export async function editWorker(values: {
       if (
         worker.fullName === fullName &&
         worker.phoneNumber === phoneNumber &&
+        !bankChange &&
         !guarantorChanged &&
         !startDateChanged &&
         worker.role === role &&
@@ -287,6 +372,14 @@ export async function editWorker(values: {
           phoneNumber,
           guarantorName: values.guarantorName,
           guarantorPhoneNumber: values.guarantorPhoneNumber,
+          ...(bankChange
+            ? {
+                bankDetailsEncrypted:
+                  bankChange.action === "remove"
+                    ? null
+                    : encryptBankDetails(id, bankChange.details),
+              }
+            : {}),
           ...(pictureKey ? { pictureKey } : {}),
         })
         .where(eq(workerProfiles.userId, id));
@@ -313,6 +406,7 @@ export async function editWorker(values: {
           nameChanged: worker.fullName !== fullName,
           phoneChanged: worker.phoneNumber !== phoneNumber,
           guarantorChanged,
+          ...(bankChange ? { bankChange: bankChange.action } : {}),
           startDateChanged,
           pictureChanged: Boolean(pictureKey),
         },
