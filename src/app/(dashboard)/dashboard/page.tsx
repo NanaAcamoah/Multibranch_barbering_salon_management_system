@@ -5,11 +5,27 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
 import { getBarberProfiles } from "@/server/services/barbers";
 import { getBranchContext } from "@/server/services/branches";
+import { countMissingCompensation } from "@/server/services/payroll";
 import type { ReportFilters } from "@/server/services/reports";
 import { BarberProfile } from "../barbers/barber-profile";
+import { PeriodEarnings } from "../workers/period-earnings";
+import { DashboardPayroll } from "../payroll/periods";
 import { DashboardSales } from "./sales-report";
 
 type Props = { searchParams: Promise<ReportFilters> };
+
+async function CompensationNotice() {
+  const missing = await countMissingCompensation();
+  return missing ? (
+    <p className="bg-status-warning-bg text-status-warning-fg rounded-lg p-4 text-sm">
+      Compensation setup required for {missing} staff {missing === 1 ? "member" : "members"} across
+      all branches.{" "}
+      <Link href="/payroll" className="font-medium underline underline-offset-4">
+        Open payroll
+      </Link>
+    </p>
+  ) : null;
+}
 
 async function OwnProfile() {
   const [profile] = await getBarberProfiles(true);
@@ -58,6 +74,11 @@ async function DashboardContent({ searchParams }: Props) {
           )
         }
       />
+      {owner && !detailed ? (
+        <Suspense fallback={null}>
+          <CompensationNotice />
+        </Suspense>
+      ) : null}
       <Suspense
         fallback={
           <p role="status" className="text-muted-foreground text-sm">
@@ -68,8 +89,16 @@ async function DashboardContent({ searchParams }: Props) {
         <DashboardSales searchParams={searchParams} />
       </Suspense>
 
+      {owner && !detailed && (
+        <Suspense fallback={null}>
+          <DashboardPayroll />
+        </Suspense>
+      )}
       {!owner && (
         <div className="max-w-2xl space-y-4">
+          <Suspense fallback={null}>
+            <PeriodEarnings />
+          </Suspense>
           {role === "BARBER" || role === "MANAGER" ? (
             <Suspense
               fallback={

@@ -13,6 +13,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { listTransactions } from "@/server/services/transactions";
+import { formatPesewas } from "../dashboard/sales-report";
+import { decimalText } from "../workers/compensation";
 import {
   historyFilters,
   historyUrl,
@@ -159,6 +161,12 @@ async function History({ searchParams }: { searchParams: SearchParams }) {
                 </div>
                 <span className="col-start-2 row-start-1 text-right font-medium tabular-nums md:col-start-auto md:row-start-auto md:min-w-32">
                   {money(row.totalPesewas)}
+                  {row.commission ? (
+                    <span className="text-muted-foreground mt-1 block text-xs font-normal">
+                      {decimalText(row.commission.rateBps)}% commission ·{" "}
+                      {formatPesewas(row.commission.amountPesewas)}
+                    </span>
+                  ) : null}
                 </span>
               </Link>
             </li>

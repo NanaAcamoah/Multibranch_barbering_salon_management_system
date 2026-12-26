@@ -223,7 +223,7 @@ export function PeriodFilter({
   cashier = false,
   owner = false,
 }: {
-  path: "/dashboard" | "/performance";
+  path: "/dashboard" | "/performance" | "/earnings";
   filters: ReportFilters;
   cashier?: boolean;
   owner?: boolean;
@@ -302,12 +302,14 @@ export function SalesTotals({
   personal,
   branch,
   showTransactions = false,
+  grossCommission,
 }: {
   totals: Totals;
   range: Summary["range"];
   personal: boolean;
   branch: string;
   showTransactions?: boolean;
+  grossCommission?: bigint;
 }) {
   const approvedSales = totals.transactions.toLocaleString("en-GH");
   return (
@@ -317,9 +319,11 @@ export function SalesTotals({
       </p>
       <div
         className={
-          showTransactions
-            ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1.5fr_0.8fr]"
-            : "grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+          grossCommission !== undefined
+            ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1.5fr_1.5fr_0.8fr]"
+            : showTransactions
+              ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1.5fr_0.8fr]"
+              : "grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
         }
       >
         {showTransactions && (
@@ -340,6 +344,13 @@ export function SalesTotals({
           value={formatPesewas(totals.revenue)}
           icon={<Banknote className="size-5" />}
         />
+        {grossCommission !== undefined ? (
+          <StatCard
+            label="Gross commission"
+            value={formatPesewas(grossCommission)}
+            icon={<Percent className="size-5" />}
+          />
+        ) : null}
         <StatCard
           label="Voids"
           value={totals.voids.toLocaleString("en-GH")}
@@ -348,9 +359,11 @@ export function SalesTotals({
       </div>
       <p className="text-muted-foreground text-sm">
         Each approved sale counts as one customer, even with multiple services.{" "}
-        {personal
-          ? "Revenue generated is the value of your services. Earnings and commissions are separate."
-          : "Gross revenue is the recorded value of approved services."}{" "}
+        {grossCommission !== undefined
+          ? "Gross commission uses the rate at the time of each eligible sale, before deductions."
+          : personal
+            ? "Revenue generated is the value of your services. Earnings and commissions are separate."
+            : "Gross revenue is the recorded value of approved services."}{" "}
         Voids are excluded from totals.
       </p>
     </div>
@@ -361,10 +374,12 @@ export function SalesTable({
   label,
   rows,
   hours = false,
+  commissions,
 }: {
   label: string;
   rows: (Totals & { name: string; id: string; minutes?: number })[];
   hours?: boolean;
+  commissions?: Map<string, bigint>;
 }) {
   if (!rows.length)
     return <p className="text-muted-foreground text-sm">No activity for this period.</p>;
@@ -374,13 +389,18 @@ export function SalesTable({
         <TableHeader>
           <TableRow>
             <TableHead scope="col">{label}</TableHead>
-            {["Customers", "Services", "Revenue", "Voids", ...(hours ? ["Time worked"] : [])].map(
-              (text) => (
-                <TableHead key={text} scope="col" className="text-right">
-                  {text}
-                </TableHead>
-              ),
-            )}
+            {[
+              "Customers",
+              "Services",
+              "Revenue",
+              ...(commissions ? ["Gross commission"] : []),
+              "Voids",
+              ...(hours ? ["Time worked"] : []),
+            ].map((text) => (
+              <TableHead key={text} scope="col" className="text-right">
+                {text}
+              </TableHead>
+            ))}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -394,6 +414,11 @@ export function SalesTable({
               </TableCell>
               <TableCell className="text-right">{row.services.toLocaleString("en-GH")}</TableCell>
               <TableCell className="text-right">{formatPesewas(row.revenue)}</TableCell>
+              {commissions ? (
+                <TableCell className="text-right">
+                  {commissions.has(row.id) ? formatPesewas(commissions.get(row.id)!) : "—"}
+                </TableCell>
+              ) : null}
               <TableCell className="text-right">{row.voids}</TableCell>
               {hours ? (
                 <TableCell className="text-right">{worked(row.minutes ?? 0)}</TableCell>

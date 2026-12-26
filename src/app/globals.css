@@ -141,3 +141,29 @@
     @apply bg-background text-foreground font-sans;
   }
 }
+
+@media print {
+  body:has([data-payslip])
+    :is(
+      header,
+      [data-slot="sidebar"],
+      [data-slot="sidebar-container"],
+      [data-slot="sidebar-gap"],
+      #dashboard-content h1,
+      [data-slot="sheet-overlay"],
+      [data-slot="sheet-content"]
+    ) {
+    display: none;
+  }
+  body:has([data-payslip]) :is([data-slot="sidebar-wrapper"], #dashboard-content) {
+    display: block;
+    padding: 0;
+    min-height: auto;
+  }
+  body:has([data-payslip]),
+  body:has([data-payslip]) * {
+    background: transparent;
+    color: CanvasText;
+    box-shadow: none;
+  }
+}

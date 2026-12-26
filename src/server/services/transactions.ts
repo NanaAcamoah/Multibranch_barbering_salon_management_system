@@ -6,6 +6,7 @@ import {
   auditLogs,
   branches,
   branchMemberships,
+  compensationAgreements,
   haircutTransactions as sales,
   haircutTransactionItems as lines,
   users,
@@ -13,6 +14,7 @@ import {
 } from "@/db/schema";
 import { requireActiveUser } from "@/server/auth/require-active-user";
 import { getBranchContext } from "./branches";
+import { commissionForSale } from "./payroll";
 import { priceItems, saleReference, validSale, type SaleInput } from "./pos";
 
 const recorder = alias(workerProfiles, "recorder");
@@ -97,10 +99,12 @@ export async function listTransactions(requested: TransactionFilters = {}) {
   const page = Math.max(1, Math.min(1000000, Math.trunc(Number(filters.page)) || 1));
   const pattern = search && "%" + search.replace(/[\\_%]/g, "\\$&") + "%";
   const reference = Number(search?.replace(/^txn-/i, ""));
+  const commission = commissionForSale(db, account);
   const [rows, locations, providers] = await Promise.all([
     db
-      .select(summary)
+      .select({ ...summary, commission: commission.fields })
       .from(sales)
+      .leftJoin(compensationAgreements, commission.match)
       .innerJoin(branches, eq(branches.id, sales.branchId))
       .innerJoin(workerProfiles, eq(workerProfiles.userId, sales.barberId))
       .where(
@@ -165,15 +169,18 @@ export async function getTransaction(id: string) {
   const { account, today, scope } = await historyScope();
   if (!uuid.test(id)) return;
   const { db } = await import("@/db");
+  const commission = commissionForSale(db, account);
   const [sale] = await db
     .select({
       ...summary,
+      commission: commission.fields,
       recorder: recorder.fullName,
       voidReason: sales.voidReason,
       voidedAt: sales.voidedAt,
       replacesId: sales.replacesId,
     })
     .from(sales)
+    .leftJoin(compensationAgreements, commission.match)
     .innerJoin(branches, eq(branches.id, sales.branchId))
     .innerJoin(workerProfiles, eq(workerProfiles.userId, sales.barberId))
     .leftJoin(recorder, eq(recorder.userId, sales.operatorId))
