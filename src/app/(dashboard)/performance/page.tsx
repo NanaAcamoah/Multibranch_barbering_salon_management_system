@@ -24,11 +24,18 @@ async function Performance({ searchParams }: Props) {
         </p>
       </>
     );
-  const { range, totals, minutes, locations, popular, daily, weekly } = report;
+  const { range, totals, minutes, locations, popular, daily, weekly, commissions } = report;
+  const hasCommission = commissions.byBranch.size > 0;
   return (
     <>
       {controls}
-      <SalesTotals range={range} totals={totals} personal branch="All branches" />
+      <SalesTotals
+        range={range}
+        totals={totals}
+        personal
+        branch="All branches"
+        grossCommission={hasCommission ? commissions.totalPesewas : undefined}
+      />
       <div className="grid min-w-0 gap-6 xl:grid-cols-[2fr_1fr]">
         <section className="min-w-0 space-y-3">
           <h2 className="text-lg font-semibold">Branches and worked hours</h2>
@@ -36,7 +43,12 @@ async function Performance({ searchParams }: Props) {
             <strong className="text-foreground tabular-nums">{worked(minutes)}</strong> worked
             across completed shifts. Hours appear after clock-out or approval.
           </p>
-          <SalesTable label="Branch" rows={locations} hours />
+          <SalesTable
+            label="Branch"
+            rows={locations}
+            hours
+            commissions={hasCommission ? commissions.byBranch : undefined}
+          />
         </section>
         <section className="min-w-0 space-y-3">
           <h2 className="text-lg font-semibold">Popular services</h2>

@@ -3,14 +3,16 @@ import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { listBranches } from "@/server/services/branches";
 import { WorkerForm } from "../worker-form";
+import { getPayrollSettings } from "@/server/services/payroll";
 
 async function NewWorkerContent() {
-  const branches = await listBranches();
+  const [branches, payroll] = await Promise.all([listBranches(), getPayrollSettings()]);
   return (
     <div className="max-w-2xl space-y-6">
       <PageHeader title="Enroll staff" />
       <WorkerForm
         id={randomUUID()}
+        payroll={payroll}
         branches={branches.filter(({ status }) => status === "ACTIVE")}
       />
     </div>

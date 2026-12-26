@@ -12,6 +12,7 @@ import {
 } from "@/server/services/workers";
 import { getProfilePictureError } from "./profile-picture";
 import { isWorkerRole } from "./worker-roles";
+import { readAgreement } from "./compensation";
 
 export type WorkerFormState = {
   error?: string;
@@ -28,6 +29,7 @@ export type WorkerFormState = {
       | "profilePicture"
       | "role"
       | "employmentStartDate"
+      | "compensation"
       | "branchIds",
       string
     >
@@ -74,6 +76,8 @@ export async function saveWorker(
     role === "BARBER" || managerBarber ? readText(data, "employmentStartDate") || null : null;
   const branchIds = readBranchIds(data);
   const fieldErrors: NonNullable<WorkerFormState["fieldErrors"]> = {};
+  const compensation = readAgreement(data, role === "BARBER" || managerBarber);
+  if (typeof compensation === "string") fieldErrors.compensation = compensation;
 
   if (!fullName || fullName.length > 120)
     fieldErrors.fullName = "Enter a name up to 120 characters.";
@@ -129,11 +133,12 @@ export async function saveWorker(
   if (mode === "enroll" && role === "CASHIER" && branchIds.length > 1) {
     fieldErrors.branchIds = "Choose one branch for a cashier.";
   }
-  if (Object.keys(fieldErrors).length || !isWorkerRole(role)) {
+  if (Object.keys(fieldErrors).length || !isWorkerRole(role) || typeof compensation === "string") {
     return { fieldErrors };
   }
 
   const values = {
+    compensation,
     id,
     fullName,
     phoneNumber,
@@ -158,6 +163,8 @@ export async function saveWorker(
                   : { action: "add", details: bank }
                 : undefined,
         });
+  if (typeof result === "object")
+    return { fieldErrors: { compensation: result.compensationError } };
   if (result === "bank-unavailable") {
     return {
       error: "Bank details changed or are unavailable. Reload the profile before editing them.",
@@ -200,6 +207,8 @@ export async function saveWorker(
   }
 
   revalidatePath("/workers");
+  revalidatePath("/payroll");
+  revalidatePath("/earnings");
   revalidatePath("/barbers");
   revalidatePath("/dashboard");
   revalidatePath(`/workers/${id}`);
@@ -217,6 +226,8 @@ export async function deactivateStaffMember(id: string): Promise<WorkerFormState
   }
   if (result !== "deactivated")
     return { error: "Could not deactivate this staff member. Try again." };
+  revalidatePath("/payroll");
+  revalidatePath("/earnings");
   revalidatePath("/workers");
   revalidatePath("/barbers");
   revalidatePath(`/workers/${id}`);

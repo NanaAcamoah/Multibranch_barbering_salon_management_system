@@ -2,7 +2,9 @@
 
 **Current phase:** Phase 5 implementation is complete. Phase 6 covers role-specific dashboards and reporting.
 
-**Pending verification:** Confirm deduction voids in the browser as the Super Admin and affected worker. The Staff sidebar link and Live Cameras placeholder also await browser confirmation.
+**Approved extension:** [Staff compensation and payroll](payroll.md) now includes Phase 9 of the [payroll plan](../../plan/feature-payroll-1.md). These phase numbers are local to the payroll plan.
+
+**Pending verification:** Deduction voids, the Staff sidebar link and Live Cameras placeholder await browser confirmation.
 
 ## Setup
 
@@ -35,6 +37,42 @@
 | Production release                                                               | Not started                                                                                               |
 
 ## Documentation updates
+
+- Payroll Phase 9 adds private notification history, printable payslips and PDF downloads. The owner can download monthly summaries and a four-sheet Excel workbook from **Payroll → Exports**. Migration 0031 was verified on temporary tables and applied to Neon development.
+- Payroll, POS, attendance and live-update checks passed alongside lint, TypeScript, formatting and the production build. Tests reopened PDF and Excel files, verified totals and safe text cells, rejected another worker's download and confirmed that a settled sale void preserved the paid payslip.
+- The owner confirmed browser testing for payroll Phase 9. Phase 10 covers owner reporting and profit after payroll.
+
+- Payroll Phase 8 adds **Payroll → Bonuses** and **Payroll → Advances**. The owner reviews dated bonuses and interest-free advances. Staff see their own history in **My Earnings**. The bonus date is its payday. Approved repayments reduce principal and any unpaid amount carries forward.
+- Migration 0030 was verified in isolation and applied to Neon development. The worked example produced GHS 2,800 net and GHS 1,800 outstanding after a GHS 1,000 payment. Schedule checks cover three GHS 200 instalments on GHS 600, low earnings, a partial final instalment and zero interest.
+- The payroll and POS suites, lint, TypeScript, formatting and production build passed. A GHS 40 correction on a settled commission left GHS 760 available for an advance on a GHS 800 payday.
+- The owner confirmed browser testing for payroll Phase 8 and approved installing `pdf-lib` and `exceljs` for Phase 9.
+- Payroll Phase 7 adds **Payroll → Payments** for recording payments made outside the app. Staff see their own payment history in **My Earnings**. The owner can review disputes, confirm an entry, void it or record a linked replacement. No money is transferred.
+- Migration 0029 was verified in isolation and applied to Neon development. The payroll and POS suites passed. A GHS 500 payment against GHS 800 left GHS 300 after a retry and dispute. Voiding it restored GHS 800. A settled GHS 40 commission void produced a single future adjustment. Two concurrent GHS 600 submissions against GHS 760 recorded one payment, leaving GHS 160. The isolated concurrency schema was removed.
+- The owner confirmed browser testing for payroll Phase 7.
+
+- Payroll Phase 6 adds owner review and approval at **Payroll → Payroll periods**, Dashboard totals and Staff history. Migration 0028 passed temporary-table checks and was applied to Neon development. Elapsed periods close on the next owner Dashboard or Payroll periods visit. Approval saves the itemized statement, signed recovery changes and audit entries together. No payment is recorded.
+- Phase 6 passed the temporary Neon payroll and POS suites, lint, TypeScript, formatting and production build. Tests covered Sunday and month-end catch-up, repeat submissions, early accrual, stale approvals, signed changes after voids, audit rollback, rendered filters and combined staff totals.
+- The owner confirmed browser testing of the Phase 6 payroll approval flow. Phase 7 covers recording and reconciling payments made outside the app.
+
+- The owner confirmed browser testing for payroll Phases 3–5, covering salary, net earnings and My Earnings.
+
+- Payroll Phase 5 adds **My Earnings** at `/earnings` for staff. The signed-in account controls all reads across branches. The date filter changes gross salary and commission, deductions, recovery totals and activity. The overall preview stays separate. The owner uses Payroll and individual Staff profiles. The owner confirmed permanent recovery at approval, which is the next phase. No schema change was required.
+- Phase 5 passed the isolated payroll and POS suites, including forged worker filters, rounding across subperiods, branch totals, corrected sales, pagination, private refresh signals and channel revocation. Server markup checks with fixtures covered the missing-setup state, invalid dates, pagination and owner redirect. Lint, TypeScript, formatting and the production build passed.
+
+- Payroll Phase 4 adds opening balances and net earnings previews. Migration 0027 passed temporary-table checks and was applied to Neon development. The shared cap applies once per payday, including bonuses. GHS 100 against GHS 150 left GHS 50 outstanding, followed by GHS 230 net on GHS 300 with GHS 20 in new charges. Opening balances require owner access, a reason and a date before the first agreement. Reading the preview never records a recovery. Only owner approval will trigger permanent recovery. Bonus entry, scheduled advances, payments and saved statements belong to later phases.
+- The Phase 4 local and isolated Neon suites passed, including the combined payday limit, bonus eligibility, opening balance overlap, owner access, retry safety, audit rollback and credits after voids. Lint, formatting, TypeScript and the production build passed.
+
+- Payroll Phase 3 adds **Gross earnings** on the worker Dashboard and the owner's Staff profile. Salary includes eligible Ghana calendar days. Commission stays on its own sale-based schedule. The owner can inspect branch salary amounts. The user approved the extra pesewa going to A in a three-way GHS 1,000 split. No migration was needed.
+- Phase 3 passed local and temporary-table checks in `verify-payroll.mjs`, including a GHS 1,500 half-month salary, leap days, daily reconciliation, rate and branch changes, final-day eligibility, owner privacy and a weekly-to-monthly commission change. TypeScript, lint, formatting and the production build passed.
+
+- Payroll Phase 2 calculates gross commission from each approved sale using the provider's agreement at service time. The owner and provider can see the rate and amount in Transactions. My performance shows combined and branch totals before deductions. The user approved rounding exact half-pesewa ties upward and confirmed the commission display works in the browser.
+- The expanded POS suite verified that a retry earned commission once, operators could not read another worker's commission and a replacement retained the original agreement. TypeScript, lint, formatting and the production build passed.
+- Temporary-table checks in `verify-payroll.mjs` verified late setup, cancelled revisions, salary-only and 0% rates, exact rounding, service-time boundaries, historical earnings after deactivation, access and branch totals. Three sales produced GHS 625, a void reduced that to GHS 400 and a replacement gave GHS 580. Rendered markup checks covered the gross commission card and branch table.
+
+- Payroll Phase 1 adds optional commission, salary and hybrid agreements during enrollment and editing, owner-only Payroll, business defaults, bulk commission changes, dashboard setup warnings and current and scheduled terms on staff profiles. Applied migration 0026 to Neon development after verifying the migration on temporary tables. No agreements were backfilled. Earnings calculations and recovery of deductions are later phases.
+- `verify-payroll.mjs` passed local checks for decimal rates, schedules, branch shares, change reasons and rendered markup. Its `--database` mode passed isolated checks for permissions, worker enrollment, default changes, bulk updates, stale submissions, scheduled rates, audit rollback and deactivation. The POS regression suite, lint, TypeScript, formatting and production build passed. The user confirmed that Phase 1 compensation setup works in the browser.
+
+- Updated the POS with a searchable barber picker, branch-specific **Popular** services, paginated cards and an editable cart. The mobile summary expands for quantity changes. Simulated checks with 50 barbers and 200 services covered search, filtering, pagination, changing barbers, cart quantities and stale reviews. The Neon temporary-table suite passed, including branch ranking, inactive services and the 30-day cutoff. The user confirmed the updated POS works in the browser.
 
 - The Super Admin’s Services page now shows category counts and opens one category at a time. Saving a category or service reopens the relevant category. Rendered markup checks passed for collapsed and expanded states, unknown category IDs, service counts, grouping, inactive categories and empty categories. Temporary-table checks verified save redirects, including moves between categories. Browser verification is pending.
 

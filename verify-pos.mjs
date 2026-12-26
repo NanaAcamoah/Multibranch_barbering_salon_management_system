@@ -766,13 +766,52 @@ async function verifySales(manager, cashier, visitor) {
   assert.deepEqual(first, { reference: "TXN-000001", totalPesewas: 11000 });
   assert.deepEqual(first, retry);
   assert.deepEqual(await recordSale({ ...sale, items: [...sale.items].reverse() }), first);
+  const commissionPeriod = {
+    workerId: visitor.id,
+    start: new Date("2026-12-18T00:00:00Z"),
+    end: new Date("2026-12-19T00:00:00Z"),
+  };
+  const { listCommissions, getMyEarnings } = await import("./src/server/services/payroll.ts");
+  const { reportRange } = await import("./src/server/services/reports.ts");
+  const today = reportRange({ period: "today" }, new Date());
+  const personalEarnings = () => getMyEarnings({ ...today, workerId: visitor.id, branch: other });
+  account = owner;
+  assert.equal((await listCommissions(commissionPeriod)).byBranch.size, 0);
+  await query(
+    "insert into compensation_agreements (worker_id,commission_bps,commission_frequency,salary_frequency,weekly_payday,monthly_payday,recovery_bps,recorded_by,effective_at) values ($1,4000,'WEEKLY','MONTHLY',1,0,10000,$2,'2026-12-18T00:00:00Z'), ($1,4500,'WEEKLY','MONTHLY',1,0,10000,$2,'2026-12-19T00:00:00Z')",
+    [visitor.id, owner.id],
+  );
+  assert.equal((await listCommissions(commissionPeriod)).totalPesewas, 4400n);
+  await assert.rejects(personalEarnings(), /Staff/);
+  account = manager;
+  assert.equal(await personalEarnings(), null);
+  account = visitor;
+  const firstPreview = await personalEarnings();
+  assert.equal(firstPreview.commission, 4400n);
+  assert.equal(firstPreview.activity.find((row) => row.kind === "sale").rate, 4000);
+  account = cashier;
+  assert.equal(await personalEarnings(), null);
   assert.deepEqual(await getPosTotals(home), { customers: 1, services: 4, revenue: 11000n });
+  const popular = async () =>
+    (await getBranchCatalogue(selected))
+      .filter((row) => row.popularRank)
+      .sort((a, b) => a.popularRank - b.popularRank)
+      .map((row) => row.id);
+  assert.deepEqual(await popular(), [cut, trim]);
   await assert.rejects(getPosTotals(other), /redirect/);
   await fail({ ...sale, barberId: manager.id });
   await fail({ ...sale, items: [{ ...sale.items[0], quantity: 2 }, sale.items[1]] });
   account = owner;
   await fail(sale);
+  selected = other;
+  assert.deepEqual(await popular(), []);
+  selected = home;
+  const saleTime = new Date();
+  setSystemTime(new Date(saleTime.getTime() + 30 * 86400000));
+  assert.deepEqual(await popular(), []);
+  setSystemTime(saleTime);
   const [saved] = await query("select * from haircut_transactions");
+  assert.equal(firstPreview.activity.find((row) => row.kind === "sale").id, saved.id);
   assert.equal(saved.status, "APPROVED");
   assert.equal(saved.operator_id, cashier.id);
   assert.equal(saved.barber_id, visitor.id);
@@ -816,6 +855,7 @@ async function verifySales(manager, cashier, visitor) {
   assert.ok((await recordSale(revised)).reference);
   await query("update services set name='New cut',active=false where id=$1", [cut]);
   account = cashier;
+  assert.deepEqual(await popular(), [trim]);
   assert.deepEqual(await recordSale(sale), first);
   const [original] = await query(
     "select service_name,price_pesewas from haircut_transaction_items where transaction_id=$1 and service_id=$2",
@@ -833,6 +873,8 @@ async function verifyHistory(manager, cashier, visitor) {
     "select * from haircut_transactions order by reference_number",
   );
   const original = await getTransaction(sale.id);
+  assert.equal(original.commission.rateBps, 4000);
+  assert.equal(original.commission.amountPesewas, 4400n);
   assert.equal(original.recorder, "Test CASHIER");
   assert.equal(original.items.length, 2);
   const [away] = await query(
@@ -850,7 +892,11 @@ async function verifyHistory(manager, cashier, visitor) {
   assert.ok(await getWorker(cashier.id));
   for (const worker of [manager, cashier, visitor]) {
     account = worker;
-    assert.equal((await getTransaction(sale.id)).id, sale.id);
+    const detail = await getTransaction(sale.id);
+    assert.equal(detail.id, sale.id);
+    assert.deepEqual(detail.commission, worker === visitor ? original.commission : null);
+    const listed = await listTransactions();
+    assert.deepEqual(listed.rows.find((row) => row.id === sale.id).commission, detail.commission);
     assert.ok((await replaceSale(sale.id, "Correction", original)).error);
     if (worker === visitor) {
       const personal = await listTransactions({
@@ -955,6 +1001,29 @@ async function verifyHistory(manager, cashier, visitor) {
   const result = await replace(quote);
   assert.ok(result.id, result.error);
   const replacement = await getTransaction(result.id);
+  assert.equal(replacement.commission.agreementId, original.commission.agreementId);
+  assert.equal(replacement.commission.amountPesewas, 3000n);
+  assert.equal((await getTransaction(sale.id)).commission, null);
+  account = visitor;
+  const earnings = (await getMyPerformance({ period: "yesterday" })).commissions;
+  assert.equal(earnings.byBranch.get(home), 8600n);
+  assert.equal(earnings.byBranch.get(other), 1200n);
+  assert.equal(earnings.totalPesewas, 9800n);
+  const { getMyEarnings } = await import("./src/server/services/payroll.ts");
+  const { reportRange } = await import("./src/server/services/reports.ts");
+  const yesterday = reportRange({ period: "yesterday" }, new Date());
+  const refreshedEarnings = await getMyEarnings(yesterday);
+  assert.equal(refreshedEarnings.commission, 9800n);
+  assert.equal(refreshedEarnings.branches.length, 2);
+  assert.equal(
+    refreshedEarnings.activity.some((row) => row.id === sale.id),
+    false,
+  );
+  assert.equal(refreshedEarnings.activity.find((row) => row.id === result.id).amount, 3000n);
+  await scheduled.at(-1)();
+  assert.ok(signals.at(-1).channels.includes("private-account-" + visitor.id));
+  assert.deepEqual(signals.at(-1).payload, {});
+  account = owner;
   assert.equal(replacement.links[0].id, sale.id);
   assert.equal(replacement.totalPesewas, 7500);
   assert.equal(replacement.branchId, home);
@@ -1037,6 +1106,12 @@ async function verifyDeductions(workers) {
     const id = crypto.randomUUID();
     data.set("workerId", worker.id);
     await assert.rejects(save(id), { message: "redirect /deductions?saved=1&worker=" + worker.id });
+    await scheduled.at(-1)();
+    assert.deepEqual(signals.at(-1), {
+      channels: ["private-owner", "private-account-" + worker.id],
+      event: "changed",
+      payload: {},
+    });
     assert.ok((await save(id)).error);
     account = worker;
     const history = await listDeductions({
@@ -1530,6 +1605,14 @@ try {
   for (const table of [
     "users",
     "worker_profiles",
+    "compensation_agreements",
+    "salary_shares",
+    "payroll_defaults",
+    "payroll_opening_balances",
+    "payroll_bonuses",
+    "payroll_notifications",
+    "payroll_advances",
+    "payroll_recoveries",
     "barber_profiles",
     "barber_deductions",
     "branches",

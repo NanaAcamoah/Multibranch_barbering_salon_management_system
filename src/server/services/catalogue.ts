@@ -1,10 +1,12 @@
 import "server-only";
 import { notifyChange } from "./realtime";
-import { and, asc, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, like, lte, or, sql } from "drizzle-orm";
 import { availableServiceCode, serviceCodeBase } from "@/app/(dashboard)/services/service-code";
 import {
   auditLogs,
   branches,
+  haircutTransactionItems as lines,
+  haircutTransactions as sales,
   serviceBranchSettings,
   serviceCategories,
   services,
@@ -69,9 +71,33 @@ export async function getCatalogue() {
 }
 
 export async function getBranchCatalogue(branchId: string) {
-  await requirePosOperator(branchId);
-  const rows = await branchServices(branchId);
-  return Promise.all(rows.map(withPicture));
+  const { now } = await requirePosOperator(branchId);
+  const { db } = await import("@/db");
+  const start = new Date(now);
+  start.setUTCHours(0, 0, 0, 0);
+  start.setUTCDate(start.getUTCDate() - 29);
+  const [rows, ranked] = await Promise.all([
+    branchServices(branchId),
+    db
+      .select({ id: lines.serviceId })
+      .from(sales)
+      .innerJoin(lines, eq(lines.transactionId, sales.id))
+      .where(
+        and(
+          eq(sales.branchId, branchId),
+          eq(sales.status, "APPROVED"),
+          gte(sales.serviceTime, start),
+          lte(sales.serviceTime, now),
+        ),
+      )
+      .groupBy(lines.serviceId)
+      .orderBy(desc(sql`sum(${lines.quantity})`), asc(lines.serviceId)),
+  ]);
+  // Retired and unavailable services must not use up a Popular slot.
+  const available = new Set(rows.map((row) => row.id));
+  const popular = ranked.filter((row) => available.has(row.id)).slice(0, 12);
+  const ranks = new Map(popular.map((row, index) => [row.id, index + 1]));
+  return Promise.all(rows.map((row) => withPicture({ ...row, popularRank: ranks.get(row.id) })));
 }
 
 export async function getReplacementServices(branchId: string) {
@@ -108,7 +134,7 @@ async function branchServices(branchId: string) {
         or(isNull(settings.serviceId), eq(settings.available, true)),
       ),
     )
-    .orderBy(asc(serviceCategories.name), asc(services.name));
+    .orderBy(asc(serviceCategories.name), asc(services.name), asc(services.code), asc(services.id));
 }
 
 type CategoryInput = {

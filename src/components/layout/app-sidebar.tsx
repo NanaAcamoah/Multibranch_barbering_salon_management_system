@@ -2,6 +2,7 @@
 
 import {
   Building2,
+  Banknote,
   Cctv,
   ChartNoAxesCombined,
   Clock,
@@ -33,11 +34,13 @@ const destinations = [
   { href: "/transactions", label: "Transactions", icon: ReceiptText },
   { href: "/expenses", label: "Expenses", icon: Wallet },
   { href: "/performance", label: "My performance", icon: ChartNoAxesCombined },
+  { href: "/earnings", label: "My Earnings", icon: Banknote },
   { href: "/services", label: "Services", icon: ListChecks, ownerOnly: true },
   { href: "/attendance", label: "Attendance", icon: Clock },
   { href: "/deductions", label: "Deductions", icon: FileMinus },
   { href: "/branches", label: "Branches", icon: Building2, ownerOnly: true },
   { href: "/workers", label: "Staff", icon: Users },
+  { href: "/payroll", label: "Payroll", icon: Banknote, ownerOnly: true },
   { href: "/cameras", label: "Live Cameras", icon: Cctv, ownerOnly: true },
 ] as const;
 
@@ -89,6 +92,7 @@ export function AppSidebar({
             <SidebarMenu>
               {destinations.map((destination) => {
                 if ("ownerOnly" in destination && !isSuperAdmin) return null;
+                if (destination.href === "/earnings" && isSuperAdmin) return null;
                 const staff = destination.href === "/workers";
                 if (staff && !canViewStaff) return null;
                 if (destination.href === "/pos" && !canUsePos) return null;
