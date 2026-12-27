@@ -3,11 +3,14 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { notifyChange } from "./realtime";
 import { and, asc, DrizzleQueryError, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { workerInitials } from "@/app/(dashboard)/workers/worker-id";
+import type { Agreement } from "@/app/(dashboard)/workers/compensation";
+import { CompensationError, getWorkerCompensation, saveCompensation } from "./payroll";
 import {
   auditLogs,
   barberProfiles,
   branchMemberships,
   branches,
+  compensationAgreements,
   users,
   workerProfiles,
 } from "@/db/schema";
@@ -129,9 +132,13 @@ export async function getWorker(id: string) {
     .from(branchMemberships)
     .where(and(eq(branchMemberships.userId, id), isNull(branchMemberships.endedAt)));
   const { pictureKey, bankDetailsEncrypted, ...details } = worker;
-  const pictureUrl = pictureKey ? await getWorkerPictureUrl(pictureKey) : undefined;
+  const [pictureUrl, compensation] = await Promise.all([
+    pictureKey ? getWorkerPictureUrl(pictureKey) : undefined,
+    getWorkerCompensation(id),
+  ]);
   return {
     ...details,
+    compensation,
     bank: bankSummary(id, bankDetailsEncrypted),
     pictureUrl,
     branchIds: memberships.map(({ branchId }) => branchId),
@@ -139,6 +146,7 @@ export async function getWorker(id: string) {
 }
 
 export async function enrollWorker(values: {
+  compensation?: Agreement;
   bank?: BankDetails;
   id: string;
   managerBarber: boolean;
@@ -246,6 +254,12 @@ export async function enrollWorker(values: {
       await tx
         .insert(branchMemberships)
         .values(branchIds.map((branchId) => ({ userId: id, branchId, startedBy: actorId })));
+      if (values.compensation)
+        await saveCompensation(tx, actorId, {
+          id,
+          agreement: values.compensation,
+          provider: role === "BARBER" || managerBarber,
+        });
       await tx.insert(auditLogs).values({
         actorId,
         action: "WORKER_DIRECTLY_ENROLLED",
@@ -265,7 +279,7 @@ export async function enrollWorker(values: {
     if (result === "enrolled") notifyChange({ branchIds });
     if (pictureKey && result !== "enrolled") await deleteWorkerPicture(pictureKey);
     return result === "enrolled" || result === "already-enrolled" ? id : result;
-  } catch {
+  } catch (error) {
     try {
       const [saved] = await db
         .select({ pictureKey: workerProfiles.pictureKey })
@@ -276,6 +290,7 @@ export async function enrollWorker(values: {
     } catch {
       console.error("Could not verify whether the worker's profile picture was saved.");
     }
+    if (error instanceof CompensationError) return { compensationError: error.message };
     console.error("Could not enroll the worker.");
     return "save-failed";
   }
@@ -302,6 +317,7 @@ async function assignmentChangeTime(tx: Transaction) {
 }
 
 export async function editWorker(values: {
+  compensation?: Agreement;
   bankChange?: BankChange;
   id: string;
   managerBarber: boolean;
@@ -346,6 +362,12 @@ export async function editWorker(values: {
           .limit(2);
         if (assigned.length > 1) return { status: "cashier-branches" } as const;
       }
+      if (values.compensation)
+        await saveCompensation(tx, actorId, {
+          id,
+          agreement: values.compensation,
+          provider: worksAsBarber,
+        });
       const guarantorChanged =
         worker.guarantorName !== values.guarantorName ||
         worker.guarantorPhoneNumber !== values.guarantorPhoneNumber;
@@ -418,12 +440,13 @@ export async function editWorker(values: {
     });
     if (result.status === "saved") {
       if ("replacedPictureKey" in result) notifyChange({ workerId: id });
+      else if (values.compensation) notifyChange({ accountIds: [id] });
       if (result.replacedPictureKey) await deleteWorkerPicture(result.replacedPictureKey);
     } else if (pictureKey) {
       await deleteWorkerPicture(pictureKey);
     }
     return result.status;
-  } catch {
+  } catch (error) {
     if (pictureKey) {
       try {
         const [current] = await db
@@ -436,6 +459,7 @@ export async function editWorker(values: {
         console.error("Could not verify whether the replacement worker picture was saved.");
       }
     }
+    if (error instanceof CompensationError) return { compensationError: error.message };
     console.error("Could not update the worker.");
     return "save-failed";
   }
@@ -460,6 +484,16 @@ export async function deactivateWorker(id: string) {
       if (!worker) return "not-found";
 
       const timestamp = await assignmentChangeTime(tx);
+      await tx
+        .update(compensationAgreements)
+        .set({ endedAt: timestamp })
+        .where(
+          and(
+            eq(compensationAgreements.workerId, id),
+            isNull(compensationAgreements.endedAt),
+            isNull(compensationAgreements.cancelledAt),
+          ),
+        );
       await tx
         .update(users)
         .set({ status: "INACTIVE", updatedAt: timestamp })

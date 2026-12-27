@@ -32,6 +32,14 @@ import {
 } from "./profile-picture";
 import { workerRoleLabels } from "./worker-roles";
 import { WorkerAvatar } from "./worker-avatar";
+import { CompensationFields } from "./compensation-fields";
+import {
+  decimalText,
+  payLabel,
+  readAgreement,
+  type Agreement,
+  type PaySettings,
+} from "./compensation";
 
 type Branch = { id: string; name: string; code: string; status: "ACTIVE" | "INACTIVE" };
 
@@ -212,9 +220,11 @@ export function WorkerForm({
   id,
   branches = [],
   initial,
+  payroll,
 }: {
   id: string;
   branches?: Branch[];
+  payroll?: { settings: PaySettings; saved?: Agreement; today: string };
   initial?: {
     fullName: string;
     employmentStartDate: string | null;
@@ -228,6 +238,10 @@ export function WorkerForm({
   };
 }) {
   const pictureInput = useRef<HTMLInputElement>(null);
+  const workerForm = useRef<HTMLFormElement>(null);
+  const [review, setReview] = useState<Agreement>();
+  const [payError, setPayError] = useState("");
+  const [dirty, setDirty] = useState(false);
   const errorSummary = useRef<HTMLDivElement>(null);
   const [picture, setPicture] = useState<File>();
   const [pictureError, setPictureError] = useState<string>();
@@ -253,6 +267,8 @@ export function WorkerForm({
   const [managerBarber, setManagerBarber] = useState(initial?.managerBarber ?? false);
   const [startDate, setStartDate] = useState(initial?.employmentStartDate ?? "");
   const [branchIds, setBranchIds] = useState<string[]>([]);
+  const provider = role === "BARBER" || (role === "MANAGER" && managerBarber);
+  const assigned = editing ? branches : branches.filter((branch) => branchIds.includes(branch.id));
   const errors = state.fieldErrors;
   const avatarError =
     pictureError ?? (state.submittedPicture === picture ? errors?.profilePicture : undefined);
@@ -271,7 +287,27 @@ export function WorkerForm({
 
   return (
     <form
+      ref={workerForm}
+      data-unsaved-changes={dirty || pending ? "" : undefined}
+      onChange={() => setDirty(true)}
       action={submit}
+      onSubmit={(event) => {
+        if (!payroll) return;
+        if (review) {
+          setReview(undefined);
+          return;
+        }
+        const agreement = readAgreement(new FormData(event.currentTarget), provider);
+        setPayError("");
+        if (!agreement) return;
+        event.preventDefault();
+        if (typeof agreement === "string") {
+          setPayError(agreement);
+          event.currentTarget
+            .querySelector<HTMLElement>("#compensation")
+            ?.scrollIntoView({ block: "center" });
+        } else setReview(agreement);
+      }}
       noValidate
       className="bg-card border-border grid gap-5 rounded-lg border p-5 sm:p-6"
     >
@@ -499,6 +535,64 @@ export function WorkerForm({
           error={errors?.branchIds}
         />
       )}
+      {payroll && (
+        <CompensationFields
+          key={String(provider)}
+          {...payroll}
+          provider={provider}
+          branches={assigned}
+          pending={pending}
+          error={payError || errors?.compensation}
+        />
+      )}
+      <AlertDialog
+        open={Boolean(review)}
+        onOpenChange={(open) => {
+          if (!open) setReview(undefined);
+        }}
+      >
+        <AlertDialogContent className="max-h-[90dvh] overflow-y-auto">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirm compensation</AlertDialogTitle>
+            <AlertDialogDescription className="wrap-anywhere">
+              Save these terms with the staff profile for {fullName || "this worker"}?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {review && (
+            <div className="grid gap-2 text-sm wrap-anywhere">
+              {payroll?.saved && <p>Previous · {payLabel(payroll.saved)}</p>}
+              {payroll?.saved && payroll.saved.effectiveDate > payroll.today ? (
+                <p>This replaces the terms scheduled for {payroll.saved.effectiveDate}.</p>
+              ) : null}
+              <p className="font-medium">
+                From {review.effectiveDate} · {payLabel(review)}
+              </p>
+              <p>Maximum recovery · {decimalText(review.recoveryBps)}%</p>
+              {review.salaryPesewas !== null && (
+                <p>
+                  Salary allocation ·{" "}
+                  {Object.keys(review.shares).length
+                    ? assigned
+                        .map((b) => b.name + " " + decimalText(review.shares[b.id]) + "%")
+                        .join(", ")
+                    : "Equal shares"}
+                </p>
+              )}
+              {review.reason && <p>{review.reason}</p>}
+            </div>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Go back</AlertDialogCancel>
+            <Button
+              type="button"
+              disabled={pending}
+              onClick={() => workerForm.current?.requestSubmit()}
+            >
+              Confirm and save
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <div className="flex flex-wrap gap-3">
         <Button type="submit" disabled={pending || (!editing && !branches.length)}>
           {uploadingPhoto

@@ -5,6 +5,8 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { getReplacementServices } from "@/server/services/catalogue";
 import { getTransaction } from "@/server/services/transactions";
+import { formatPesewas } from "../../dashboard/sales-report";
+import { decimalText } from "../../workers/compensation";
 import { CorrectionForm } from "../correction-form";
 import {
   historyFilters,
@@ -28,6 +30,12 @@ async function Details({ params, searchParams }: Props) {
     ["Recorded by", sale.recorder ?? "Super Admin"],
     ["Service time (Ghana)", serviceDate(sale.serviceTime)],
   ];
+  if (sale.commission) {
+    details.push([
+      "Gross commission",
+      decimalText(sale.commission.rateBps) + "% · " + formatPesewas(sale.commission.amountPesewas),
+    ]);
+  }
   const services = sale.canReplace ? await getReplacementServices(sale.branchId) : undefined;
   const original = new Set(sale.items.map((item) => item.serviceId));
   return (

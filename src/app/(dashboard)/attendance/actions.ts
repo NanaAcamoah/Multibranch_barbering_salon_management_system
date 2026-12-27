@@ -17,6 +17,7 @@ export async function clockIn(latitude: number, longitude: number): Promise<Atte
   if (error) return { error };
   revalidatePath("/attendance");
   revalidatePath("/dashboard");
+  revalidatePath("/earnings");
   return { success: "Your arrival was recorded." };
 }
 
@@ -87,5 +88,6 @@ export async function reviewCorrection(
   revalidatePath("/attendance");
   revalidatePath("/dashboard");
   revalidatePath("/performance");
+  if (!departureRequestId && decision === "APPROVED") revalidatePath("/earnings");
   return {};
 }

@@ -9,6 +9,8 @@ import { getWorker } from "@/server/services/workers";
 import { WorkerAvatar } from "../worker-avatar";
 import { WorkerAccessCode } from "../worker-access-code";
 import { formatWorkerId } from "../worker-id";
+import { PeriodEarnings } from "../period-earnings";
+import { payLabel, decimalText } from "../compensation";
 import { isWorkerRole, workerRoleLabels } from "../worker-roles";
 
 async function WorkerDetails({ params, searchParams }: PageProps<"/workers/[workerId]">) {
@@ -66,6 +68,34 @@ async function WorkerDetails({ params, searchParams }: PageProps<"/workers/[work
           <dd className="font-medium capitalize">
             {worker.status === "PENDING" ? "Awaiting sign-in setup" : worker.status.toLowerCase()}
           </dd>
+        </div>
+        <div className="sm:col-span-2">
+          <dt className="text-muted-foreground">Compensation</dt>
+          {worker.compensation.current ? (
+            <dd className="font-medium">
+              {payLabel(worker.compensation.current)} · From{" "}
+              {worker.compensation.current.effectiveDate} ·{" "}
+              {decimalText(worker.compensation.current.recoveryBps)}% maximum recovery
+            </dd>
+          ) : null}
+          {worker.compensation.scheduled ? (
+            <dd>
+              Scheduled for {worker.compensation.scheduled.effectiveDate} ·{" "}
+              {payLabel(worker.compensation.scheduled)}
+            </dd>
+          ) : null}
+          {worker.status === "INACTIVE" ? (
+            <dd>Inactive</dd>
+          ) : !worker.compensation.current && !worker.compensation.scheduled ? (
+            <dd>
+              <Link
+                className="text-primary underline"
+                href={"/workers/" + worker.id + "/edit#compensation"}
+              >
+                Setup required
+              </Link>
+            </dd>
+          ) : null}
         </div>
         <div>
           <dt className="text-muted-foreground">Guarantor name</dt>
@@ -127,6 +157,15 @@ async function WorkerDetails({ params, searchParams }: PageProps<"/workers/[work
           </dd>
         </div>
       </dl>
+      <Suspense fallback={null}>
+        <PeriodEarnings workerId={worker.id} />
+      </Suspense>
+      <Button variant="outline" asChild className="min-h-11">
+        <Link href={"/payroll?view=periods&worker=" + worker.id}>View payroll history</Link>
+      </Button>
+      <Button variant="outline" asChild className="min-h-11">
+        <Link href={"/payroll?view=payments&worker=" + worker.id}>View payments</Link>
+      </Button>
       {worker.status === "ACTIVE" && (
         <Button asChild variant="outline" className="min-h-11">
           <Link href={"/deductions?new=1&worker=" + workerId}>Add deduction</Link>

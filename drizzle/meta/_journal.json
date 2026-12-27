@@ -183,6 +183,48 @@
       "when": 1798164125277,
       "tag": "0025_service_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798246898305,
+      "tag": "0026_staff_compensation",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798279234607,
+      "tag": "0027_payroll_balances",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798295342165,
+      "tag": "0028_payroll_periods",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798297086026,
+      "tag": "0029_payroll_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798299323207,
+      "tag": "0030_payroll_bonuses_advances",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798301147958,
+      "tag": "0031_payroll_notifications_payslips",
+      "breakpoints": true
     }
   ]
 }

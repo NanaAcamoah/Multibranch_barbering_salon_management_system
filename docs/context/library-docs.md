@@ -41,6 +41,10 @@
 - The `pusher-js` client posts to `/api/pusher/auth` for [private channel authorization](https://pusher.com/docs/channels/server_api/authorizing-users/). The server uses `pusher` to publish empty change signals after commit. Reads always recheck authorization.
 - Visible tabs refresh every 15 seconds while unconfigured, disconnected or missing a subscription, and every five minutes when subscribed. Do not enable paid upgrades.
 
+## Payroll exports
+
+The owner approved `pdf-lib` and `exceljs` for Phase 9. Load both on the server in the payroll export handler after authorization. Use the local logo and the same approval data for print and PDF. The standard PDF font has limited character coverage. When a substitution is flagged, print the browser payslip to retain the original spelling. Supply spreadsheet text as strings and totals as calculated values. Store amounts above Excel's 15 significant digits as exact text.
+
 ## Geoapify
 
 - Create a project in [Geoapify MyProjects](https://myprojects.geoapify.com/) and copy its key from **API Keys**. Set `GEOAPIFY_API_KEY` as a server-only environment variable. For Vercel, select Preview for test deployments and Production for the live site, then redeploy. Keep the key out of Git.

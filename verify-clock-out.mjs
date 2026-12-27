@@ -53,6 +53,7 @@ try {
     "users",
     "barber_profiles",
     "barber_deductions",
+    "payroll_notifications",
     "attendance",
     "audit_logs",
     "branch_memberships",

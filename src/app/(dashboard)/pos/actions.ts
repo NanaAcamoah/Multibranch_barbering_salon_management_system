@@ -10,6 +10,7 @@ export async function submitSale(input: SaleInput) {
     revalidatePath("/transactions");
     revalidatePath("/dashboard");
     revalidatePath("/performance");
+    revalidatePath("/earnings");
   }
   return result;
 }

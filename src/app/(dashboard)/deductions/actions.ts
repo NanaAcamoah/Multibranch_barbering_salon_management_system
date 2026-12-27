@@ -58,6 +58,8 @@ export async function saveDeduction(
   );
   if ("error" in result) return result;
   revalidatePath("/deductions");
+  revalidatePath("/dashboard");
+  revalidatePath("/earnings");
   if (action.kind !== "create") revalidatePath("/attendance");
   const saved = action.kind === "create" ? "1" : action.kind;
   redirect("/deductions?saved=" + saved + "&worker=" + result.workerId);

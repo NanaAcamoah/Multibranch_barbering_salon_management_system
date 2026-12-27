@@ -57,6 +57,30 @@ The Super Admin’s **Live Cameras** sidebar link opens `/cameras` with a matchi
 
 Record the reason an existing primitive cannot satisfy a requirement before introducing a custom replacement. No exceptions recorded.
 
+## Payroll
+
+Phase 9 adds `PayrollBell` to the header. A Sheet shows the active account's paginated history, unread count, record links and individual or bulk read controls. Staff open **My Earnings → My payslips**. The owner opens saved approvals under **Payroll → Payroll periods**. Both use `Payslip` with a print action and private PDF download. **Payroll → Exports** lets the owner select a month for a PDF summary or an Excel workbook with Earnings, Commissions, Payments and Outstanding sheets.
+
+Phase 8 adds **Bonuses** at `/payroll?view=bonuses` and **Advances** at `/payroll?view=advances` for the Super Admin. `PayrollEntryForm` reuses Choice, PayInput, Input, Label, Textarea, Button and AlertDialog. Review the worker, amount, date and reason or repayment schedule before saving. `EntryHistory` lists dated bonuses and shows principal, approved repayments and outstanding balances with expandable repayment history. The Staff profile and each worker's own earnings preview reuse this history. The owner dashboard separates repaid and outstanding advances.
+
+Phase 7 adds **Payments** at `/payroll?view=payments`, linked from payroll periods and Staff profiles. The Super Admin reviews full, partial or bulk amounts in an AlertDialog before recording an external payment. History shows allocations, disputes, corrections and reversals. **My payments** in My Earnings lets staff mark their own payments received or disputed. `PaymentForm` reuses Choice, Input, Label, Textarea and Button. Payroll periods show paid and outstanding amounts with separate overdue and dispute flags.
+
+Phase 6 adds **Payroll periods** at `/payroll?view=periods`, beside Staff compensation and Payroll settings. The owner can filter by staff, branch, payday range, agreement and status. Each result shows the full worker payday across branches. Expand a result to review salary days, sales, deductions and previous approvals. `ApprovalButton` uses AlertDialog for confirmation. `PayrollTotals` appears on the owner Dashboard and above the paginated list. **View payroll history** opens the list for one staff profile.
+
+Phase 5 adds **My Earnings** at `/earnings` to staff navigation, the breadcrumb and the Dashboard preview. The Super Admin uses Payroll and Staff profiles. The page reuses `PeriodFilter`, `formatPesewas`, `reportDate` and `EarningsSummary`. The date range covers all branches. Earnings by work date, deductions by effective date and recoveries by payday appear above the separate overall balance. Commission and deduction activity uses 20 rows per page. Missing terms and invalid ranges have explicit messages. No new UI dependency was added.
+
+Phase 4 extends `PeriodEarnings` with **Earnings preview** on the worker Dashboard and owner's Staff profile. The summary shows estimated net, estimated deductions and remaining debt across all branches from the first agreement. Each period retains its gross figures and adds estimated deductions and net earnings. Existing balances appear under **Opening balances included**. Only the owner can use **Add opening balance**. `OpeningBalanceForm` in `workers/payroll-form.tsx` reuses the compensation choice and amount controls, date input, reason and review dialog.
+
+The owner confirmed browser checks for payroll Phases 1–7.
+
+Phase 3 adds **Gross earnings** on each compensated worker's Dashboard and their owner-only Staff profile. The shared `PeriodEarnings` server component displays full salary, earnings so far, gross due and payday for each schedule across all branches. **Previous pay periods** expands to show the preceding period for each component. Only the owner sees **Salary by branch**, including unallocated accrual. Workers with no effective terms have no preview.
+
+In Phase 2, **Transactions** shows the applied rate and commission on eligible approved sales to the provider and Super Admin. Open a sale to see **Gross commission**. **My performance** shows the selected period's gross commission before deductions and a branch column when any sale has a rate. A configured 0% shows GHS 0.00. A dash in the branch column means no qualifying sales. The shared StatCard and Table keep the same operational metrics for other views.
+
+The [payroll specification](payroll.md) adds a Compensation section to Staff, an owner-only Payroll area, private My Earnings, dashboard summaries, a notification bell and payslips.
+
+Phase 1 uses `CompensationFields` and `PayrollForm` under `src/app/(dashboard)/workers/`. The Super Admin can configure optional compensation on enrollment or edit, see current and scheduled terms on staff profiles and open **Payroll** at `/payroll`. Search staff by name or ID, select eligible providers and review individual or bulk rate changes. **Payroll settings** prefills new agreements. The dashboard and Payroll flag missing setup. Existing Select, Label, Input, Textarea, Button and AlertDialog controls handle schedules, exact amounts and confirmation. No new primitives or packages were installed.
+
 ## Maintenance
 
 - Formatting the metadata for migration 0022 left the deduction controls and history unchanged.

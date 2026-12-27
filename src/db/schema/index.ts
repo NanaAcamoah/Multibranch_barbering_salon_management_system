@@ -465,3 +465,359 @@ export const barberDeductions = pgTable(
     ),
   ],
 );
+
+const payColumns = () => ({
+  version: uuid("version").primaryKey().defaultRandom(),
+  commissionBps: integer("commission_bps"),
+  commissionFrequency: text("commission_frequency", {
+    enum: ["DAILY", "WEEKLY", "MONTHLY"],
+  }).notNull(),
+  salaryFrequency: text("salary_frequency", { enum: ["DAILY", "WEEKLY", "MONTHLY"] }).notNull(),
+  weeklyPayday: integer("weekly_payday").notNull(),
+  monthlyPayday: integer("monthly_payday").notNull(),
+  recoveryBps: integer("recovery_bps").notNull(),
+  recordedBy: uuid("recorded_by")
+    .notNull()
+    .references(() => users.id),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+const validSchedule = sql`commission_bps between 0 and 10000 and recovery_bps between 0 and 10000
+  and weekly_payday between 1 and 7 and monthly_payday between 0 and 31
+  and commission_frequency in ('DAILY','WEEKLY','MONTHLY') and salary_frequency in ('DAILY','WEEKLY','MONTHLY')`;
+
+export const payrollDefaults = pgTable(
+  "payroll_defaults",
+  {
+    ...payColumns(),
+    singleton: boolean("singleton").notNull().default(true).unique(),
+  },
+  (t) => [check("payroll_defaults_valid", sql`${t.singleton} and ${validSchedule}`)],
+);
+
+export const compensationAgreements = pgTable(
+  "compensation_agreements",
+  {
+    ...payColumns(),
+    workerId: uuid("worker_id")
+      .notNull()
+      .references(() => workerProfiles.userId),
+    salaryPesewas: bigint("salary_pesewas", { mode: "number" }),
+    effectiveAt: timestamp("effective_at", { withTimezone: true }).notNull(),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    reason: text("reason"),
+  },
+  (t) => [
+    check("compensation_valid_schedule", validSchedule),
+    check(
+      "compensation_valid_terms",
+      sql`(${t.salaryPesewas} is not null or ${t.commissionBps} is not null)
+   and (${t.salaryPesewas} is null or ${t.salaryPesewas} between 1 and 9007199254740991)
+   and (${t.reason} is null or length(btrim(${t.reason})) between 1 and 500)`,
+    ),
+    uniqueIndex("compensation_worker_effective_idx")
+      .on(t.workerId, t.effectiveAt)
+      .where(sql`${t.cancelledAt} is null`),
+  ],
+);
+
+export const salaryShares = pgTable(
+  "salary_shares",
+  {
+    agreementId: uuid("agreement_id")
+      .notNull()
+      .references(() => compensationAgreements.version),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    shareBps: integer("share_bps").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.agreementId, t.branchId] }),
+    check("salary_share_valid", sql`${t.shareBps} between 0 and 10000`),
+  ],
+);
+
+export const payrollOpeningBalances = pgTable(
+  "payroll_opening_balances",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workerId: uuid("worker_id")
+      .notNull()
+      .references(() => workerProfiles.userId),
+    agreementId: uuid("agreement_id")
+      .notNull()
+      .references(() => compensationAgreements.version),
+    kind: text("kind", {
+      enum: ["SALARY", "COMMISSION", "PRIOR", "OVERPAYMENT", "ADVANCE"],
+    }).notNull(),
+    through: date("through").notNull(),
+    amount: bigint("amount_pesewas", { mode: "number" }).notNull(),
+    reason: text("reason").notNull(),
+    recordedBy: uuid("recorded_by")
+      .notNull()
+      .references(() => users.id),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("payroll_opening_worker_kind_idx").on(t.workerId, t.kind),
+    check(
+      "payroll_opening_valid",
+      sql`${t.kind} in ('SALARY','COMMISSION','PRIOR','OVERPAYMENT','ADVANCE')
+      and ${t.amount} between 1 and 9007199254740991 and length(btrim(${t.reason})) between 1 and 500`,
+    ),
+  ],
+);
+
+// One calendar closure per worker and component, independent of approval.
+export const payrollPeriods = pgTable(
+  "payroll_periods",
+  {
+    workerId: uuid("worker_id")
+      .notNull()
+      .references(() => workerProfiles.userId),
+    period: text("period").notNull(),
+    start: date("start_date").notNull(),
+    last: date("last_date").notNull(),
+    payday: date("payday").notNull(),
+    closedAt: timestamp("closed_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workerId, t.period] }),
+    check("payroll_period_dates", sql`${t.start} <= ${t.last} and ${t.last} <= ${t.payday}`),
+  ],
+);
+
+export type PayrollStatement = {
+  adjustments?: { approvalId: string; payday: string; amount: string }[];
+  recoveryBps: number;
+  earnings: {
+    key: string;
+    component: "Commission" | "Salary" | "Bonus";
+    start: string;
+    last: string;
+    gross: string;
+    opening: boolean;
+    sources: { id: string; date: string; amount: string; agreement: string; label: string }[];
+  }[];
+  recoveries: {
+    key: string;
+    sourceId: string;
+    chargeId: string;
+    advanceId?: string;
+    opening: boolean;
+    amount: string;
+    date: string;
+    reason: string;
+  }[];
+};
+
+export const payrollNotifications = pgTable(
+  "payroll_notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    recipientId: uuid("recipient_id")
+      .notNull()
+      .references(() => users.id),
+    event: text("event").notNull(),
+    message: text("message").notNull(),
+    href: text("href").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("payroll_notification_event_idx").on(t.recipientId, t.event),
+    index("payroll_notification_history_idx").on(t.recipientId, t.createdAt),
+  ],
+);
+
+// Each revision is the full reviewed entitlement for a payday. Never sum revisions.
+export const payrollApprovals = pgTable(
+  "payroll_approvals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workerId: uuid("worker_id")
+      .notNull()
+      .references(() => workerProfiles.userId),
+    payday: date("payday").notNull(),
+    revision: integer("revision").notNull(),
+    early: boolean("early").notNull(),
+    gross: bigint("gross_pesewas", { mode: "bigint" }).notNull(),
+    recovered: bigint("recovered_pesewas", { mode: "bigint" }).notNull(),
+    statement: jsonb("statement").$type<PayrollStatement>().notNull(),
+    identity: jsonb("identity").$type<{ name: string; staffId: string }>(),
+    approvedBy: uuid("approved_by")
+      .notNull()
+      .references(() => users.id),
+    approvedAt: timestamp("approved_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("payroll_approval_revision_idx").on(t.workerId, t.payday, t.revision),
+    check(
+      "payroll_approval_valid",
+      sql`${t.revision} > 0 and ${t.recovered} between 0 and ${t.gross}`,
+    ),
+  ],
+);
+
+export const payrollPayments = pgTable(
+  "payroll_payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workerId: uuid("worker_id")
+      .notNull()
+      .references(() => workerProfiles.userId),
+    submissionId: uuid("submission_id").notNull(),
+    requestVersion: text("request_version").notNull(),
+    amount: bigint("amount_pesewas", { mode: "bigint" }).notNull(),
+    method: text("method", { enum: ["CASH", "MOBILE_MONEY", "BANK_TRANSFER"] }).notNull(),
+    date: date("payment_date").notNull(),
+    reference: text("reference"),
+    notes: text("notes"),
+    replacesId: uuid("replaces_id").references((): AnyPgColumn => payrollPayments.id),
+    recordedBy: uuid("recorded_by")
+      .notNull()
+      .references(() => users.id),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("payment_submission_worker_idx").on(t.submissionId, t.workerId),
+    uniqueIndex("payment_replacement_idx").on(t.replacesId),
+    check(
+      "payment_valid",
+      sql`${t.amount} > 0 and ${t.method} in ('CASH','MOBILE_MONEY','BANK_TRANSFER') and length(coalesce(${t.reference},'')) <= 150 and length(coalesce(${t.notes},'')) <= 500`,
+    ),
+  ],
+);
+
+export const paymentAllocations = pgTable(
+  "payment_allocations",
+  {
+    paymentId: uuid("payment_id")
+      .notNull()
+      .references(() => payrollPayments.id),
+    approvalId: uuid("approval_id")
+      .notNull()
+      .references(() => payrollApprovals.id),
+    amount: bigint("amount_pesewas", { mode: "bigint" }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.paymentId, t.approvalId] }),
+    check("payment_allocation_positive", sql`${t.amount}>0`),
+  ],
+);
+
+// Each payment retains the original entry, the staff response and the owner's decision.
+export const paymentEvents = pgTable(
+  "payment_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    paymentId: uuid("payment_id")
+      .notNull()
+      .references(() => payrollPayments.id),
+    kind: text("kind", {
+      enum: ["RECEIVED", "DISPUTED", "CONFIRMED", "VOIDED", "REPLACED"],
+    }).notNull(),
+    reason: text("reason"),
+    actorId: uuid("actor_id")
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("payment_event_kind_idx").on(t.paymentId, t.kind),
+    uniqueIndex("payment_response_idx")
+      .on(t.paymentId)
+      .where(sql`${t.kind} in ('RECEIVED','DISPUTED')`),
+    uniqueIndex("payment_reversal_idx")
+      .on(t.paymentId)
+      .where(sql`${t.kind} in ('VOIDED','REPLACED')`),
+    check(
+      "payment_event_valid",
+      sql`${t.kind} in ('RECEIVED','DISPUTED','CONFIRMED','VOIDED','REPLACED') and (${t.kind}='RECEIVED' or length(btrim(coalesce(${t.reason},''))) between 1 and 500)`,
+    ),
+  ],
+);
+
+const payrollEntryColumns = () => ({
+  id: uuid("id").primaryKey(),
+  workerId: uuid("worker_id")
+    .notNull()
+    .references(() => workerProfiles.userId),
+  date: date("entry_date").notNull(),
+  amount: bigint("amount_pesewas", { mode: "number" }).notNull(),
+  recordedBy: uuid("recorded_by")
+    .notNull()
+    .references(() => users.id),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const payrollBonuses = pgTable(
+  "payroll_bonuses",
+  {
+    ...payrollEntryColumns(),
+    reason: text("reason").notNull(),
+  },
+  (t) => [
+    index("payroll_bonus_worker_date_idx").on(t.workerId, t.date),
+    check(
+      "payroll_bonus_valid",
+      sql`${t.amount} between 1 and 9007199254740991 and length(btrim(${t.reason})) between 1 and 500`,
+    ),
+  ],
+);
+
+export const payrollAdvances = pgTable(
+  "payroll_advances",
+  {
+    ...payrollEntryColumns(),
+    start: date("repayment_start").notNull(),
+    frequency: text("frequency", { enum: ["DAILY", "WEEKLY", "MONTHLY"] }).notNull(),
+    plan: text("plan", { enum: ["FULL", "EQUAL", "CUSTOM"] }).notNull(),
+    instalments: integer("instalments"),
+    custom: bigint("custom_pesewas", { mode: "number" }),
+  },
+  (t) => [
+    index("payroll_advance_worker_date_idx").on(t.workerId, t.date),
+    check(
+      "payroll_advance_valid",
+      sql`${t.amount} between 1 and 9007199254740991 and ${t.start} >= ${t.date}
+    and ${t.frequency} in ('DAILY','WEEKLY','MONTHLY') and (
+      (${t.plan}='FULL' and ${t.instalments} is null and ${t.custom} is null)
+      or (${t.plan}='EQUAL' and ${t.custom} is null and ${t.instalments} is not null and ${t.instalments} between 2 and ${t.amount})
+      or (${t.plan}='CUSTOM' and ${t.instalments} is null and ${t.custom} is not null and ${t.custom} between 1 and ${t.amount}))`,
+    ),
+  ],
+);
+
+// Signed entries preserve the original source across voids and replacements.
+export const payrollRecoveries = pgTable(
+  "payroll_recoveries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workerId: uuid("worker_id")
+      .notNull()
+      .references(() => workerProfiles.userId),
+    period: text("period").notNull(),
+    payday: date("payday").notNull(),
+    sourceId: uuid("source_id").notNull(),
+    deductionId: uuid("deduction_id").references(() => barberDeductions.id),
+    openingId: uuid("opening_id").references(() => payrollOpeningBalances.id),
+    advanceId: uuid("advance_id").references(() => payrollAdvances.id),
+    amount: bigint("amount_pesewas", { mode: "bigint" }).notNull(),
+    recordedBy: uuid("recorded_by")
+      .notNull()
+      .references(() => users.id),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("payroll_recovery_period_source_idx").on(t.workerId, t.period, t.sourceId),
+    check(
+      "payroll_recovery_valid",
+      sql`${t.amount} <> 0 and length(btrim(${t.period})) > 0
+      and num_nonnulls(${t.deductionId},${t.openingId},${t.advanceId}) = 1
+      and (${t.deductionId} is not null or ${t.sourceId} = coalesce(${t.openingId},${t.advanceId}))`,
+    ),
+  ],
+);

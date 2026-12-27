@@ -18,6 +18,7 @@ import {
   attendance,
   auditLogs,
   barberDeductions,
+  payrollNotifications,
   branchMemberships,
   branches,
   users,
@@ -64,6 +65,12 @@ async function recordLateness(tx: Transaction, arrival: Arrival, actorId: string
     .insert(barberDeductions)
     .values(values)
     .returning({ id: barberDeductions.id });
+  await tx.insert(payrollNotifications).values({
+    recipientId: worker.id,
+    event: "deduction:" + deduction.id,
+    message: "Late arrival deduction for " + arrival.day + ".",
+    href: "/deductions",
+  });
   await tx.insert(auditLogs).values({
     actorId,
     entityType: "BARBER_DEDUCTION",

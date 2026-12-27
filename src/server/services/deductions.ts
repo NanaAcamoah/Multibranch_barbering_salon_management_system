@@ -1,7 +1,13 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { auditLogs, barberDeductions as deductions, users, workerProfiles } from "@/db/schema";
+import {
+  auditLogs,
+  barberDeductions as deductions,
+  payrollNotifications,
+  users,
+  workerProfiles,
+} from "@/db/schema";
 import { requireActiveUser, requireSuperAdmin } from "@/server/auth/require-active-user";
 import { notifyChange } from "./realtime";
 import { startOfDay } from "./transactions";
@@ -193,7 +199,15 @@ export async function changeDeduction(change: Change) {
             replacementId: change.kind === "correct" ? change.id : undefined,
           },
         });
-        if (change.kind === "void") return { workerId };
+        if (change.kind === "void") {
+          await tx.insert(payrollNotifications).values({
+            recipientId: workerId,
+            event: "void:" + original.id,
+            message: "A deduction for " + effectiveDate + " was voided.",
+            href: "/deductions",
+          });
+          return { workerId };
+        }
       }
       const [worker] = await tx
         .select({ id: users.id })
@@ -214,6 +228,15 @@ export async function changeDeduction(change: Change) {
         replacesId: change.kind === "correct" ? change.originalId : null,
       };
       await tx.insert(deductions).values({ id: change.id, ...values });
+      await tx.insert(payrollNotifications).values({
+        recipientId: worker.id,
+        event: "deduction:" + change.id,
+        message:
+          (change.kind === "correct" ? "Deduction corrected for " : "Deduction recorded for ") +
+          effectiveDate +
+          ".",
+        href: "/deductions",
+      });
       await tx.insert(auditLogs).values({
         ...audit,
         entityId: change.id,

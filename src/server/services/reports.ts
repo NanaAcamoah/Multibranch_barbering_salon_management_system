@@ -16,6 +16,7 @@ import { worksAsBarber } from "./barbers";
 import { getBranchContext } from "./branches";
 import { openAttendance, requirePosOperator } from "./pos";
 import { startOfDay } from "./transactions";
+import { listCommissions } from "./payroll";
 
 export type ReportFilters = {
   view?: string | string[];
@@ -43,7 +44,7 @@ const dayMs = 86400000;
 const dateKey = (value: Date) => value.toISOString().slice(0, 10);
 const monday = (date: Date) => new Date(date.getTime() - ((date.getUTCDay() + 6) % 7) * dayMs);
 
-function reportRange(filters: ReportFilters, now: Date, owner = false) {
+export function reportRange(filters: ReportFilters, now: Date, owner = false) {
   // Ghana uses UTC year-round. Include the entire final day, up to the next midnight.
   const today = new Date(now);
   today.setUTCHours(0, 0, 0, 0);
@@ -491,7 +492,7 @@ export async function getMyPerformance(filters: ReportFilters = {}) {
   );
   const day = sql<string>`to_char(${sales.serviceTime} at time zone 'Africa/Accra','YYYY-MM-DD')`;
   const quantity = sql<number>`sum(${lines.quantity})`.mapWith(Number);
-  const { rows, popular, shifts } = await db.transaction(
+  const { rows, popular, shifts, commissions } = await db.transaction(
     async (tx) => {
       const rows = await tx
         .select({ ...metrics, day, branchId: branches.id, branch: branches.name })
@@ -534,7 +535,11 @@ export async function getMyPerformance(filters: ReportFilters = {}) {
         )
         .groupBy(branches.id, branches.name)
         .orderBy(asc(branches.name));
-      return { rows, popular, shifts };
+      const commissions = await listCommissions(
+        { workerId: account.id, start: range.start, end: range.end },
+        tx,
+      );
+      return { rows, popular, shifts, commissions };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
@@ -571,5 +576,14 @@ export async function getMyPerformance(filters: ReportFilters = {}) {
     daily.set(row.day, dayTotals);
     weekly.set(week, weekTotals);
   }
-  return { range, totals, minutes, popular, locations: [...locations.values()], daily, weekly };
+  return {
+    range,
+    totals,
+    minutes,
+    popular,
+    locations: [...locations.values()],
+    daily,
+    weekly,
+    commissions,
+  };
 }

@@ -3,12 +3,17 @@ import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { listBranches } from "@/server/services/branches";
 import { getWorker } from "@/server/services/workers";
+import { getPayrollSettings } from "@/server/services/payroll";
 import { WorkerBranchesForm, WorkerForm } from "../../worker-form";
 import { isWorkerRole } from "../../worker-roles";
 
 async function EditWorkerContent({ params }: PageProps<"/workers/[workerId]/edit">) {
   const { workerId } = await params;
-  const [worker, branches] = await Promise.all([getWorker(workerId), listBranches()]);
+  const [worker, branches, payroll] = await Promise.all([
+    getWorker(workerId),
+    listBranches(),
+    getPayrollSettings(),
+  ]);
   if (!worker || !isWorkerRole(worker.role)) notFound();
 
   const currentIds = [...worker.branchIds].sort();
@@ -16,6 +21,14 @@ async function EditWorkerContent({ params }: PageProps<"/workers/[workerId]/edit
     <div className="max-w-2xl space-y-6">
       <PageHeader title="Edit staff member" />
       <WorkerForm
+        key={
+          worker.compensation.scheduled?.version ?? worker.compensation.current?.version ?? "new"
+        }
+        payroll={{
+          ...payroll,
+          saved: worker.compensation.scheduled ?? worker.compensation.current,
+        }}
+        branches={branches.filter((b) => currentIds.includes(b.id))}
         id={worker.id}
         initial={{
           fullName: worker.fullName,

@@ -47,9 +47,13 @@ function AppBreadcrumbs() {
                   ? "POS"
                   : pathname === "/deductions"
                     ? "Deductions"
-                    : pathname === "/cameras"
-                      ? "Live Cameras"
-                      : "Branches";
+                    : pathname === "/payroll"
+                      ? "Payroll"
+                      : pathname === "/earnings"
+                        ? "My Earnings"
+                        : pathname === "/cameras"
+                          ? "Live Cameras"
+                          : "Branches";
   const detail = pathname.startsWith(`${sectionHref}/`);
   const detailLabel = transactions
     ? "Transaction details"
@@ -109,6 +113,7 @@ export function AppHeader({
   canSwitch,
   roleLabel,
   accountMenu,
+  notifications,
 }: {
   branches: { id: string; name: string; code: string; status: "ACTIVE" | "INACTIVE" }[];
   selectedBranch?: string;
@@ -116,6 +121,7 @@ export function AppHeader({
   canSwitch: boolean;
   roleLabel: string;
   accountMenu: ReactNode;
+  notifications: ReactNode;
 }) {
   const { isMobile, open, openMobile } = useSidebar();
   const pathname = usePathname();
@@ -161,6 +167,7 @@ export function AppHeader({
         </div>
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <span className="text-muted-foreground hidden text-sm sm:inline">{roleLabel}</span>
+          {notifications}
           <ThemeToggle />
           {accountMenu}
         </div>

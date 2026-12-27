@@ -12,6 +12,7 @@ A centralized, full-stack web application for a single barbering business operat
 - Provide secure authentication and role-based and branch-based authorization.
 - Support enrollment of workers, including barbers, by the Super Admin.
 - Allow the Super Admin to record a monetary deduction for an individual worker with a required reason and an audit trail, and allow workers to view their own deductions.
+- Let the Super Admin configure compensation per worker and let staff verify their own earnings, deductions, payslips and recorded payments.
 - Record itemized POS sales using catalogue prices for the active branch.
 - Automatically calculate haircut volumes and gross revenue by barber, branch and reporting period.
 - Track operational expenses and operational profit or loss.
@@ -24,9 +25,13 @@ A centralized, full-stack web application for a single barbering business operat
 
 Project setup and GitHub repository, authentication, authorization, branch creation and switching, worker and barber enrollment by the Super Admin, barber profiles and multi-branch assignments, POS sales, service management and attendance, daily and weekly aggregation, monthly and custom-period reporting, revenue, expenses, staff deduction records, operational profit, dashboards and audit logging.
 
+### Approved extension
+
+[Staff compensation and payroll](payroll.md) covers salaries, commissions, hybrid pay, deductions, bonuses, advances, payment records, private earnings, in-app notifications and owner reporting. The [implementation plan](../../plan/feature-payroll-1.md) tracks delivery separately from the original MVP.
+
 ### Out of scope
 
-Multiple independent businesses, barber compensation and payroll, commissions, customer management, appointments, inventory, payment methods, payment processing, outstanding balances, loyalty programs and full accounting or tax management.
+Multiple independent businesses, customer management, appointments, inventory, customer payment methods, payment processing, customer outstanding balances, loyalty programs, automatic staff transfers, statutory payroll calculations and full accounting or tax management.
 
 ## 4. Roles and permissions
 
@@ -49,6 +54,11 @@ Multiple independent businesses, barber compensation and payroll, commissions, c
 | Record manual deductions                   | Yes           | No                                   | No                  | No                      |
 | View manual deductions                     | All           | Own                                  | Own                 | Own                     |
 | View automatic lateness deductions         | All           | Own                                  | Own                 | Own                     |
+| Configure and administer payroll           | All           | No                                   | No                  | No                      |
+| View earnings and payments                 | All           | Own                                  | Own                 | Own                     |
+| Acknowledge or dispute payments            | No            | Own                                  | Own                 | Own                     |
+| Resolve payment disputes                   | Yes           | No                                   | No                  | No                      |
+| View profit after payroll                  | All           | No                                   | No                  | No                      |
 | View branch financial reports              | All           | Assigned                             | No                  | No                      |
 | View consolidated reports                  | Yes           | No                                   | No                  | No                      |
 | Manage settings                            | Yes           | No                                   | No                  | No                      |
@@ -117,7 +127,7 @@ Gross revenue is the sum of approved, non-voided haircut amounts for the selecte
 
 Expenses belong to a selected active branch. Require a title of up to 100 characters and a positive GHS amount. The server assigns the Ghana business date at save time for all roles. Corrections keep the original expense date. Allow an optional description of up to 500 characters and an optional receipt reference. Suggest up to five distinct matching titles from valid expenses in the current branch and authorized date scope. Match without regard to case.
 
-The owner and assigned managers can correct and void expenses, including those from previous days. Cashiers can record and view today’s branch expenses and only correct entries they recorded today. Preserve original records and audit corrections and voids. Search titles and descriptions, including cancelled entries. The owner and managers can filter by date and see totals and counts across all matching pages, excluding voided and superseded records. Payroll calculations remain outside scope.
+The owner and assigned managers can correct and void expenses, including those from previous days. Cashiers can record and view today’s branch expenses and only correct entries they recorded today. Preserve original records and audit corrections and voids. Search titles and descriptions, including cancelled entries. The owner and managers can filter by date and see totals and counts across all matching pages, excluding voided and superseded records. Record staff payments in Payroll and warn about potential duplicates in Expenses.
 
 ### 5.11 Operational profit and loss
 
@@ -135,7 +145,7 @@ Use the confirmed arrival time, including the actual arrival time on an approved
 
 Only the Super Admin can record a manual deduction for an active barber, branch manager or cashier. Manual entries take effect on the current Ghana business date. Each record must include a positive monetary amount, a required nonblank reason, the effective date and the creation timestamp. Record the Super Admin for manual deductions and the source attendance record for automatic deductions. Preserve the original record and audit any correction or void.
 
-Workers can view their own deductions, including the amount, reason and effective date. Deduction records are in MVP scope. Payroll and commission calculations remain out of scope. Haircut counts, gross service revenue, operational expenses and profit or loss are calculated independently of deductions.
+Workers can view their own deductions, including the amount, reason and effective date. Deductions leave haircut counts, gross service revenue, operational expenses and operational profit unchanged. Payroll applies valid deductions once and tracks the amounts recovered separately.
 
 ### 5.13 Staff attendance
 
@@ -147,6 +157,12 @@ After a confirmed check-in, staff can clock out on the same Ghana business day w
 
 The Super Admin can review all branches, and managers can review their currently assigned branches. A manager’s own request requires a different reviewer. Review decisions are audited. Staff lateness deductions are in scope under section 5.12. Full shift scheduling and absence tracking are future enhancements.
 
+### 5.14 Staff compensation and payroll
+
+The earnings preview on the worker's Dashboard and the Super Admin's individual Staff profile separates salary and commission by schedule. It estimates net earnings, deductions and remaining debt. The owner can add opening balances. Approval and payment tracking are pending. Staff open **My Earnings** for their own current terms, salary accrual, commission by transaction and branch, deductions and recovery details across all branches.
+
+The Super Admin sets each worker's compensation and approves accrued earnings before recording payments. Workers see their own earnings and can acknowledge or dispute recorded payments. The [approved rules](payroll.md) define calculations, effective dates, historical adjustments and profit after payroll.
+
 ## 6. Dashboards and reporting
 
 | Role        | Dashboard                                                                                                                       |
@@ -157,6 +173,8 @@ The Super Admin can review all branches, and managers can review their currently
 | Cashier     | Assigned branch, active barbers, transaction entry and permitted daily operational summaries                                    |
 
 Reports: daily, weekly, monthly, yearly and custom-period haircut reports; barber and branch performance; revenue; expenses; operational profit/loss; workforce; audit history. Provide authorized filters, sorting and pagination. CSV, Excel and PDF exports are optional enhancements, not mandatory MVP requirements.
+
+Payroll adds an owner overview and a private My Earnings view for compensated staff. The owner can export payroll summaries and breakdowns. Staff can download their own payslips. These payroll exports are required independently of the optional operational report exports.
 
 ## 7. Audit logging and security
 
@@ -200,11 +218,11 @@ Responsive and accessible interfaces; efficient data retrieval and pagination; r
 
 ## 11. Future enhancements
 
-Payroll and commission management, customer profiles, appointments, inventory, payment integration, shift scheduling and attendance reporting enhancements, notifications, loyalty programs, receipts, automated summaries, PWA support and potentially multi-business support.
+Customer profiles, appointments, inventory, payment integration, shift scheduling and attendance reporting enhancements, external notifications, loyalty programs, receipts, automated summaries, PWA support and potentially multi-business support.
 
 ## 12. Decisions and assumptions to verify
 
-The confirmed [Phase 4 POS decisions](../../plan/feature-pos-1.md) cover catalogue pricing, attendance, operator permissions, automatic approval, corrections and live reporting. Deductions remain separate from expenses and profit. Payroll and commissions are outside scope.
+The confirmed [Phase 4 POS decisions](../../plan/feature-pos-1.md) cover catalogue pricing, attendance, operator permissions, automatic approval, corrections and live reporting. The [payroll extension](payroll.md) preserves the operational profit calculation and adds a separate owner-only result after payroll.
 
 Directly enrolled staff use their Staff ID and password. The Super Admin hands the worker a one-time code for first-time setup or password recovery.
 

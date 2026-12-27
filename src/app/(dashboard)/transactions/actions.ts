@@ -18,6 +18,7 @@ export async function submitCorrection(
     revalidatePath("/pos");
     revalidatePath("/dashboard");
     revalidatePath("/performance");
+    revalidatePath("/earnings");
   } else if (result.refresh) revalidatePath("/transactions/" + id);
   return result;
 }

@@ -2,6 +2,8 @@ import { UserButton } from "@clerk/nextjs";
 import { cookies } from "next/headers";
 import { type ReactNode, Suspense } from "react";
 import { AppHeader } from "@/components/layout/app-header";
+import { PayrollBell } from "@/components/layout/payroll-bell";
+import { listPayrollNotifications } from "@/server/services/payroll";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { LiveUpdates } from "@/components/layout/live-updates";
 import { SidebarProvider } from "@/components/ui/sidebar";
@@ -10,6 +12,10 @@ import { requireActiveUser } from "@/server/auth/require-active-user";
 import { getBranchContext } from "@/server/services/branches";
 import { liveChannels, liveConfigured } from "@/server/services/realtime";
 import { getWorkerPictureUrl } from "@/server/services/worker-pictures";
+
+async function Notifications() {
+  return <PayrollBell initial={await listPayrollNotifications()} />;
+}
 
 const roleLabels = {
   SUPER_ADMIN: "Super Admin",
@@ -47,6 +53,11 @@ async function DashboardShell({ children }: { children: ReactNode }) {
       </TooltipProvider>
       <div className="bg-background flex min-w-0 flex-1 flex-col">
         <AppHeader
+          notifications={
+            <Suspense fallback={<span className="size-11" />}>
+              <Notifications />
+            </Suspense>
+          }
           branches={options}
           selectedBranch={selected?.id}
           owner={owner}
