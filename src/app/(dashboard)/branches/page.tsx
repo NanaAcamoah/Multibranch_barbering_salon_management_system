@@ -84,11 +84,14 @@ async function BranchDirectory({ searchParams }: { searchParams: BranchSearchPar
                   const { id, name, code, status } = branch;
                   return (
                     <TableRow key={id}>
-                      <TableHead scope="row" className="wrap-anywhere whitespace-normal">
+                      <TableHead
+                        scope="row"
+                        className="wrap-anywhere whitespace-normal max-sm:min-w-32"
+                      >
                         {name}
                       </TableHead>
                       <TableCell className="wrap-anywhere whitespace-normal">{code}</TableCell>
-                      <TableCell className="wrap-anywhere whitespace-normal">
+                      <TableCell className="wrap-anywhere whitespace-normal max-sm:min-w-56">
                         <Suspense fallback="Looking up location…">
                           <BranchLocation branch={branch} />
                         </Suspense>

@@ -4,7 +4,7 @@
 
 **Approved extension:** [Staff compensation and payroll](payroll.md) now includes Phase 10 of the [payroll plan](../../plan/feature-payroll-1.md). These phase numbers are local to the payroll plan.
 
-**Pending verification:** Payroll comparisons and branch selection, deduction voids, the Staff sidebar link and Live Cameras placeholder await browser confirmation.
+**Pending verification:** The Super Admin overview and Workforce performance report, payroll comparisons and branch selection, deduction voids, the Staff sidebar link and Live Cameras placeholder await browser confirmation.
 
 ## Setup
 
@@ -37,6 +37,13 @@
 | Production release                                                               | Not started                                                                                               |
 
 ## Documentation updates
+
+- Moved **Sales overview** above **Business overview** on the Super Admin dashboard.
+
+- Added the Super Admin business overview, today’s attendance and links to five review queues. **Workforce performance** reports current assignments, attendance, services, revenue and commission by branch, role, staff member and period. Past assigned days without a check-in are informational. The report makes no attendance or payroll changes.
+- The temporary-table POS suite verified owner access, branch visits, approved time off and workforce totals. Commission matched GHS 15,000 across branches and GHS 9,000 at the selected branch. Rendered markup checks covered filters, pagination and all five review links. TypeScript, targeted lint, formatting and the production build passed. Mobile and desktop browser checks are pending.
+
+- Widened the Branch and Location columns below the `sm` breakpoint. The branch table scrolls horizontally and keeps the full address and map link. The user confirmed the mobile layout works.
 
 - Switched attendance to one clock-in per Ghana day. Confirmed arrivals store the next midnight as the end, including missed check-ins approved later. Existing attendance records are preserved. Manual departure and departure review are retired. My performance now shows days present, days late, leave, off days and active lateness deductions.
 - Temporary-table tests covered the midnight reset, location boundary, duplicate prevention, missed check-in reviews, lateness deductions and approved time off. Live update tests covered midnight refresh and POS cart retention. The user reported testing the clock-in-only update.

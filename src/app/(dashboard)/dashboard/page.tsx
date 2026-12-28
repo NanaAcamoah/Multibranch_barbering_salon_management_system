@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, ChartNoAxesCombined } from "lucide-react";
+import { ArrowLeft, ChartNoAxesCombined, Users } from "lucide-react";
 import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
@@ -11,6 +11,7 @@ import { BarberProfile } from "../barbers/barber-profile";
 import { PeriodEarnings } from "../workers/period-earnings";
 import { DashboardPayroll } from "../payroll/periods";
 import { DashboardSales } from "./sales-report";
+import { WorkforceOverview, WorkforceReport } from "./workforce-report";
 
 type Props = { searchParams: Promise<ReportFilters> };
 
@@ -35,7 +36,8 @@ async function OwnProfile() {
 async function DashboardContent({ searchParams }: Props) {
   const { role, selected, owner } = await getBranchContext();
   const filters = await searchParams;
-  const detailed = owner && filters.view === "performance";
+  const workforce = owner && filters.view === "workforce";
+  const detailed = workforce || (owner && filters.view === "performance");
   const params = new URLSearchParams();
   if (!detailed) params.set("view", "performance");
   if (typeof filters.period === "string" && filters.period !== "last-year") {
@@ -49,28 +51,52 @@ async function DashboardContent({ searchParams }: Props) {
   return (
     <div className="space-y-8">
       <PageHeader
-        title={detailed ? "Business performance" : owner ? "Super Admin dashboard" : "Dashboard"}
+        title={
+          workforce
+            ? "Workforce performance"
+            : detailed
+              ? "Business performance"
+              : owner
+                ? "Super Admin dashboard"
+                : "Dashboard"
+        }
         actions={
           owner && (
-            <Button
-              asChild
-              variant={detailed ? "outline" : "default"}
-              className="min-h-11 sm:min-h-9"
-            >
-              <Link prefetch={false} href={params.size ? "/dashboard?" + params : "/dashboard"}>
-                {detailed ? (
-                  <>
-                    <ArrowLeft aria-hidden="true" />
-                    Back to dashboard
-                  </>
-                ) : (
-                  <>
-                    <ChartNoAxesCombined aria-hidden="true" />
-                    Business performance
-                  </>
-                )}
-              </Link>
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                asChild
+                variant={detailed ? "outline" : "default"}
+                className="min-h-11 sm:min-h-9"
+              >
+                <Link prefetch={false} href={params.size ? "/dashboard?" + params : "/dashboard"}>
+                  {detailed ? (
+                    <>
+                      <ArrowLeft aria-hidden="true" />
+                      Back to dashboard
+                    </>
+                  ) : (
+                    <>
+                      <ChartNoAxesCombined aria-hidden="true" />
+                      Business performance
+                    </>
+                  )}
+                </Link>
+              </Button>
+              {!detailed && (
+                <Button asChild variant="outline" className="min-h-11 sm:min-h-9">
+                  <Link
+                    prefetch={false}
+                    href={
+                      "/dashboard?" +
+                      new URLSearchParams({ ...Object.fromEntries(params), view: "workforce" })
+                    }
+                  >
+                    <Users aria-hidden="true" />
+                    Workforce performance
+                  </Link>
+                </Button>
+              )}
+            </div>
           )
         }
       />
@@ -86,9 +112,18 @@ async function DashboardContent({ searchParams }: Props) {
           </p>
         }
       >
-        <DashboardSales searchParams={searchParams} />
+        {workforce ? (
+          <WorkforceReport filters={filters} />
+        ) : (
+          <DashboardSales searchParams={searchParams} />
+        )}
       </Suspense>
 
+      {owner && !detailed ? (
+        <Suspense fallback={<p role="status">Loading business overview…</p>}>
+          <WorkforceOverview />
+        </Suspense>
+      ) : null}
       {owner && !detailed && (
         <Suspense fallback={null}>
           <DashboardPayroll />

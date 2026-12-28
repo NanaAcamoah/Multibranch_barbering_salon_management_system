@@ -97,14 +97,19 @@ const workerDetailFields = {
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function listWorkers(role?: "MANAGER" | "CASHIER") {
+export async function listWorkers(role?: "MANAGER" | "CASHIER", pending = false) {
   await requireSuperAdmin();
   const { db } = await import("@/db");
   const workers = await db
     .select(workerFields)
     .from(workerProfiles)
     .innerJoin(users, eq(users.id, workerProfiles.userId))
-    .where(and(ne(users.status, "INACTIVE"), role ? eq(users.role, role) : undefined))
+    .where(
+      and(
+        pending ? eq(users.status, "PENDING") : ne(users.status, "INACTIVE"),
+        role ? eq(users.role, role) : undefined,
+      ),
+    )
     .orderBy(asc(workerProfiles.enrolledAt), asc(workerProfiles.userId));
   return Promise.all(
     workers.map(async ({ pictureKey, ...worker }) => ({
