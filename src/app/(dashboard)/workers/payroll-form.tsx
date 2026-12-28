@@ -17,12 +17,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { ChangeFields, Choice, PayInput, ScheduleFields } from "./compensation-fields";
 import {
   decimalText,
+  isLevel,
+  levelNames,
+  levelLabel,
   openingKinds,
   readOpeningBalance,
   readRateChange,
   readSettings,
   settingsLabel,
-  type PaySettings,
+  type PayrollDefaults,
 } from "./compensation";
 
 export function OpeningBalanceForm({
@@ -159,6 +162,7 @@ export type RateRow = {
   name: string;
   staffId: string;
   eligible: boolean;
+  manager: boolean;
   version: string;
   summary: string;
   scheduled: string | null;
@@ -171,13 +175,14 @@ export function PayrollForm({
   saveAction,
 }: {
   workers?: RateRow[];
-  settings: PaySettings & { version: string };
+  settings: PayrollDefaults & { version: string };
   today: string;
   saveAction: (data: FormData) => Promise<{ error: string }>;
 }) {
   const form = useRef<HTMLFormElement>(null);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
+  const [level, setLevel] = useState("choose");
   const [review, setReview] = useState<string[]>();
   const [dirty, setDirty] = useState(false);
   const [warning, setWarning] = useState("");
@@ -185,7 +190,7 @@ export function PayrollForm({
     async (_: { error: string }, data: FormData) => saveAction(data),
     { error: "" },
   );
-  const title = workers ? "Update commission" : "Save defaults";
+  const title = workers ? "Update staff levels" : "Save defaults";
   function preview(data: FormData) {
     if (!workers) {
       const proposed = readSettings(data);
@@ -194,22 +199,17 @@ export function PayrollForm({
     }
     const change = readRateChange(data);
     if (typeof change === "string") return change;
-    const rate = decimalText(change.commissionBps) + "%";
+    if (
+      change.level === "BRANCH_MANAGER" &&
+      workers.some((w) => selected.includes(w.id) && !w.manager)
+    )
+      return "Select only managers who provide barber services for this level.";
+    const rate = levelNames[change.level] + " · " + levelLabel(change.level, settings);
     return [
       "From " + change.effectiveDate + " · " + change.reason,
       ...workers
         .filter((w) => selected.includes(w.id))
-        .map(
-          (w) =>
-            w.name +
-            " (" +
-            w.staffId +
-            ") · " +
-            (w.scheduled ?? w.summary) +
-            " → " +
-            rate +
-            " commission",
-        ),
+        .map((w) => w.name + " (" + w.staffId + ") · " + (w.scheduled ?? w.summary) + " → " + rate),
     ];
   }
   return (
@@ -241,8 +241,8 @@ export function PayrollForm({
             <div className="grid gap-2 sm:col-span-2">
               <h2 className="text-lg font-semibold">Staff compensation</h2>
               <p className="text-muted-foreground text-sm">
-                Select staff to set a commission rate. Use Edit for salary, hybrid pay or individual
-                schedules.
+                Select service providers to assign a staff level. Use Edit for individual salaries
+                and schedules.
               </p>
               <Label htmlFor="searchPayroll">Search staff</Label>
               <Input
@@ -318,11 +318,21 @@ export function PayrollForm({
                 {selected.length} selected across all results
               </p>
             </div>
-            <PayInput
-              name="commissionRate"
-              label="Commission (%)"
-              initial={decimalText(settings.commissionBps)}
+            <Choice
+              name="level"
+              label="Staff level"
+              options={{ choose: "Choose a level", ...levelNames }}
+              value={level}
+              onChange={setLevel}
             />
+            {isLevel(level) && (
+              <p
+                role="status"
+                className="bg-accent text-accent-foreground self-end rounded-lg p-3 text-sm font-medium"
+              >
+                {levelLabel(level, settings)}
+              </p>
+            )}
             <ChangeFields
               today={today}
               allowPast={!workers.some((worker) => selected.includes(worker.id) && worker.version)}
@@ -332,8 +342,54 @@ export function PayrollForm({
           <>
             <h2 className="text-lg font-semibold sm:col-span-2">Payroll settings</h2>
             <p className="text-muted-foreground text-sm sm:col-span-2">
-              Defaults prefill new agreements. Existing terms stay unchanged.
+              These amounts apply when you assign a level. To update existing agreements, assign the
+              level again in Staff compensation.
             </p>
+            <PayInput
+              name="probationSalary"
+              label="Probationary monthly salary (GHS)"
+              initial={decimalText(settings.probationPesewas)}
+            />
+            <PayInput
+              name="entryRate"
+              label="Entry Level commission (%)"
+              initial={decimalText(settings.entryBps)}
+            />
+            <PayInput
+              name="middleRate"
+              label="Middle Level commission (%)"
+              initial={decimalText(settings.middleBps)}
+            />
+            <PayInput
+              name="managerRate"
+              label="Branch Manager commission (%)"
+              initial={decimalText(settings.managerBps)}
+            />
+            <p className="text-muted-foreground text-sm sm:col-span-2">
+              Commission applies to personal services only. Probationary staff earn a monthly salary
+              without commission.
+            </p>
+            <h3 className="font-semibold sm:col-span-2">Daily leave pay</h3>
+            <p className="text-muted-foreground text-sm sm:col-span-2">
+              Approved leave uses the rates in effect at approval. Off days earn no leave pay. Fixed
+              salaries continue on both.
+            </p>
+            <PayInput
+              name="entryLeave"
+              label="Entry Level (GHS per day)"
+              initial={decimalText(settings.entryLeave)}
+            />
+            <PayInput
+              name="middleLeave"
+              label="Middle Level (GHS per day)"
+              initial={decimalText(settings.middleLeave)}
+            />
+            <PayInput
+              name="managerLeave"
+              label="Branch Manager (GHS per day)"
+              initial={decimalText(settings.managerLeave)}
+            />
+            <h3 className="font-semibold sm:col-span-2">Payment schedules and recovery</h3>
             <ScheduleFields initial={settings} />
           </>
         )}
@@ -347,7 +403,7 @@ export function PayrollForm({
           type="submit"
           disabled={pending || Boolean(workers && !selected.length)}
         >
-          {pending ? "Saving…" : workers ? "Review commission" : "Review defaults"}
+          {pending ? "Saving…" : workers ? "Review levels" : "Review defaults"}
         </Button>
       </fieldset>
       <AlertDialog
@@ -361,7 +417,7 @@ export function PayrollForm({
             <AlertDialogTitle>{title}?</AlertDialogTitle>
             <AlertDialogDescription>
               {workers
-                ? "Existing salaries stay unchanged. Staff without terms start on commission only using the payroll defaults. Scheduled terms can only be updated on their scheduled date."
+                ? "The selected level replaces previous salary and commission terms from the effective date. Scheduled terms can only be updated on their scheduled date."
                 : "Only new agreements will use these settings."}
             </AlertDialogDescription>
           </AlertDialogHeader>

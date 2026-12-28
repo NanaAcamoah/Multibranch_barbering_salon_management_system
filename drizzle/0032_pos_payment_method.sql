@@ -1,0 +1,2 @@
+ALTER TABLE "haircut_transactions" ADD COLUMN "payment_method" text;--> statement-breakpoint
+ALTER TABLE "haircut_transactions" ADD CONSTRAINT "transactions_payment_method" CHECK ("haircut_transactions"."payment_method" IN ('CASH', 'MOBILE_MONEY'));

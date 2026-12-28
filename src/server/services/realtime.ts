@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNull, lte } from "drizzle-orm";
+import { and, eq, gt, isNull, lte, or } from "drizzle-orm";
 import { after } from "next/server";
 import Pusher from "pusher";
 import { attendance, branches, branchMemberships } from "@/db/schema";
@@ -83,7 +83,7 @@ async function recipients(change: Change) {
             and(
               eq(attendance.userId, id),
               eq(attendance.day, now.toISOString().slice(0, 10)),
-              isNull(attendance.departedAt),
+              or(isNull(attendance.departedAt), gt(attendance.departedAt, now)),
             ),
           ),
       ]);

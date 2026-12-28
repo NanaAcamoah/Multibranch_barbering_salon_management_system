@@ -12,16 +12,179 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { Choice } from "../workers/compensation-fields";
+import { formatWorkerId } from "../workers/worker-id";
 import {
   type AttendanceState,
+  timeOffAction,
   clockIn,
-  clockOut,
   requestCorrection,
-  requestDepartureCorrection,
   reviewCorrection,
 } from "./actions";
 
 type BranchOption = { id: string; name: string };
+
+export function TimeOffForm({
+  today,
+  owner,
+  staff,
+  requestId,
+}: {
+  today: string;
+  owner: boolean;
+  staff?: { id: string; name: string; initials: string; number: number }[];
+  requestId?: string;
+}) {
+  const [kind, setKind] = useState("LEAVE");
+  const [start, setStart] = useState(today);
+  const [end, setEnd] = useState(today);
+  const [worker, setWorker] = useState("choose");
+  const [reason, setReason] = useState("");
+  const [changed, setChanged] = useState(false);
+  const [state, submit, pending] = useActionState(
+    async (previous: AttendanceState, data: FormData) => {
+      const next = await timeOffAction(previous, data);
+      setChanged(false);
+      if (next.success) {
+        setReason("");
+        setStart(today);
+        setEnd(today);
+        setWorker("choose");
+        setKind("LEAVE");
+      }
+      return next;
+    },
+    {},
+  );
+  const preview = changed ? undefined : state.preview;
+  return (
+    <form
+      action={submit}
+      className="space-y-3"
+      data-unsaved-changes={!requestId && (changed || preview || pending) ? "" : undefined}
+      onChange={() => setChanged(true)}
+    >
+      <fieldset disabled={pending} className="grid min-w-0 gap-3 sm:grid-cols-2">
+        {requestId ? (
+          <input type="hidden" name="requestId" value={requestId} />
+        ) : (
+          <>
+            {owner && (
+              <Choice
+                name="workerId"
+                label="Staff member"
+                options={{
+                  choose: "Choose staff",
+                  ...Object.fromEntries(
+                    (staff ?? []).map((w) => [
+                      w.id,
+                      w.name + " · " + formatWorkerId(w.initials, w.number),
+                    ]),
+                  ),
+                }}
+                value={worker}
+                onChange={(v) => {
+                  setWorker(v);
+                  setChanged(true);
+                }}
+              />
+            )}
+            <Choice
+              name="kind"
+              label="Time off"
+              options={{ LEAVE: "Leave", OFF: "Off day" }}
+              value={kind}
+              onChange={(v) => {
+                setKind(v);
+                setChanged(true);
+              }}
+            />
+            <div className="grid gap-2">
+              <Label htmlFor="leave-start">Start date</Label>
+              <Input
+                id="leave-start"
+                className="min-h-11"
+                name="start"
+                type="date"
+                min={today}
+                required
+                value={start}
+                onChange={(e) => {
+                  const date = e.target.value;
+                  setStart(date);
+                  if (end < date || end === start) setEnd(date);
+                }}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="leave-end">End date (inclusive)</Label>
+              <Input
+                id="leave-end"
+                className="min-h-11"
+                name="end"
+                type="date"
+                min={start}
+                required
+                value={end}
+                onChange={(e) => setEnd(e.target.value)}
+              />
+            </div>
+            <div className="grid gap-2 sm:col-span-2">
+              <Label htmlFor="leave-reason">Reason</Label>
+              <Textarea
+                id="leave-reason"
+                name="reason"
+                maxLength={500}
+                required
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            </div>
+          </>
+        )}
+        {preview && (
+          <div
+            role="status"
+            className="bg-accent text-accent-foreground space-y-1 rounded-lg p-3 text-sm wrap-anywhere sm:col-span-2"
+          >
+            <strong>Estimated pay</strong>
+            <p>{preview}</p>
+            <input type="hidden" name="preview" value={preview} />
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2 sm:col-span-2">
+          <Button className="min-h-11" type="submit" name="decision" value="APPROVED">
+            {pending
+              ? "Checking…"
+              : preview
+                ? owner
+                  ? "Approve time off"
+                  : "Send request"
+                : requestId
+                  ? "Review for approval"
+                  : "Review time off"}
+          </Button>
+          {requestId && (
+            <Button
+              className="min-h-11"
+              type="submit"
+              name="decision"
+              value="REJECTED"
+              variant="outline"
+              onClick={(event) => {
+                if (!window.confirm("Reject this time-off request and notify the worker?"))
+                  event.preventDefault();
+              }}
+            >
+              Reject
+            </Button>
+          )}
+        </div>
+      </fieldset>
+      {!changed && <Feedback {...state} />}
+    </form>
+  );
+}
 
 function Feedback({ error, success }: AttendanceState) {
   return (
@@ -78,13 +241,7 @@ function BranchSelect({
   );
 }
 
-export function ClockForm({
-  attendanceRadiusMeters,
-  arrival,
-}: {
-  attendanceRadiusMeters: number;
-  arrival?: { id: string; branch: string };
-}) {
+export function ClockForm({ attendanceRadiusMeters }: { attendanceRadiusMeters: number }) {
   const [state, setState] = useState<AttendanceState>({});
   const [pending, startTransition] = useTransition();
   const cancelLocation = useRef<(() => void) | null>(null);
@@ -151,11 +308,7 @@ export function ClockForm({
       }
       const { latitude, longitude } = result;
       try {
-        setState(
-          arrival
-            ? await clockOut(arrival.id, latitude, longitude)
-            : await clockIn(latitude, longitude),
-        );
+        setState(await clockIn(latitude, longitude));
       } catch {
         setState({ error: "Could not reach the server. Try again." });
       }
@@ -165,10 +318,9 @@ export function ClockForm({
   return (
     <div className="grid gap-4">
       <p className="text-muted-foreground text-sm">
-        {arrival
-          ? `Allow location access to clock out within ${attendanceRadiusMeters} metres of ${arrival.branch}, where you clocked in.`
-          : `Allow location access to clock in at the nearest active shop within ${attendanceRadiusMeters} metres. You can use any branch, even if you usually work elsewhere.`}{" "}
-        This can take up to 20 seconds.
+        Allow location access to clock in at the nearest active shop within {attendanceRadiusMeters}{" "}
+        metres. You can use any branch, even if you usually work elsewhere. This can take up to 20
+        seconds.
       </p>
       <Button
         type="button"
@@ -176,7 +328,7 @@ export function ClockForm({
         onClick={requestLocation}
         disabled={pending}
       >
-        {pending ? "Checking location…" : arrival ? "Clock out" : "Clock in"}
+        {pending ? "Checking location…" : "Clock in"}
       </Button>
       <Feedback {...state} />
     </div>
@@ -246,74 +398,8 @@ export function CorrectionForm({ options }: { options: BranchOption[] }) {
   );
 }
 
-export function DepartureCorrection({
-  id,
-  date,
-  branch,
-}: {
-  id: string;
-  date: string;
-  branch: string;
-}) {
-  const [time, setTime] = useState("");
-  const [reason, setReason] = useState("");
-  const [state, submit, pending] = useActionState(requestDepartureCorrection.bind(null, id), {});
-  return (
-    <details className="border-border border-t pt-3">
-      <summary className="w-fit cursor-pointer text-sm font-medium">
-        Request a missed clock-out
-      </summary>
-      <form action={submit} className="mt-4 grid gap-4">
-        <p className="text-muted-foreground text-sm">
-          {branch} · {date}
-        </p>
-        <div className="grid gap-2">
-          <Label htmlFor={`departure-${id}`}>Departure time (Ghana time)</Label>
-          <Input
-            id={`departure-${id}`}
-            name="time"
-            type="time"
-            required
-            value={time}
-            onChange={(event) => setTime(event.target.value)}
-          />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor={`departure-reason-${id}`}>Why did you miss clock-out?</Label>
-          <Textarea
-            id={`departure-reason-${id}`}
-            name="reason"
-            required
-            maxLength={500}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-          />
-        </div>
-        <Button
-          type="submit"
-          variant="outline"
-          className="min-h-11 justify-self-start"
-          disabled={pending}
-        >
-          {pending ? "Sending…" : "Send request"}
-        </Button>
-        <Feedback {...state} />
-      </form>
-    </details>
-  );
-}
-
-export function ReviewCorrection({
-  id,
-  departureRequestId,
-}: {
-  id: string;
-  departureRequestId?: string;
-}) {
-  const [state, submit, pending] = useActionState(
-    reviewCorrection.bind(null, id, departureRequestId),
-    {},
-  );
+export function ReviewCorrection({ id }: { id: string }) {
+  const [state, submit, pending] = useActionState(reviewCorrection.bind(null, id), {});
   return (
     <form action={submit} className="grid gap-2">
       <div className="flex flex-wrap gap-2">

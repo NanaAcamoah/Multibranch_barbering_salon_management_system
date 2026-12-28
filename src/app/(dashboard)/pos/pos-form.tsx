@@ -30,6 +30,7 @@ import { Label } from "@/components/ui/label";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { getBranchCatalogue } from "@/server/services/catalogue";
 import type { listAvailableBarbers, SaleInput } from "@/server/services/pos";
+import { paymentLabel } from "../transactions/transaction-display";
 import { WorkerAvatar } from "../workers/worker-avatar";
 import { submitSale } from "./actions";
 
@@ -309,6 +310,7 @@ export function PosForm({
   const pageSize = useIsMobile() ? 6 : 12;
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<Item[]>([]);
+  const [paymentMethod, setPaymentMethod] = useState<SaleInput["paymentMethod"]>();
   const [review, setReview] = useState<SaleInput>();
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -356,11 +358,17 @@ export function PosForm({
   });
   const total = items.reduce((sum, item) => sum + item.pricePesewas * item.quantity, 0);
   const count = items.reduce((sum, item) => sum + item.quantity, 0);
-  const ready = barber && items.length > 0 && missing.length === 0 && Number.isSafeInteger(total);
+  const ready =
+    barber &&
+    paymentMethod &&
+    items.length > 0 &&
+    missing.length === 0 &&
+    Number.isSafeInteger(total);
   const staleReview = Boolean(
     review &&
     (!ready ||
       review.barberId !== barberId ||
+      review.paymentMethod !== paymentMethod ||
       review.items.length !== items.length ||
       review.items.some((line, index) => {
         const current = items[index];
@@ -383,6 +391,7 @@ export function PosForm({
   function changeQuantity(service: Service, difference: number) {
     setSuccess("");
     setError("");
+    if (!cart.length) setPaymentMethod(undefined);
     setCart((previous) => {
       if (!previous.some((item) => item.serviceId === service.id)) {
         if (difference < 0) return previous;
@@ -407,7 +416,7 @@ export function PosForm({
   function openReview(open: boolean) {
     if (pending) return;
     if (!open) return setReview(undefined);
-    if (!ready) return;
+    if (!ready || !paymentMethod) return;
     setError("");
     setSuccess("");
     submissionId.current ??= nextId;
@@ -415,6 +424,7 @@ export function PosForm({
       branchId: branch.id,
       barberId,
       submissionId: submissionId.current,
+      paymentMethod,
       items,
       totalPesewas: total,
     });
@@ -433,6 +443,7 @@ export function PosForm({
         submissionId.current = null;
         setReview(undefined);
         setCart([]);
+        setPaymentMethod(undefined);
         setBarberId("");
         setCategory("popular");
         setPage(1);
@@ -624,7 +635,7 @@ export function PosForm({
         </Button>
         <div
           id="sale-details"
-          className={`max-h-[max(7rem,calc(50dvh-8rem))] overflow-y-auto xl:max-h-[max(7rem,calc(100dvh-22rem))] ${cartOpen ? "block" : "hidden xl:block"}`}
+          className={`max-h-[max(7rem,calc(50dvh-13rem))] overflow-y-auto xl:max-h-[max(7rem,calc(100dvh-27rem))] ${cartOpen ? "block" : "hidden xl:block"}`}
         >
           <div className="flex items-center justify-between gap-2 text-sm">
             <span className="min-w-0 wrap-anywhere">{barber?.fullName ?? "Choose a barber"}</span>
@@ -685,6 +696,30 @@ export function PosForm({
           </span>
           <strong className="text-lg">{money(total)}</strong>
         </div>
+        {cart.length > 0 && (
+          <fieldset className="min-w-0" disabled={pending}>
+            <legend className="mb-1.5 text-sm font-medium">Payment method (required)</legend>
+            <div className="grid grid-cols-[2fr_3fr] gap-2">
+              {(["CASH", "MOBILE_MONEY"] as const).map((method) => (
+                <label
+                  key={method}
+                  className="border-input has-checked:border-primary has-checked:bg-accent has-checked:text-accent-foreground has-focus-visible:ring-ring flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border px-2 text-sm font-medium has-focus-visible:ring-2"
+                >
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    required
+                    value={method}
+                    checked={paymentMethod === method}
+                    onChange={() => setPaymentMethod(method)}
+                    className="accent-primary size-4 shrink-0"
+                  />
+                  {paymentLabel(method)}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
         <AlertDialog open={Boolean(review)} onOpenChange={openReview}>
           <AlertDialogTrigger asChild>
             <Button type="button" disabled={!ready || pending} className="min-h-11 w-full">
@@ -708,6 +743,10 @@ export function PosForm({
                 <p className="text-muted-foreground text-sm">You can record this sale now.</p>
               )}
               <SaleLines items={review.items} catalogue={catalogue} />
+              <div className="flex flex-wrap justify-between gap-2 text-sm">
+                <span>Payment method</span>
+                <strong>{paymentLabel(review.paymentMethod)}</strong>
+              </div>
               {staleReview && !pending ? (
                 <p role="alert" className="text-destructive text-sm">
                   {barber

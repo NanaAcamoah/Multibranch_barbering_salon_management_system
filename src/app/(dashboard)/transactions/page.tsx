@@ -19,6 +19,7 @@ import {
   historyFilters,
   historyUrl,
   money,
+  paymentLabel,
   SaleStatus,
   serviceDate,
   type SearchParams,
@@ -161,6 +162,10 @@ async function History({ searchParams }: { searchParams: SearchParams }) {
                 </div>
                 <span className="col-start-2 row-start-1 text-right font-medium tabular-nums md:col-start-auto md:row-start-auto md:min-w-32">
                   {money(row.totalPesewas)}
+                  <span className="text-muted-foreground block text-xs font-normal">
+                    <span className="sr-only">Payment method </span>
+                    {paymentLabel(row.paymentMethod)}
+                  </span>
                   {row.commission ? (
                     <span className="text-muted-foreground mt-1 block text-xs font-normal">
                       {decimalText(row.commission.rateBps)}% commission ·{" "}

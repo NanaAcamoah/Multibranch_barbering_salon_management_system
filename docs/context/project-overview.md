@@ -31,7 +31,7 @@ Project setup and GitHub repository, authentication, authorization, branch creat
 
 ### Out of scope
 
-Multiple independent businesses, customer management, appointments, inventory, customer payment methods, payment processing, customer outstanding balances, loyalty programs, automatic staff transfers, statutory payroll calculations and full accounting or tax management.
+Multiple independent businesses, customer management, appointments, inventory, payment processing, customer outstanding balances, loyalty programs, automatic staff transfers, statutory payroll calculations and full accounting or tax management.
 
 ## 4. Roles and permissions
 
@@ -103,17 +103,17 @@ The Super Admin adds or ends assignments independently and retains their history
 
 ### 5.6 Service catalogue and POS
 
-The Super Admin manages categories, services, descriptions, optional images, activation, standard prices, branch availability and price overrides. The Super Admin can permanently delete a service or a category and all its services across branches. Past sales retain the original items and prices. Services default to available at all branches. Operators use the applicable positive catalogue price. Discounts, free services, manual price entry, payment tracking, receipts and ordinary backdating are excluded.
+The Super Admin manages categories, services, descriptions, optional images, activation, standard prices, branch availability and price overrides. The Super Admin can permanently delete a service or a category and all its services across branches. Past sales retain the original items and prices. Services default to available at all branches. Operators use the applicable positive catalogue price. Discounts, free services, manual price entry, receipts and ordinary backdating are excluded.
 
-Managers and cashiers can open the POS and record sales at a currently assigned active branch regardless of their own clock-in or clock-out status. The Super Admin can record at any active branch and cannot provide barber services. Staff attendance and lateness deductions remain separate from POS access.
+Managers and cashiers can open the POS and record sales at a currently assigned active branch regardless of their own clock-in status. The Super Admin can record at any active branch and cannot provide barber services. Staff attendance and lateness deductions remain separate from POS access.
 
-Select one active barber or opted-in manager. Until today's arrival is confirmed, each current assignment allows sales for that worker, including while a missed check-in awaits review. A confirmed visit limits sales to the clock-in branch, including for visitors, until clock-out or Ghana midnight. Clock-out ends eligibility for the day. Recording a sale leaves attendance and deductions unchanged. Managers can record their own services when authorized to operate the POS.
+Select one active barber or opted-in manager. Until today's arrival is confirmed, each current assignment allows sales for that worker, including while a missed check-in awaits review. A confirmed visit limits sales to the clock-in branch, including for visitors, until Ghana midnight. Recording a sale leaves attendance and deductions unchanged. Managers can record their own services when authorized to operate the POS.
 
 ### 5.7 Sale confirmation and corrections
 
-Confirm one or more services and positive whole quantities before saving. Automatically approve each sale. Store its unique reference, operator, barber, branch, server time and original service names, quantities and prices. Retain referenced workers. Prevent duplicate submissions.
+Confirm one or more services and positive whole quantities before saving. Choose Cash or Mobile Money for the whole sale. Show the selected branch’s daily approved total by payment method, with older sales grouped under Not recorded when necessary. Automatically approve each sale. Store its unique reference, operator, barber, branch, payment method, server time and original service names, quantities and prices. Retain referenced workers. Prevent duplicate submissions.
 
-The Super Admin can void any sale. Managers can void same-day sales in an authorized branch except those they performed. Require confirmation, reason and audit history. Preserve voided records and exclude them from totals. A Super Admin can correct an existing sale after clock-out through a linked void and replacement at the original service time.
+The Super Admin can void any sale. Managers can void same-day sales in an authorized branch except those they performed. Require confirmation, reason and audit history. Preserve voided records and exclude them from totals. A Super Admin can correct an existing sale on a later date through a linked void and replacement at the original service time.
 
 ### 5.8 Automated aggregation
 
@@ -153,15 +153,17 @@ Staff can clock in from a phone at any active branch, regardless of their assign
 
 Staff can see recent arrivals or request a missed check-in with the actual arrival time and a reason for a branch where they were assigned at that time. Each worker has one recorded arrival or pending request per business day.
 
-After a confirmed check-in, staff can clock out on the same Ghana business day within 5 metres of the original active branch. A missed clock-out request uses the arrival date and requires a departure time and a reason. A pending request blocks another submission. Staff can resubmit after rejection. Personal and daily attendance show the time worked once a departure is recorded or approved.
+Staff clock in once per Ghana day. A confirmed attendance record ends automatically at the next midnight. Staff can clock in again on the next eligible day. Pending missed check-ins block another arrival for that date until review. Rejected arrivals can be resubmitted.
 
-The Super Admin can review all branches, and managers can review their currently assigned branches. A manager’s own request requires a different reviewer. Review decisions are audited. Staff lateness deductions are in scope under section 5.12. Full shift scheduling and absence tracking are future enhancements.
+The Super Admin can review attendance corrections for all branches, and managers can review corrections for their currently assigned branches. A manager’s own correction requires a different reviewer. Review decisions are audited. Staff lateness deductions are in scope under section 5.12.
+
+Staff request leave or off days in Attendance. The Super Admin alone approves or rejects requests and can record approved time off directly. Notify the owner on submission and the worker on a decision. Approved days suppress clock-in, lateness and POS provider selection across branches. Normal eligibility resumes the following Ghana day. Off days earn no leave pay. See the [payroll rules](payroll.md#approved-time-off) for leave rates and fixed salaries.
 
 ### 5.14 Staff compensation and payroll
 
 The earnings preview on the worker's Dashboard and the Super Admin's individual Staff profile separates salary and commission by schedule. It estimates net earnings, deductions and remaining debt. The owner can add opening balances. Staff open **My Earnings** for their own current terms, salary accrual, commission by transaction and branch, deductions and recovery details across all branches.
 
-The Super Admin sets each worker's compensation and approves accrued earnings before recording payments. Workers see their own earnings and can acknowledge or dispute recorded payments. The [approved rules](payroll.md) define calculations, effective dates, historical adjustments and profit after payroll.
+The Super Admin assigns a staff level to service providers, sets individual fixed salaries for cashiers and non-serving managers, and approves accrued earnings before recording payments. Payroll settings control the three personal commission rates and monthly probationary salary for new assignments. Workers see their own earnings and can acknowledge or dispute recorded payments. The [approved rules](payroll.md) define calculations, effective dates, historical adjustments and profit after payroll.
 
 ## 6. Dashboards and reporting
 
@@ -171,7 +173,7 @@ Only the Super Admin sees profit and margin after payroll in **Business performa
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | Super Admin | All branches, workers, pending activations, active barbers, sales, services, voids, revenue by barber, expenses and profit      |
 | Manager     | Assigned branch statistics, active barbers, sales, services, voids, revenue by barber, expenses and own performance if a barber |
-| Barber      | Own transactions, services, revenue generated, popular services, trends, branches, worked hours and deductions                  |
+| Barber      | Own transactions, services, revenue generated, popular services, trends, branches, attendance and deductions                    |
 | Cashier     | Assigned branch, active barbers, transaction entry and permitted daily operational summaries                                    |
 
 Reports: daily, weekly, monthly, yearly and custom-period haircut reports; barber and branch performance; revenue; expenses; operational profit/loss; workforce; audit history. Provide authorized filters, sorting and pagination. CSV, Excel and PDF exports are optional enhancements, not mandatory MVP requirements.
@@ -204,11 +206,11 @@ Responsive and accessible interfaces; efficient data retrieval and pagination; r
 - Workers can access protected business features after the Super Admin enrolls them and they activate their accounts.
 - The Super Admin can directly enroll a worker using their full name, phone number, role and initial branches, with the option to add a profile picture. Enrollment is recorded in the audit history. Each worker receives a unique ID number that remains the same when assignments change. Protected access requires a verified sign-in identity.
 - Only the Super Admin can enroll workers and issue activation codes. A manager cannot access an unauthorized branch.
-- A confirmed arrival by a barber, manager or cashier at 8:01 a.m. Ghana time creates exactly one GHS 0.50 deduction. An approved missed check-in uses the actual arrival time. Departure reviews never create deductions.
+- A confirmed arrival by a barber, manager or cashier at 8:01 a.m. Ghana time creates exactly one GHS 0.50 deduction. An approved missed check-in uses the actual arrival time.
 - The Super Admin can record a manual deduction with a positive amount and nonblank reason for any active worker. Other roles cannot record manual deductions, and authorized corrections or voids preserve an audit trail.
 - A worker can view the amount, reason and effective date of their own deductions and is denied access to another worker's deductions.
 - Recording a staff deduction leaves haircut counts, gross service revenue, expense reports and profit/loss reports unchanged for both branch and consolidated views.
-- Assigned barbers can receive sales before a confirmed clock-in. A later confirmed arrival uses the normal lateness rules once. A visiting barber appears only at the confirmed clock-in branch until clock-out or midnight. Managers appear as providers only when enabled.
+- Assigned barbers can receive sales before a confirmed clock-in. A later confirmed arrival uses the normal lateness rules once. A visiting barber appears only at the confirmed clock-in branch until Ghana midnight. Managers appear as providers only when enabled.
 - An unassigned visit grants no POS operator access. A barber cannot operate the POS.
 - One confirmed sale counts once, including on retry. Count each service quantity at its original branch price using exact arithmetic.
 - Ending an assignment preserves history and removes operator access at that branch.

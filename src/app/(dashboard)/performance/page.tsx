@@ -6,7 +6,7 @@ import {
   reportDate,
   SalesTable,
   SalesTotals,
-  worked,
+  formatPesewas,
 } from "../dashboard/sales-report";
 
 type Props = { searchParams: Promise<ReportFilters> };
@@ -24,7 +24,8 @@ async function Performance({ searchParams }: Props) {
         </p>
       </>
     );
-  const { range, totals, minutes, locations, popular, daily, weekly, commissions } = report;
+  const { range, totals, attendanceSummary, locations, popular, daily, weekly, commissions } =
+    report;
   const hasCommission = commissions.byBranch.size > 0;
   return (
     <>
@@ -36,17 +37,35 @@ async function Performance({ searchParams }: Props) {
         branch="All branches"
         grossCommission={hasCommission ? commissions.totalPesewas : undefined}
       />
+      <section className="space-y-3" aria-labelledby="attendance-summary">
+        <h2 id="attendance-summary" className="text-lg font-semibold">
+          Attendance
+        </h2>
+        <dl className="bg-card border-border grid grid-cols-2 gap-4 rounded-lg border p-4 sm:grid-cols-3 xl:grid-cols-5">
+          {[
+            ["Days present", attendanceSummary.present],
+            ["Days late", attendanceSummary.late],
+            ["Days on leave", attendanceSummary.leave],
+            ["Off days", attendanceSummary.off],
+            ["Lateness deductions", formatPesewas(attendanceSummary.latePesewas)],
+          ].map(([label, value]) => (
+            <div key={label} className="space-y-1">
+              <dt className="text-muted-foreground text-sm">{label}</dt>
+              <dd className="text-lg font-semibold wrap-anywhere tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-muted-foreground text-sm">
+          Days present include late arrivals. Approved leave and off days count through today.
+        </p>
+      </section>
       <div className="grid min-w-0 gap-6 xl:grid-cols-[2fr_1fr]">
         <section className="min-w-0 space-y-3">
-          <h2 className="text-lg font-semibold">Branches and worked hours</h2>
-          <p className="text-muted-foreground text-sm">
-            <strong className="text-foreground tabular-nums">{worked(minutes)}</strong> worked
-            across completed shifts. Hours appear after clock-out or approval.
-          </p>
+          <h2 className="text-lg font-semibold">Branches</h2>
           <SalesTable
             label="Branch"
             rows={locations}
-            hours
+            showAttendance
             commissions={hasCommission ? commissions.byBranch : undefined}
           />
         </section>

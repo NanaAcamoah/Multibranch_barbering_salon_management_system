@@ -1,5 +1,12 @@
 import { Badge } from "@/components/ui/badge";
+import type { SaleInput } from "@/server/services/pos";
 import type { TransactionFilters } from "@/server/services/transactions";
+
+export function paymentLabel(method: SaleInput["paymentMethod"] | null) {
+  if (method === "CASH") return "Cash";
+  if (method === "MOBILE_MONEY") return "Mobile Money";
+  return "Not recorded";
+}
 
 const currency = new Intl.NumberFormat("en-GH", {
   style: "currency",

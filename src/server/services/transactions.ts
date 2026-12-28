@@ -67,6 +67,7 @@ const summary = {
   barber: workerProfiles.fullName,
   barberId: sales.barberId,
   status: sales.status,
+  paymentMethod: sales.paymentMethod,
   totalPesewas: sales.totalPesewas,
 };
 
@@ -327,6 +328,7 @@ async function changeSale(id: string, reason: string, change: Change): Promise<C
             operatorId: actor.id,
             serviceTime,
             submissionId: input.submissionId,
+            paymentMethod: original.paymentMethod,
             totalPesewas,
             replacesId: id,
           })
@@ -343,6 +345,7 @@ async function changeSale(id: string, reason: string, change: Change): Promise<C
           branchId,
           newValues: {
             reference: saleReference(replacement.referenceNumber),
+            paymentMethod: original.paymentMethod,
             barberId,
             serviceTime,
             totalPesewas,
@@ -368,6 +371,7 @@ async function changeSale(id: string, reason: string, change: Change): Promise<C
         previousValues: {
           status: original.status,
           reference: saleReference(original.referenceNumber),
+          paymentMethod: original.paymentMethod,
           totalPesewas: original.totalPesewas,
         },
         newValues: { status: "VOIDED", voidedAt, voidReason, replacementId },

@@ -27,7 +27,7 @@ export function statementLines(s: PayslipData) {
     const dates = e.start === e.last ? e.start : e.start + " to " + e.last;
     line((e.opening ? "Opening " : "") + e.component + " · " + dates, BigInt(e.gross));
     if (e.opening || e.component === "Bonus") for (const src of e.sources) line(src.label);
-    if (!e.opening && e.component === "Commission")
+    if (!e.opening && (e.component === "Commission" || e.component === "Leave pay"))
       for (const src of e.sources) line(src.date + " · " + src.label, BigInt(src.amount));
   }
   for (const a of s.statement.adjustments ?? [])

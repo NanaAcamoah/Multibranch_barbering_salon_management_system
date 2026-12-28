@@ -9,15 +9,11 @@ import {
   attendanceRadiusMeters,
   staffStartTime,
   getAttendancePage,
+  timeOffPage,
   latenessRatePesewas,
 } from "@/server/services/attendance";
 import { money } from "../transactions/transaction-display";
-import {
-  ClockForm,
-  CorrectionForm,
-  DepartureCorrection,
-  ReviewCorrection,
-} from "./attendance-forms";
+import { ClockForm, CorrectionForm, ReviewCorrection, TimeOffForm } from "./attendance-forms";
 
 const statusLabels = {
   CLOCKED_IN: "Clocked in",
@@ -37,20 +33,124 @@ const arrivalDate = new Intl.DateTimeFormat("en-GH", {
   dateStyle: "medium",
 });
 
-type SearchParams = Promise<{ day?: string | string[] }>;
-type Entry = Awaited<ReturnType<typeof getAttendancePage>>["own"][number];
+type SearchParams = Promise<{ day?: string | string[]; view?: string | string[] }>;
 
-function pendingDeparture(entry: Entry) {
-  return entry.requestedDepartureAt !== null && entry.departureReviewedAt === null;
-}
-
-function canClockOut(entry: Entry) {
+function AttendanceHeader({
+  view,
+  owner,
+}: {
+  view: "day" | "history" | "pending";
+  owner: boolean;
+}) {
   return (
-    (entry.status === "CLOCKED_IN" || entry.status === "APPROVED") &&
-    !entry.departedAt &&
-    !pendingDeparture(entry)
+    <>
+      <PageHeader title="Attendance" />
+      <nav className="flex flex-wrap gap-2" aria-label="Attendance views">
+        {(["day", "history", "pending"] as const).map((tab) =>
+          tab === "pending" && !owner ? null : (
+            <Button
+              asChild
+              variant={view === tab ? "default" : "outline"}
+              key={tab}
+              className="min-h-11"
+            >
+              <Link
+                aria-current={view === tab ? "page" : undefined}
+                href={
+                  tab === "day"
+                    ? "/attendance"
+                    : tab === "history"
+                      ? "/attendance?view=leave"
+                      : "/attendance?view=pending"
+                }
+              >
+                {tab === "day"
+                  ? "Attendance"
+                  : tab === "history"
+                    ? "Leave & Off Days"
+                    : "Pending Requests"}
+              </Link>
+            </Button>
+          ),
+        )}
+      </nav>
+    </>
   );
 }
+
+async function LeaveContent({ owner, pending }: { owner: boolean; pending: boolean }) {
+  const view = pending ? "pending" : "history";
+  const today = new Date().toISOString().slice(0, 10);
+  const { rows, staff } = await timeOffPage(view, today);
+  return (
+    <div className="space-y-6">
+      <AttendanceHeader owner={owner} view={view} />
+      <div className={pending ? "max-w-3xl" : "grid items-start gap-6 lg:grid-cols-2"}>
+        {!pending && (
+          <section className="bg-card border-border space-y-4 rounded-lg border p-5">
+            <h2 className="font-semibold">
+              {owner ? "Record approved time off" : "Request time off"}
+            </h2>
+            <p className="text-muted-foreground text-sm">
+              Leave includes weekends and skips approved off days. Fixed salaries continue. Off days
+              earn no extra pay. Approved days require no clock-in and remove the worker from POS
+              barber selection.
+            </p>
+            {owner && !staff.length ? (
+              <p className="text-sm">No active staff.</p>
+            ) : (
+              <TimeOffForm owner={owner} today={today} staff={staff} />
+            )}
+          </section>
+        )}
+        <section className="bg-card border-border space-y-3 rounded-lg border p-5">
+          <h2 className="font-semibold">{pending ? "Pending time off" : "Request history"}</h2>
+          {rows.length ? (
+            <ul className="divide-border divide-y">
+              {rows.map((r) => (
+                <li key={r.id} className="space-y-2 py-4 text-sm wrap-anywhere">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <strong>
+                      {owner ? r.worker + " · " : ""}
+                      {r.kind === "LEAVE" ? "Leave" : "Off day"}
+                    </strong>
+                    <span
+                      className={
+                        "rounded-md px-2 py-1 text-xs font-medium " +
+                        (r.status === "APPROVED"
+                          ? "bg-status-success-bg text-status-success-fg"
+                          : r.status === "REJECTED"
+                            ? "bg-status-danger-bg text-status-danger-fg"
+                            : "bg-status-warning-bg text-status-warning-fg")
+                      }
+                    >
+                      {r.status === "APPROVED"
+                        ? "Approved"
+                        : r.status === "REJECTED"
+                          ? "Rejected"
+                          : "Pending"}
+                    </span>
+                  </div>
+                  <p>
+                    {arrivalDate.format(new Date(r.start))}
+                    {r.start !== r.end ? " – " + arrivalDate.format(new Date(r.end)) : ""}
+                  </p>
+                  <p className="text-muted-foreground whitespace-pre-wrap">{r.reason}</p>
+                  {pending && <TimeOffForm requestId={r.id} owner={owner} today={today} />}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground text-sm">
+              {pending ? "No requests waiting for approval." : "No time off recorded yet."}
+            </p>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+type Entry = Awaited<ReturnType<typeof getAttendancePage>>["own"][number];
 
 function AttendanceTimes({ entry, today }: { entry: Entry; today: string }) {
   const arrival = arrivalTime.format(entry.arrivedAt);
@@ -61,9 +161,6 @@ function AttendanceTimes({ entry, today }: { entry: Entry; today: string }) {
       </p>
     );
   }
-  const minutes = entry.departedAt
-    ? Math.floor((entry.departedAt.getTime() - entry.arrivedAt.getTime()) / 60_000)
-    : null;
   return (
     <>
       <p>
@@ -85,39 +182,31 @@ function AttendanceTimes({ entry, today }: { entry: Entry; today: string }) {
           <strong>−{money(entry.deduction.amountPesewas)}</strong>
         </p>
       ) : null}
-      {entry.departedAt && minutes !== null ? (
-        <p>
-          Clocked out at {arrivalTime.format(entry.departedAt)} · {Math.floor(minutes / 60)}h{" "}
-          {minutes % 60}m worked
-        </p>
-      ) : (
-        <p className="text-muted-foreground">
-          {entry.requestedDepartureAt
-            ? `Clock-out at ${arrivalTime.format(entry.requestedDepartureAt)} · ${pendingDeparture(entry) ? "Awaiting review" : "Correction rejected"}`
-            : entry.day === today
-              ? "In progress"
-              : "No clock-out recorded"}
-        </p>
-      )}
+      {entry.day < today && <p className="text-muted-foreground">Day complete</p>}
     </>
   );
 }
 
 async function AttendanceContent({ searchParams }: { searchParams: SearchParams }) {
-  const [{ day: filter }, account] = await Promise.all([searchParams, requireActiveUser()]);
+  const [{ day: filter, view }, account] = await Promise.all([searchParams, requireActiveUser()]);
+  const owner = account.role === "SUPER_ADMIN";
+  if (view === "leave" || (view === "pending" && owner))
+    return <LeaveContent owner={owner} pending={view === "pending"} />;
   const { today, day, rows, own, assignments, canReview, isOwner } = await getAttendancePage(
     typeof filter === "string" ? filter : undefined,
   );
   const shiftStart = arrivalTime.format(new Date(`${today}T${staffStartTime}:00Z`)).toLowerCase();
+  const { rows: away } = await timeOffPage("day", owner ? day : today);
+  const awayToday = away.find((r) => r.kind === "OFF") ?? away[0];
   const todayEntry = own.find((entry) => entry.day === today && entry.status !== "REJECTED");
   const dailyArrivals = rows.filter(
     (entry) => entry.day === day && (entry.status === "CLOCKED_IN" || entry.status === "APPROVED"),
   );
-  const requests = rows.filter((entry) => entry.status === "PENDING" || pendingDeparture(entry));
+  const requests = rows.filter((entry) => entry.status === "PENDING");
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Attendance" />
+      <AttendanceHeader view="day" owner={isOwner} />
       {!isOwner && (
         <div className="grid items-start gap-6 lg:grid-cols-2">
           <section
@@ -127,33 +216,32 @@ async function AttendanceContent({ searchParams }: { searchParams: SearchParams 
             <h2 id="check-in-title" className="font-semibold">
               Today’s attendance
             </h2>
-            <p className="text-muted-foreground text-sm">
-              Your shift starts at {shiftStart}. Each full minute late automatically adds a{" "}
-              {money(latenessRatePesewas)} deduction.
-            </p>
-            {todayEntry ? (
+            {awayToday ? (
+              <p role="status" className="bg-accent text-accent-foreground rounded-lg p-3 text-sm">
+                {awayToday.kind === "OFF" ? "Off day" : "On leave"} · No clock-in or lateness
+                deduction today.
+              </p>
+            ) : (
               <>
-                <div role="status" className="space-y-1 text-sm">
-                  <p className="font-medium">{todayEntry.branch}</p>
-                  <AttendanceTimes entry={todayEntry} today={today} />
-                </div>
-                {canClockOut(todayEntry) && (
-                  <>
-                    <ClockForm
-                      key={todayEntry.id}
-                      attendanceRadiusMeters={attendanceRadiusMeters}
-                      arrival={{ id: todayEntry.id, branch: todayEntry.branch }}
-                    />
-                    <DepartureCorrection
-                      id={todayEntry.id}
-                      date={arrivalDate.format(todayEntry.arrivedAt)}
-                      branch={todayEntry.branch}
-                    />
-                  </>
+                <p className="text-muted-foreground text-sm">
+                  Your shift starts at {shiftStart}. Each full minute late automatically adds a{" "}
+                  {money(latenessRatePesewas)} deduction.
+                </p>
+                {todayEntry ? (
+                  <div
+                    role="status"
+                    className="bg-accent text-accent-foreground space-y-1 rounded-lg p-3 text-sm"
+                  >
+                    <p className="font-medium">{todayEntry.branch}</p>
+                    <AttendanceTimes entry={todayEntry} today={today} />
+                    {todayEntry.status !== "PENDING" && (
+                      <p>Attendance closes automatically at midnight Ghana time.</p>
+                    )}
+                  </div>
+                ) : (
+                  <ClockForm key={today} attendanceRadiusMeters={attendanceRadiusMeters} />
                 )}
               </>
-            ) : (
-              <ClockForm key="clock-in" attendanceRadiusMeters={attendanceRadiusMeters} />
             )}
             {assignments.length > 0 && (
               <details className="border-border border-t pt-4">
@@ -179,13 +267,6 @@ async function AttendanceContent({ searchParams }: { searchParams: SearchParams 
                       {arrivalDate.format(entry.arrivedAt)} · {entry.branch}
                     </p>
                     <AttendanceTimes entry={entry} today={today} />
-                    {entry.day !== today && canClockOut(entry) && (
-                      <DepartureCorrection
-                        id={entry.id}
-                        date={arrivalDate.format(entry.arrivedAt)}
-                        branch={entry.branch}
-                      />
-                    )}
                   </li>
                 ))}
               </ul>
@@ -220,6 +301,21 @@ async function AttendanceContent({ searchParams }: { searchParams: SearchParams 
                 Show attendance
               </Button>
             </form>
+            {isOwner && away.length > 0 && (
+              <ul className="bg-accent text-accent-foreground space-y-1 rounded-lg p-3 text-sm">
+                {away
+                  .filter(
+                    (r) =>
+                      r.kind === "OFF" ||
+                      !away.some((o) => o.workerId === r.workerId && o.kind === "OFF"),
+                  )
+                  .map((r) => (
+                    <li key={r.id}>
+                      {r.worker} · {r.kind === "OFF" ? "Off day" : "On leave"}
+                    </li>
+                  ))}
+              </ul>
+            )}
             {dailyArrivals.length ? (
               <ul className="divide-border divide-y">
                 {dailyArrivals.map((entry) => (
@@ -245,25 +341,16 @@ async function AttendanceContent({ searchParams }: { searchParams: SearchParams 
             {requests.length ? (
               <ul className="divide-border divide-y">
                 {requests.map((entry) => (
-                  <li key={entry.departureRequestId ?? entry.id} className="space-y-2 py-3 text-sm">
+                  <li key={entry.id} className="space-y-2 py-3 text-sm">
                     <p className="font-medium">{entry.worker}</p>
                     <p>
                       {entry.branch} · {arrivalDate.format(entry.arrivedAt)}
                     </p>
-                    <p>
-                      {entry.requestedDepartureAt
-                        ? `Clocked in at ${arrivalTime.format(entry.arrivedAt)} · Requested clock-out at ${arrivalTime.format(entry.requestedDepartureAt)}`
-                        : `Requested check-in at ${arrivalTime.format(entry.arrivedAt)}`}
-                    </p>
+                    <p>Requested check-in at {arrivalTime.format(entry.arrivedAt)}</p>
                     <p className="text-muted-foreground wrap-break-word whitespace-pre-wrap">
-                      {entry.requestedDepartureAt ? entry.departureReason : entry.reason}
+                      {entry.reason}
                     </p>
-                    {entry.userId !== account.id && (
-                      <ReviewCorrection
-                        id={entry.id}
-                        departureRequestId={entry.departureRequestId ?? undefined}
-                      />
-                    )}
+                    {entry.userId !== account.id && <ReviewCorrection id={entry.id} />}
                   </li>
                 ))}
               </ul>

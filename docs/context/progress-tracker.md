@@ -38,6 +38,18 @@
 
 ## Documentation updates
 
+- Switched attendance to one clock-in per Ghana day. Confirmed arrivals store the next midnight as the end, including missed check-ins approved later. Existing attendance records are preserved. Manual departure and departure review are retired. My performance now shows days present, days late, leave, off days and active lateness deductions.
+- Temporary-table tests covered the midnight reset, location boundary, duplicate prevention, missed check-in reviews, lateness deductions and approved time off. Live update tests covered midnight refresh and POS cart retention. The user reported testing the clock-in-only update.
+
+- Implemented Attendance leave and off-day requests with Super Admin decisions, notifications, date checks and POS exclusion. Migration 0034 applied to Neon development. Added configurable leave rates, daily leave earnings, payroll costs and statement lines. Fixed salary continues on both types of approved time off. The user reported testing the Leave & Off Days screens in the browser.
+- Attendance, POS, time-off and payroll tests on isolated tables passed alongside form markup, lint, TypeScript, formatting and production build checks. A Branch Manager’s three-day request with one approved off day earned GHS 240. The payslip showed two paid dates and repeated payroll reads preserved the same gross amount.
+
+- Added level selection for enrollment, edits and bulk changes. Payroll settings controls the probationary monthly salary and Entry Level, Middle Level and Branch Manager personal commission rates. Existing agreements keep their terms until explicitly reassigned. Migration 0033 applied to Neon development. Browser verification is pending.
+- The temporary-table payroll and POS suites, TypeScript, lint, formatting and production build passed. Checks covered the four level previews, fixed cashier pay, stale rate rejection, dated changes, salary shares and settlement of older hybrid agreements.
+
+- Added required Cash or Mobile Money selection, confirmation and transaction history labels. Sales today shows the selected branch’s approved amounts by method. Service corrections keep the original method. Migration 0032 applied to Neon development. Browser verification is pending.
+- The temporary-table POS suite, TypeScript, lint and production build passed. After a void and correction, GHS 110 cash and GHS 215 Mobile Money reconciled to GHS 325. Simulated checkout covered switching payment methods, retrying and resetting after success.
+
 - Payroll Phase 10 adds profit and margin after payroll to the owner’s **Dashboard → Business performance** report. Comparisons use the same calculation for both periods. The all-branches report separates unallocated amounts. The expense form warns about counting staff pay twice. No migration was needed.
 - The temporary-table POS and payroll suites, lint, TypeScript, formatting and production build passed. TEST-010 produced GHS 21,500 profit and a 43% margin. Branch figures reconciled with unallocated amounts, including a prior period with zero revenue. Rendered checks covered comparisons, the zero-revenue dash, branch visibility and the expense warning.
 - The owner confirmed the Phase 10 report is visible in the browser. Compare and branch selection still await browser confirmation.

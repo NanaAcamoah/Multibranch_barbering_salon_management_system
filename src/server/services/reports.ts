@@ -1,8 +1,9 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import {
   attendance,
+  timeOffRequests,
   barberProfiles,
   branches,
   expenses,
@@ -16,7 +17,8 @@ import { worksAsBarber } from "./barbers";
 import { getBranchContext } from "./branches";
 import { openAttendance, requirePosOperator } from "./pos";
 import { startOfDay } from "./transactions";
-import { emptyPayrollCosts, listCommissions, payrollCosts } from "./payroll";
+import { staffStartTime } from "./attendance";
+import { emptyPayrollCosts, listCommissions, listPayrollDeductions, payrollCosts } from "./payroll";
 
 export type ReportFilters = {
   view?: string | string[];
@@ -158,21 +160,28 @@ export async function getPosTotals(branchId: string) {
   const { db } = await import("@/db");
   const start = new Date(now);
   start.setUTCHours(0, 0, 0, 0);
+  const byMethod = (method: NonNullable<typeof sales.$inferSelect.paymentMethod>) =>
+    sql<bigint>`coalesce(sum(${sales.totalPesewas}) filter (where ${sales.paymentMethod} = ${method}), 0)`.mapWith(
+      BigInt,
+    );
   const [totals] = await db
     .select({
       customers: metrics.transactions,
       services: metrics.services,
       revenue: metrics.revenue,
+      cash: byMethod("CASH"),
+      mobileMoney: byMethod("MOBILE_MONEY"),
     })
     .from(sales)
     .where(
       and(
         eq(sales.branchId, branchId),
+        eq(sales.status, "APPROVED"),
         gte(sales.serviceTime, start),
         lt(sales.serviceTime, new Date(start.getTime() + dayMs)),
       ),
     );
-  return totals;
+  return { ...totals, unrecorded: totals.revenue - totals.cash - totals.mobileMoney };
 }
 
 function emptyTotals() {
@@ -219,7 +228,7 @@ function operatingResults(revenue: bigint, costs: bigint) {
 }
 
 function payrollImpact(costs: ReturnType<typeof emptyPayrollCosts>) {
-  return costs.recovered - costs.salary - costs.commission - costs.bonuses;
+  return costs.recovered - costs.salary - costs.commission - costs.bonuses - costs.leavePay;
 }
 
 function afterPayroll(
@@ -511,7 +520,8 @@ export async function getSalesSummary(filters: ReportFilters = {}) {
 export async function getMyPerformance(filters: ReportFilters = {}) {
   const account = await requireActiveUser();
   if (!account.canViewPerformance) redirect("/dashboard");
-  const range = reportRange(filters, new Date());
+  const now = new Date();
+  const range = reportRange(filters, now);
   if (!range)
     return { error: "Choose a valid period or enter both dates in chronological order." } as const;
   const { db } = await import("@/db");
@@ -522,7 +532,7 @@ export async function getMyPerformance(filters: ReportFilters = {}) {
   );
   const day = sql<string>`to_char(${sales.serviceTime} at time zone 'Africa/Accra','YYYY-MM-DD')`;
   const quantity = sql<number>`sum(${lines.quantity})`.mapWith(Number);
-  const { rows, popular, shifts, commissions } = await db.transaction(
+  const { rows, popular, shifts, commissions, absences, charges } = await db.transaction(
     async (tx) => {
       const rows = await tx
         .select({ ...metrics, day, branchId: branches.id, branch: branches.name })
@@ -547,10 +557,9 @@ export async function getMyPerformance(filters: ReportFilters = {}) {
         .select({
           branchId: branches.id,
           branch: branches.name,
-          minutes:
-            sql<number>`sum(floor(extract(epoch from (${attendance.departedAt}-${attendance.arrivedAt}))/60))`.mapWith(
-              Number,
-            ),
+          present: sql<number>`count(*)`.mapWith(Number),
+          late: sql<number>`count(*) filter (where ${attendance.arrivedAt} at time zone 'Africa/Accra'
+            >= ${attendance.day} + ${staffStartTime}::time + interval '1 minute')`.mapWith(Number),
         })
         .from(attendance)
         .innerJoin(branches, eq(branches.id, attendance.branchId))
@@ -558,7 +567,6 @@ export async function getMyPerformance(filters: ReportFilters = {}) {
           and(
             eq(attendance.userId, account.id),
             inArray(attendance.status, ["CLOCKED_IN", "APPROVED"]),
-            isNotNull(attendance.departedAt),
             gte(attendance.arrivedAt, range.start),
             lt(attendance.arrivedAt, range.end),
           ),
@@ -569,7 +577,24 @@ export async function getMyPerformance(filters: ReportFilters = {}) {
         { workerId: account.id, start: range.start, end: range.end },
         tx,
       );
-      return { rows, popular, shifts, commissions };
+      const through = range.to < dateKey(now) ? range.to : dateKey(now);
+      const charges =
+        range.from > through
+          ? []
+          : await listPayrollDeductions({ workerId: account.id, start: range.from, through }, tx);
+      const t = timeOffRequests;
+      const absences = await tx
+        .select({ kind: t.kind, start: t.start, end: t.end })
+        .from(t)
+        .where(
+          and(
+            eq(t.workerId, account.id),
+            eq(t.status, "APPROVED"),
+            lte(t.start, through),
+            gte(t.end, range.from),
+          ),
+        );
+      return { rows, popular, shifts, commissions, absences, charges };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
@@ -577,15 +602,35 @@ export async function getMyPerformance(filters: ReportFilters = {}) {
   const totals = emptyTotals();
   const daily = new Map<string, Totals>();
   const weekly = new Map<string, Totals>();
-  const locations = new Map<string, Totals & { id: string; name: string; minutes: number }>();
-  let minutes = 0;
+  const locations = new Map<string, Totals & { id: string; name: string; present: number }>();
+  // An approved off day takes precedence when a leave period spans it.
+  const off = new Set<number>();
+  const leave = new Set<number>();
+  for (const absence of absences) {
+    const first = Math.max(range.start.getTime(), Date.parse(absence.start));
+    const last = Math.min(range.end.getTime() - dayMs, now.getTime(), Date.parse(absence.end));
+    const dates = absence.kind === "OFF" ? off : leave;
+    for (let date = first; date <= last; date += dayMs) dates.add(date);
+  }
+  for (const date of off) leave.delete(date);
+  const attendanceSummary = {
+    present: 0,
+    late: 0,
+    leave: leave.size,
+    off: off.size,
+    latePesewas: charges.reduce(
+      (sum, charge) => (charge.kind === "LATE" ? sum + charge.amount : sum),
+      BigInt(0),
+    ),
+  };
   for (const shift of shifts) {
-    minutes += shift.minutes;
+    attendanceSummary.present += shift.present;
+    attendanceSummary.late += shift.late;
     locations.set(shift.branchId, {
       ...emptyTotals(),
       id: shift.branchId,
       name: shift.branch,
-      minutes: shift.minutes,
+      present: shift.present,
     });
   }
   for (const row of rows) {
@@ -594,7 +639,7 @@ export async function getMyPerformance(filters: ReportFilters = {}) {
       ...emptyTotals(),
       id: row.branchId,
       name: row.branch,
-      minutes: 0,
+      present: 0,
     };
     addTotals(branch, row);
     locations.set(row.branchId, branch);
@@ -609,7 +654,7 @@ export async function getMyPerformance(filters: ReportFilters = {}) {
   return {
     range,
     totals,
-    minutes,
+    attendanceSummary,
     popular,
     locations: [...locations.values()],
     daily,

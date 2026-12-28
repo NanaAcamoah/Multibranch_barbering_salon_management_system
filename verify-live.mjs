@@ -332,6 +332,8 @@ console.log(
 );
 choose(render(), "provider");
 render()((node) => node.props.service?.id === "cut").change(1);
+assert.equal(render()((node) => node.props.children === "Review sale").disabled, true);
+render()((node) => node.props.name === "paymentMethod" && node.props.value === "CASH").onChange();
 render()((node) => node.props.open === false && node.props.onOpenChange).onOpenChange(true);
 const quantity = (find) => find((node) => node.props.service?.id === "cut").quantity;
 const button = (find) => find((node) => node.props.children === "Record sale");

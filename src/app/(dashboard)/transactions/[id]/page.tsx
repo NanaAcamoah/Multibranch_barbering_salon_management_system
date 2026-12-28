@@ -12,6 +12,7 @@ import {
   historyFilters,
   historyUrl,
   money,
+  paymentLabel,
   SaleStatus,
   serviceDate,
   type SearchParams,
@@ -28,6 +29,7 @@ async function Details({ params, searchParams }: Props) {
     ["Branch", sale.branch],
     ["Barber", sale.barber],
     ["Recorded by", sale.recorder ?? "Super Admin"],
+    ["Payment method", paymentLabel(sale.paymentMethod)],
     ["Service time (Ghana)", serviceDate(sale.serviceTime)],
   ];
   if (sale.commission) {

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -15,9 +14,14 @@ import {
 import {
   decimalText,
   frequencies,
+  isLevel,
+  levelLabel,
+  levelNames,
+  levelValue,
   payLabel,
   weekdays,
   type PaySettings,
+  type PayrollDefaults,
   type Agreement,
 } from "./compensation";
 
@@ -103,29 +107,28 @@ export function ScheduleFields({
   const [salary, setSalary] = useState<string>(initial.salaryFrequency);
   const [weekly, setWeekly] = useState(String(initial.weeklyPayday));
   const [monthly, setMonthly] = useState(String(initial.monthlyPayday));
-  const visible = [kind !== "salary" && commission, kind !== "commission" && salary];
+  const probation = kind === "PROBATIONARY";
+  const hasCommission = kind !== "salary" && !probation;
+  const visible = [
+    hasCommission && commission,
+    probation ? "MONTHLY" : kind !== "commission" && salary,
+  ];
   return (
     <>
-      {kind !== "salary" ? (
-        <>
-          <PayInput
-            name="commissionRate"
-            label={kind === "defaults" ? "Suggested commission (%) · Optional" : "Commission (%)"}
-            initial={decimalText(initial.commissionBps)}
-            required={kind !== "defaults"}
-          />
-          <Choice
-            name="commissionFrequency"
-            label="Commission frequency"
-            value={commission}
-            options={frequencies}
-            onChange={setCommission}
-          />
-        </>
+      {hasCommission ? (
+        <Choice
+          name="commissionFrequency"
+          label="Commission frequency"
+          value={commission}
+          options={frequencies}
+          onChange={setCommission}
+        />
       ) : (
         <input type="hidden" name="commissionFrequency" value={commission} />
       )}
-      {kind !== "commission" ? (
+      {probation ? (
+        <input type="hidden" name="salaryFrequency" value="MONTHLY" />
+      ) : kind !== "commission" ? (
         <Choice
           name="salaryFrequency"
           label="Salary frequency"
@@ -219,14 +222,16 @@ export function CompensationFields({
   settings,
   today,
   provider,
+  manager,
   branches,
   error,
   pending,
 }: {
   saved?: Agreement;
-  settings: PaySettings;
+  settings: PayrollDefaults;
   today: string;
   provider: boolean;
+  manager: boolean;
   branches: { id: string; name: string }[];
   error?: string;
   pending: boolean;
@@ -234,14 +239,14 @@ export function CompensationFields({
   const [kind, setKind] = useState("keep");
   const [custom, setCustom] = useState(Boolean(saved && Object.keys(saved.shares).length));
   const initial = saved ?? settings;
+  const salary = kind === "salary" || kind === "PROBATIONARY";
   const options: Record<string, string> = {
     keep: saved ? "Keep saved terms" : "Set up later",
-    salary: "Fixed salary",
   };
   if (provider) {
-    options.commission = "Commission only";
-    options.hybrid = "Salary + commission";
-  }
+    Object.assign(options, levelNames);
+    if (!manager) delete options.BRANCH_MANAGER;
+  } else options.salary = "Fixed salary";
   return (
     <fieldset
       id="compensation"
@@ -261,41 +266,37 @@ export function CompensationFields({
       </p>
       <Choice
         name="compensation"
-        label="Compensation type"
+        label={provider ? "Staff level" : "Compensation type"}
         value={kind}
         options={options}
         onChange={setKind}
       />
-      {saved && kind === "keep" ? (
-        <Button
-          type="button"
-          variant="outline"
-          className="self-end"
-          onClick={() =>
-            setKind(
-              !provider || saved.commissionBps === null
-                ? "salary"
-                : saved.salaryPesewas
-                  ? "hybrid"
-                  : "commission",
-            )
-          }
+      {isLevel(kind) ? (
+        <p
+          role="status"
+          className="bg-accent text-accent-foreground self-end rounded-lg p-3 text-sm font-medium"
         >
-          Change terms
-        </Button>
+          {levelLabel(kind, settings)}
+          <input type="hidden" name="levelValue" value={decimalText(levelValue(kind, settings))} />
+        </p>
       ) : null}
+      {manager && !provider && (
+        <p className="text-muted-foreground self-end text-sm">
+          Enable “Also works as a barber” to assign a level for personal services.
+        </p>
+      )}
       {kind !== "keep" ? (
         <>
           <input type="hidden" name="agreementVersion" value={saved?.version ?? ""} />
-          {kind !== "commission" ? (
+          {kind === "salary" ? (
             <PayInput
               name="salary"
               label="Base salary (GHS)"
               initial={decimalText(saved?.salaryPesewas ?? null)}
             />
           ) : null}
-          <ScheduleFields initial={initial} kind={kind} />
-          {kind !== "commission" ? (
+          <ScheduleFields initial={initial} kind={salary ? kind : "commission"} />
+          {salary ? (
             <>
               <Label className="min-h-11 sm:col-span-2">
                 <input

@@ -23,6 +23,8 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import {
   initialSettings,
+  dailyLeavePay,
+  levelValue,
   field,
   payLabel,
   readOpeningBalance,
@@ -43,6 +45,7 @@ import {
   branchMemberships,
   haircutTransactions as sales,
   payrollDefaults,
+  timeOffRequests,
   payrollNotifications as notifications,
   payrollAdvances,
   payrollBonuses,
@@ -234,7 +237,7 @@ async function deductionSources(db: Reader, ids: string[], start: string, throug
   return grouped;
 }
 
-const earningPriority = { Commission: 0, Salary: 1, Bonus: 2 };
+const earningPriority = { Commission: 0, Salary: 1, Bonus: 2, "Leave pay": 3 };
 type CommissionSource = { id: string; sourceId: string; date: string; amount: bigint };
 
 export async function listCommissionSources(
@@ -682,7 +685,7 @@ function earningKey(component: string, period: PayPeriod) {
 }
 
 type EarningsPeriod = PayPeriod & {
-  component: "Salary" | "Commission";
+  component: "Salary" | "Commission" | "Leave pay";
   key: string;
   previous: boolean;
   fullSalary: bigint | null;
@@ -726,6 +729,7 @@ async function agreementHistory(tx: Transaction, asOf: Date, ids?: string[]) {
       version: agreements.version,
       effectiveAt: agreements.effectiveAt,
       endedAt: agreements.endedAt,
+      level: agreements.level,
       salaryPesewas: agreements.salaryPesewas,
       salaryFrequency: agreements.salaryFrequency,
       commissionBps: agreements.commissionBps,
@@ -746,8 +750,63 @@ async function agreementHistory(tx: Transaction, asOf: Date, ids?: string[]) {
     .orderBy(desc(agreements.effectiveAt));
 }
 
+async function approvedAbsences(tx: Transaction, from: string, to: string, ids?: string[]) {
+  const t = timeOffRequests;
+  const rows = await tx
+    .select({
+      workerId: t.workerId,
+      kind: t.kind,
+      start: t.start,
+      end: t.end,
+      entryLeave: t.entryLeave,
+      middleLeave: t.middleLeave,
+      managerLeave: t.managerLeave,
+    })
+    .from(t)
+    .where(
+      and(
+        eq(t.status, "APPROVED"),
+        lte(t.start, to),
+        gte(t.end, from),
+        ids ? inArray(t.workerId, ids) : undefined,
+      ),
+    );
+  return Map.groupBy(rows, (r) => r.workerId);
+}
+
+// Derive one source per Ghana date from approved requests, never from daily attendance.
+function leaveDays(
+  absences: Awaited<ReturnType<typeof approvedAbsences>>,
+  history: Awaited<ReturnType<typeof agreementHistory>>,
+  from: string,
+  to: string,
+) {
+  const days = [];
+  const rows = absences.get(history[0].workerId) ?? [];
+  const off = rows.filter((r) => r.kind === "OFF");
+  for (const row of rows) {
+    if (row.kind !== "LEAVE") continue;
+    const last = Date.parse(row.end < to ? row.end : to);
+    for (let time = Date.parse(row.start > from ? row.start : from); time <= last; time += dayMs) {
+      const date = dateKey(new Date(time));
+      if (off.some((d) => d.start <= date && d.end >= date)) continue;
+      const terms = history.find((r) => dateKey(r.effectiveAt) <= date);
+      if (!terms || (terms.endedAt && dateKey(terms.endedAt) < date)) continue;
+      const amount = dailyLeavePay(terms.level, row);
+      if (amount) days.push({ date, amount: BigInt(amount), terms });
+    }
+  }
+  return days.sort((a, b) => a.date.localeCompare(b.date));
+}
+
 export function emptyPayrollCosts() {
-  return { salary: BigInt(0), commission: BigInt(0), bonuses: BigInt(0), recovered: BigInt(0) };
+  return {
+    salary: BigInt(0),
+    commission: BigInt(0),
+    bonuses: BigInt(0),
+    leavePay: BigInt(0),
+    recovered: BigInt(0),
+  };
 }
 
 // Compute each worker's weights across branches before filtering. The caller supplies
@@ -770,7 +829,7 @@ export async function payrollCosts(
   if (through < range.start) return { byBranch, unallocated, total };
   const to = dateKey(through);
   const { match, fields } = commissionForSale(tx, owner);
-  const [history, commissions, bonuses, recoveries] = await Promise.all([
+  const [history, commissions, bonuses, recoveries, absences] = await Promise.all([
     agreementHistory(tx, through),
     tx
       .select({
@@ -810,6 +869,7 @@ export async function payrollCosts(
         ),
       )
       .groupBy(payrollRecoveries.workerId),
+    approvedAbsences(tx, range.from, to),
   ]);
 
   for (const row of commissions) branch(row.id).commission += row.weight;
@@ -817,7 +877,19 @@ export async function payrollCosts(
     commissions.filter((row) => row.weight > 0),
     (row) => row.workerId,
   );
+  const workers = Map.groupBy(history, (row) => row.workerId);
+  const leavePay = [];
+  for (const workerId of absences.keys()) {
+    const revisions = workers.get(workerId);
+    if (!revisions) continue;
+    const amount = leaveDays(absences, revisions, range.from, to).reduce(
+      (sum, d) => sum + d.amount,
+      BigInt(0),
+    );
+    if (amount) leavePay.push({ workerId, amount });
+  }
   for (const [key, entries] of [
+    ["leavePay", leavePay],
     ["bonuses", bonuses],
     ["recovered", recoveries],
   ] as const) {
@@ -828,7 +900,6 @@ export async function payrollCosts(
     }
   }
 
-  const workers = Map.groupBy(history, (row) => row.workerId);
   const ids = [...workers.keys()].filter((id) =>
     workers.get(id)!.some((r) => r.salaryPesewas !== null),
   );
@@ -868,6 +939,7 @@ export async function payrollCosts(
     total.salary += costs.salary;
     total.commission += costs.commission;
     total.bonuses += costs.bonuses;
+    total.leavePay += costs.leavePay;
     total.recovered += costs.recovered;
   }
   return { byBranch, unallocated, total };
@@ -878,8 +950,9 @@ async function loadEarnings(tx: Transaction, ids: string[], asOf: Date, owner: b
   if (!history.length) return null;
   const first = history[history.length - 1];
   const start = dateKey(first.effectiveAt);
-  const [allocation, salesHistory, charges, balances, recorded, bonuses, advances] =
+  const [absences, allocation, salesHistory, charges, balances, recorded, bonuses, advances] =
     await Promise.all([
+      approvedAbsences(tx, start, dateKey(asOf), ids),
       owner && history.some((r) => r.salaryPesewas !== null)
         ? salaryAllocations(tx, ids, asOf)
         : null,
@@ -937,6 +1010,7 @@ async function loadEarnings(tx: Transaction, ids: string[], asOf: Date, owner: b
     ]);
   return {
     history: Map.groupBy(history, (r) => r.workerId),
+    absences,
     allocation,
     salesHistory,
     charges,
@@ -958,6 +1032,7 @@ function calculateWorkerEarnings(
   if (!inputs || !history) return null;
   const periods: EarningsPeriod[] = [];
   let selectedSalary = BigInt(0);
+  let selectedLeave = BigInt(0);
   const endedAt = history[0].endedAt;
   const through = endedAt && endedAt < asOf ? endedAt : asOf;
   const first = history[history.length - 1];
@@ -1010,6 +1085,31 @@ function calculateWorkerEarnings(
   const commissions = new Map<string, bigint>();
   const sources = new Map<string, PayrollStatement["earnings"][number]["sources"]>();
   let bonusTotal = BigInt(0);
+  const leave = new Map<string, bigint>();
+  for (const { date, amount, terms } of leaveDays(
+    inputs.absences,
+    history,
+    start,
+    dateKey(through),
+  )) {
+    const key = earningKey(
+      "Leave pay",
+      payPeriodFor(new Date(date), terms.commissionFrequency, terms),
+    );
+    leave.set(key, (leave.get(key) ?? BigInt(0)) + amount);
+    if (range && date >= range.from && date <= range.to) selectedLeave += amount;
+    if (review) {
+      const items = sources.get(key) ?? [];
+      items.push({
+        id: "leave:" + date,
+        date,
+        amount: String(amount),
+        agreement: terms.version,
+        label: "Paid leave",
+      });
+      sources.set(key, items);
+    }
+  }
   for (const bonus of bonuses) {
     const gross = BigInt(bonus.amount);
     bonusTotal += gross;
@@ -1047,7 +1147,8 @@ function calculateWorkerEarnings(
 
   // Replay from the first agreement, including debt carried from periods
   // older than the two windows displayed on the dashboard.
-  for (const component of ["Salary", "Commission"] as const) {
+  for (const component of ["Salary", "Commission", "Leave pay"] as const) {
+    if (component === "Leave pay" && !leave.size) continue;
     const salary = component === "Salary";
     const schedules = new Set(
       history
@@ -1086,7 +1187,8 @@ function calculateWorkerEarnings(
             if (date >= range.from && date <= range.to) selectedSalary += day.amount;
           }
         }
-        const accrued = result?.accrued ?? commissions.get(key) ?? BigInt(0);
+        const accrued = result?.accrued ?? leave.get(key) ?? commissions.get(key) ?? BigInt(0);
+        if (component === "Leave pay" && !accrued) continue;
         if (accrued)
           earnings.push({ key, component, payday: dateKey(period.payday), gross: accrued });
         if (!review && period.start < previous.start) continue;
@@ -1183,6 +1285,7 @@ function calculateWorkerEarnings(
     calculation,
     completed,
     selectedSalary,
+    selectedLeave,
     salesHistory,
     charges,
     recorded,
@@ -1284,13 +1387,15 @@ export async function getMyEarnings(range: EarningsRange, requestedPage = 1) {
         from,
         to,
         salary: selectedSalary,
+        leavePay: result.selectedLeave,
         commission,
         bonus,
-        gross: selectedSalary + commission + bonus,
+        gross: selectedSalary + commission + bonus + result.selectedLeave,
         deductions: deductions.reduce((sum, charge) => sum + charge.amount, BigInt(0)),
         estimatedRecovery,
         recovered,
         terms: {
+          level: current.level,
           salaryPesewas: current.salaryPesewas,
           salaryFrequency: current.salaryFrequency,
           commissionBps: current.commissionBps,
@@ -2847,6 +2952,13 @@ async function settingsFor(db: Reader) {
   const [settings] = await db
     .select({
       version: payrollDefaults.version,
+      entryLeave: payrollDefaults.entryLeave,
+      middleLeave: payrollDefaults.middleLeave,
+      managerLeave: payrollDefaults.managerLeave,
+      entryBps: payrollDefaults.entryBps,
+      middleBps: payrollDefaults.middleBps,
+      managerBps: payrollDefaults.managerBps,
+      probationPesewas: payrollDefaults.probationPesewas,
       commissionBps: payrollDefaults.commissionBps,
       commissionFrequency: payrollDefaults.commissionFrequency,
       salaryFrequency: payrollDefaults.salaryFrequency,
@@ -2922,6 +3034,7 @@ export async function savePayrollDefaults(data: FormData) {
 async function latest(db: Reader, ids: string[], now: Date, scheduled: boolean) {
   return db
     .selectDistinctOn([agreements.workerId], {
+      level: agreements.level,
       workerId: agreements.workerId,
       version: agreements.version,
       effectiveAt: agreements.effectiveAt,
@@ -3019,9 +3132,8 @@ export async function getPayrollStaff() {
       id: w.id,
       name: w.name,
       staffId: formatWorkerId(w.initials, w.number),
-      eligible:
-        (w.role === "BARBER" || (w.role === "MANAGER" && w.managerBarber)) &&
-        saved?.commissionBps !== null,
+      eligible: w.role === "BARBER" || (w.role === "MANAGER" && w.managerBarber),
+      manager: w.role === "MANAGER",
       version: saved?.version ?? "",
       summary: current ? payLabel(current) : scheduled ? "Starts soon" : "Setup required",
       scheduled: scheduled ? scheduled.effectiveDate + " · " + payLabel(scheduled) : null,
@@ -3113,6 +3225,12 @@ async function writeTerms(
 // Worker enrollment and editing hold the worker lock in this same transaction.
 export async function saveCompensation(tx: Transaction, actorId: string, change: Change) {
   await lockOwner(tx, actorId);
+  const { level, commissionBps, salaryPesewas } = change.agreement;
+  if (level) {
+    const expected = levelValue(level, await settingsFor(tx));
+    if (!change.provider || (level === "PROBATIONARY" ? salaryPesewas : commissionBps) !== expected)
+      throw new CompensationError(stale);
+  }
   const now = new Date();
   await writeTerms(tx, actorId, [change], now, await loadTerms(tx, [change.id], now, true));
 }
@@ -3145,15 +3263,30 @@ export async function changeCommissionRates(data: FormData) {
         throw new CompensationError(
           "A selected worker already has scheduled terms. Use the scheduled date or edit the worker individually.",
         );
-      if (previous?.commissionBps === null)
-        throw new CompensationError("Use Edit to change a salary agreement to hybrid pay.");
+      const { level } = request;
+      if (w.role !== "BARBER" && !(w.role === "MANAGER" && w.managerBarber))
+        throw new CompensationError("Use Edit to manage fixed salary for non-providers.");
+      if (level === "BRANCH_MANAGER" && w.role !== "MANAGER")
+        throw new CompensationError(
+          "Select only managers who provide barber services for this level.",
+        );
+      const salary = level === "PROBATIONARY";
+      const value = levelValue(level, defaults);
+      const schedule = previous ?? defaults;
       return {
         id: w.id,
-        provider: w.role === "BARBER" || (w.role === "MANAGER" && w.managerBarber),
+        provider: true,
         agreement: {
-          ...(previous ?? { ...defaults, salaryPesewas: null, shares: {} }),
+          level,
+          commissionFrequency: schedule.commissionFrequency,
+          salaryFrequency: salary ? ("MONTHLY" as const) : schedule.salaryFrequency,
+          recoveryBps: schedule.recoveryBps,
+          weeklyPayday: schedule.weeklyPayday,
+          monthlyPayday: schedule.monthlyPayday,
+          shares: salary ? (previous?.shares ?? {}) : {},
+          salaryPesewas: salary ? value : null,
           version: versions.get(w.id)!,
-          commissionBps: request.commissionBps,
+          commissionBps: salary ? null : value,
           effectiveDate: request.effectiveDate,
           reason: request.reason,
         },
