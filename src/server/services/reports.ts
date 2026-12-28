@@ -16,7 +16,7 @@ import { worksAsBarber } from "./barbers";
 import { getBranchContext } from "./branches";
 import { openAttendance, requirePosOperator } from "./pos";
 import { startOfDay } from "./transactions";
-import { listCommissions } from "./payroll";
+import { emptyPayrollCosts, listCommissions, payrollCosts } from "./payroll";
 
 export type ReportFilters = {
   view?: string | string[];
@@ -218,6 +218,21 @@ function operatingResults(revenue: bigint, costs: bigint) {
   return { costs, profit, marginHundredths: percentageHundredths(profit, revenue) };
 }
 
+function payrollImpact(costs: ReturnType<typeof emptyPayrollCosts>) {
+  return costs.recovered - costs.salary - costs.commission - costs.bonuses;
+}
+
+function afterPayroll(
+  revenue: bigint,
+  operatingProfit: bigint,
+  payroll: Awaited<ReturnType<typeof payrollCosts>>,
+  branchId?: string,
+) {
+  const costs = branchId ? (payroll.byBranch.get(branchId) ?? emptyPayrollCosts()) : payroll.total;
+  const profit = operatingProfit + payrollImpact(costs);
+  return { ...costs, profit, marginHundredths: percentageHundredths(profit, revenue) };
+}
+
 const costs = sql<bigint>`coalesce(sum(${expenses.amountPesewas}),0)`.mapWith(BigInt);
 
 function expenseScope(range: Range, branchId?: string) {
@@ -317,7 +332,7 @@ async function businessPerformance(
       branchId ? eq(sales.branchId, branchId) : undefined,
     );
   // All breakdowns and comparisons must reflect the same snapshot during live updates.
-  const { rows, spending, comparison } = await db.transaction(
+  const { rows, spending, payroll, comparison } = await db.transaction(
     async (tx) => {
       const rows = await tx
         .select({
@@ -336,19 +351,25 @@ async function businessPerformance(
         .from(expenses)
         .where(expenseScope(range, branchId))
         .groupBy(expenses.expenseDate, expenses.branchId);
-      if (!previous) return { rows, spending };
+      const payroll = await payrollCosts(tx, range, now);
+      if (!previous) return { rows, spending, payroll };
       const [totals] = await tx.select(metrics).from(sales).where(scope(previous));
       const [prior] = await tx
         .select({ costs })
         .from(expenses)
         .where(expenseScope(previous, branchId));
+      const operations = operatingResults(totals.revenue, prior.costs);
+      const priorPayroll = await payrollCosts(tx, previous, now);
       return {
         rows,
         spending,
+        payroll,
         comparison: {
           range: previous,
           totals,
-          operations: operatingResults(totals.revenue, prior.costs),
+          operations,
+          payroll: afterPayroll(totals.revenue, operations.profit, priorPayroll, branchId),
+          unallocatedImpact: branchId ? undefined : payrollImpact(priorPayroll.unallocated),
         },
       };
     },
@@ -392,19 +413,28 @@ async function businessPerformance(
   }
   const byRevenue = (a: Totals & { name: string }, b: Totals & { name: string }) =>
     a.revenue === b.revenue ? a.name.localeCompare(b.name) : a.revenue > b.revenue ? -1 : 1;
+  const operations = operatingResults(totals.revenue, expensesTotal);
   return {
     totals,
-    operations: operatingResults(totals.revenue, expensesTotal),
+    operations,
     barbers: [...staff.values()].sort(byRevenue),
     performance: {
       comparison,
+      payroll: afterPayroll(totals.revenue, operations.profit, payroll, branchId),
+      unallocated: branchId
+        ? undefined
+        : { ...payroll.unallocated, profit: payrollImpact(payroll.unallocated) },
       ...activitySeries(range, activity, now),
       locations: branchId
         ? []
-        : [...locations.values()].sort(byRevenue).map((item) => ({
-            ...item,
-            ...operatingResults(item.revenue, item.costs),
-          })),
+        : [...locations.values()].sort(byRevenue).map((item) => {
+            const operations = operatingResults(item.revenue, item.costs);
+            return {
+              ...item,
+              ...operations,
+              payroll: afterPayroll(item.revenue, operations.profit, payroll, item.id),
+            };
+          }),
     },
   };
 }

@@ -570,6 +570,28 @@ type Branch = { id: string; code: string; name: string };
 type Assignment = Branch & { startedAt: Date; endedAt: Date | null };
 type Share = Branch & { agreementId: string; shareBps: number };
 
+// Use exact remainders even when the weights are consolidated commission amounts.
+function splitByWeight(amount: bigint, weights: (Branch & { weight: bigint | number })[]) {
+  const divisor = weights.reduce((sum, w) => sum + BigInt(w.weight), BigInt(0));
+  const sign = BigInt(amount < 0 ? -1 : 1);
+  let left = amount * sign;
+  const parts = weights.map(({ id, name, code, weight }) => {
+    const scaled = amount * sign * BigInt(weight);
+    left -= scaled / divisor;
+    return { id, name, code, amount: scaled / divisor, remainder: scaled % divisor };
+  });
+  parts.sort((a, b) => {
+    if (a.remainder !== b.remainder) return a.remainder > b.remainder ? -1 : 1;
+    return a.code < b.code ? -1 : a.code > b.code ? 1 : 0;
+  });
+  return parts.map(({ id, name, code, amount }, index) => ({
+    id,
+    name,
+    code,
+    amount: sign * (amount + BigInt(index < Number(left) ? 1 : 0)),
+  }));
+}
+
 export function salaryByBranch(days: SalaryDay[], assignments: Assignment[], shares: Share[]) {
   const groups = new Map<string, { weights: (Branch & { weight: number })[]; amount: bigint }>();
   let unallocated = BigInt(0);
@@ -584,8 +606,7 @@ export function salaryByBranch(days: SalaryDay[], assignments: Assignment[], sha
       unallocated += amount;
       continue;
     }
-    // Allocate together for every day with the same split. Stable order also
-    // breaks equal remainder ties, independently of database row order.
+    // Allocate together for every day with the same split.
     weights.sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
     const key = weights.map((w) => w.id + ":" + w.weight).join(",");
     const group = groups.get(key) ?? { weights, amount: BigInt(0) };
@@ -594,22 +615,10 @@ export function salaryByBranch(days: SalaryDay[], assignments: Assignment[], sha
   }
   const totals = new Map<string, Branch & { amount: bigint }>();
   for (const { weights, amount } of groups.values()) {
-    const divisor = BigInt(weights.reduce((sum, w) => sum + w.weight, 0));
-    let left = amount;
-    const parts = weights.map(({ id, name, code, weight }) => {
-      const scaled = amount * BigInt(weight);
-      left -= scaled / divisor;
-      return { id, name, code, amount: scaled / divisor, remainder: Number(scaled % divisor) };
-    });
-    parts.sort((a, b) => b.remainder - a.remainder);
-    for (const [index, { id, name, code, amount }] of parts.entries()) {
+    for (const part of splitByWeight(amount, weights)) {
+      const { id, name, code } = part;
       const prior = totals.get(id)?.amount ?? BigInt(0);
-      totals.set(id, {
-        id,
-        name,
-        code,
-        amount: prior + amount + BigInt(index < Number(left) ? 1 : 0),
-      });
+      totals.set(id, { id, name, code, amount: prior + part.amount });
     }
   }
   return { branches: Array.from(totals.values()), unallocated };
@@ -652,6 +661,16 @@ async function salaryAllocations(tx: Transaction, ids: string[], through: Date) 
     assignments: Map.groupBy(assignments, (r) => r.workerId),
     shares: Map.groupBy(shares, (r) => r.workerId),
   };
+}
+
+function eligibleAssignments(assignments: Assignment[], through: Date, endedAt: Date | null) {
+  return assignments
+    .filter((a) => a.startedAt <= through)
+    .map((a) => ({
+      ...a,
+      // Deactivation closes assignments but the final day still earns salary.
+      endedAt: endedAt && a.endedAt?.getTime() === endedAt.getTime() ? null : a.endedAt,
+    }));
 }
 
 function dateKey(date: Date) {
@@ -700,8 +719,8 @@ async function earningsFor(
 
 // The dashboard and payroll list read one set of sources for all requested
 // workers. Group before calculating so every cap and balance stays personal.
-async function loadEarnings(tx: Transaction, ids: string[], asOf: Date, owner: boolean) {
-  const history = await tx
+async function agreementHistory(tx: Transaction, asOf: Date, ids?: string[]) {
+  return tx
     .select({
       workerId: agreements.workerId,
       version: agreements.version,
@@ -718,13 +737,144 @@ async function loadEarnings(tx: Transaction, ids: string[], asOf: Date, owner: b
     .from(agreements)
     .where(
       and(
-        inArray(agreements.workerId, ids),
+        ids ? inArray(agreements.workerId, ids) : undefined,
         isNull(agreements.cancelledAt),
         lte(agreements.effectiveAt, asOf),
         or(isNull(agreements.endedAt), lt(agreements.effectiveAt, agreements.endedAt)),
       ),
     )
     .orderBy(desc(agreements.effectiveAt));
+}
+
+export function emptyPayrollCosts() {
+  return { salary: BigInt(0), commission: BigInt(0), bonuses: BigInt(0), recovered: BigInt(0) };
+}
+
+// Compute each worker's weights across branches before filtering. The caller supplies
+// the same read-only snapshot used for sales and operational expenses.
+export async function payrollCosts(
+  tx: Transaction,
+  range: { start: Date; end: Date; from: string; to: string },
+  now: Date,
+) {
+  const owner = await requireSuperAdmin();
+  const byBranch = new Map<string, ReturnType<typeof emptyPayrollCosts>>();
+  const unallocated = emptyPayrollCosts();
+  const total = emptyPayrollCosts();
+  function branch(id: string) {
+    const costs = byBranch.get(id) ?? emptyPayrollCosts();
+    byBranch.set(id, costs);
+    return costs;
+  }
+  const through = new Date(Math.min(now.getTime(), range.end.getTime() - 1));
+  if (through < range.start) return { byBranch, unallocated, total };
+  const to = dateKey(through);
+  const { match, fields } = commissionForSale(tx, owner);
+  const [history, commissions, bonuses, recoveries] = await Promise.all([
+    agreementHistory(tx, through),
+    tx
+      .select({
+        workerId: sales.barberId,
+        id: sales.branchId,
+        code: branches.code,
+        name: branches.name,
+        weight: sql<bigint>`sum(${fields.amountPesewas})`.mapWith(BigInt),
+      })
+      .from(sales)
+      .innerJoin(agreements, match)
+      .innerJoin(branches, eq(branches.id, sales.branchId))
+      .where(and(gte(sales.serviceTime, range.start), lt(sales.serviceTime, range.end)))
+      .groupBy(sales.barberId, sales.branchId, branches.code, branches.name),
+    tx
+      .select({
+        workerId: payrollBonuses.workerId,
+        amount: sql<bigint>`sum(${payrollBonuses.amount})`.mapWith(BigInt),
+      })
+      .from(payrollBonuses)
+      .where(and(gte(payrollBonuses.date, range.from), lte(payrollBonuses.date, to)))
+      .groupBy(payrollBonuses.workerId),
+    // Signed postings include reversals. Advance repayments and overpayments
+    // settle balances and are never retained deductions.
+    tx
+      .select({
+        workerId: payrollRecoveries.workerId,
+        amount: sql<bigint>`sum(${payrollRecoveries.amount})`.mapWith(BigInt),
+      })
+      .from(payrollRecoveries)
+      .leftJoin(openings, eq(openings.id, payrollRecoveries.openingId))
+      .where(
+        and(
+          gte(payrollRecoveries.payday, range.from),
+          lte(payrollRecoveries.payday, to),
+          or(isNotNull(payrollRecoveries.deductionId), eq(openings.kind, "PRIOR")),
+        ),
+      )
+      .groupBy(payrollRecoveries.workerId),
+  ]);
+
+  for (const row of commissions) branch(row.id).commission += row.weight;
+  const weights = Map.groupBy(
+    commissions.filter((row) => row.weight > 0),
+    (row) => row.workerId,
+  );
+  for (const [key, entries] of [
+    ["bonuses", bonuses],
+    ["recovered", recoveries],
+  ] as const) {
+    for (const { workerId, amount } of entries) {
+      const split = weights.get(workerId);
+      if (!split) unallocated[key] += amount;
+      else for (const part of splitByWeight(amount, split)) branch(part.id)[key] += part.amount;
+    }
+  }
+
+  const workers = Map.groupBy(history, (row) => row.workerId);
+  const ids = [...workers.keys()].filter((id) =>
+    workers.get(id)!.some((r) => r.salaryPesewas !== null),
+  );
+  if (ids.length) {
+    const allocation = await salaryAllocations(tx, ids, through);
+    for (const id of ids) {
+      const revisions = workers.get(id)!;
+      const { endedAt } = revisions[0];
+      const last = endedAt && endedAt < through ? endedAt : through;
+      const start = Math.max(
+        range.start.getTime(),
+        revisions[revisions.length - 1].effectiveAt.getTime(),
+      );
+      const assignments = eligibleAssignments(allocation.assignments.get(id) ?? [], last, endedAt);
+      const shares = allocation.shares.get(id) ?? [];
+      const frequencies = new Set(
+        revisions.filter((r) => r.salaryPesewas !== null).map((r) => r.salaryFrequency),
+      );
+      for (const frequency of frequencies) {
+        // Start each accrual at the pay-period boundary to preserve running rounding.
+        for (let cursor = new Date(start); cursor <= last;) {
+          const period = payPeriodFor(cursor, frequency, revisions[0]);
+          const { days } = salaryAccruedThrough(period, last, revisions);
+          const split = salaryByBranch(
+            days.filter((d) => d.day >= range.start.getTime()),
+            assignments,
+            shares,
+          );
+          for (const part of split.branches) branch(part.id).salary += part.amount;
+          unallocated.salary += split.unallocated;
+          cursor = period.end;
+        }
+      }
+    }
+  }
+  for (const costs of [...byBranch.values(), unallocated]) {
+    total.salary += costs.salary;
+    total.commission += costs.commission;
+    total.bonuses += costs.bonuses;
+    total.recovered += costs.recovered;
+  }
+  return { byBranch, unallocated, total };
+}
+
+async function loadEarnings(tx: Transaction, ids: string[], asOf: Date, owner: boolean) {
+  const history = await agreementHistory(tx, asOf, ids);
   if (!history.length) return null;
   const first = history[history.length - 1];
   const start = dateKey(first.effectiveAt);
@@ -814,13 +964,11 @@ function calculateWorkerEarnings(
   const start = dateKey(first.effectiveAt);
   const allocation = inputs.allocation
     ? {
-        assignments: (inputs.allocation.assignments.get(workerId) ?? [])
-          .filter((a) => a.startedAt <= through)
-          .map((a) => ({
-            ...a,
-            // Keep assignments through the worker's final eligible day.
-            endedAt: endedAt && a.endedAt?.getTime() === endedAt.getTime() ? null : a.endedAt,
-          })),
+        assignments: eligibleAssignments(
+          inputs.allocation.assignments.get(workerId) ?? [],
+          through,
+          endedAt,
+        ),
         shares: inputs.allocation.shares.get(workerId) ?? [],
       }
     : null;

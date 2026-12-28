@@ -59,6 +59,8 @@ Record the reason an existing primitive cannot satisfy a requirement before intr
 
 ## Payroll
 
+Phase 10 adds `PayrollSummary` to the Super Admin’s **Dashboard → Business performance** report. The summary follows the branch, period and Compare controls. **Payroll by branch** expands under All branches to show salary, commission, bonuses, recovered deductions and profit after payroll, including an Unallocated row. A dash indicates an undefined margin at zero revenue. The expense form warns about duplicate payroll costs during entry and correction without revealing payroll figures.
+
 Phase 9 adds `PayrollBell` to the header. A Sheet shows the active account's paginated history, unread count, record links and individual or bulk read controls. Staff open **My Earnings → My payslips**. The owner opens saved approvals under **Payroll → Payroll periods**. Both use `Payslip` with a print action and private PDF download. **Payroll → Exports** lets the owner select a month for a PDF summary or an Excel workbook with Earnings, Commissions, Payments and Outstanding sheets.
 
 Phase 8 adds **Bonuses** at `/payroll?view=bonuses` and **Advances** at `/payroll?view=advances` for the Super Admin. `PayrollEntryForm` reuses Choice, PayInput, Input, Label, Textarea, Button and AlertDialog. Review the worker, amount, date and reason or repayment schedule before saving. `EntryHistory` lists dated bonuses and shows principal, approved repayments and outstanding balances with expandable repayment history. The Staff profile and each worker's own earnings preview reuse this history. The owner dashboard separates repaid and outstanding advances.

@@ -689,6 +689,115 @@ function FinancialTable({
   );
 }
 
+function PayrollSummary({ performance }: { performance: Performance }) {
+  const { payroll, comparison, locations, unallocated } = performance;
+  const components = [
+    ["salary", "Salaries"],
+    ["commission", "Commissions"],
+    ["bonuses", "Bonuses"],
+    ["recovered", "Deductions recovered"],
+  ] as const;
+  const figures = [
+    ...components.map(([key, label]) => ({
+      label,
+      value: formatPesewas(payroll[key]),
+      delta: change(payroll[key], comparison?.payroll[key], "money", key !== "recovered"),
+    })),
+    {
+      label: "Profit after payroll",
+      value: formatPesewas(payroll.profit),
+      delta: change(payroll.profit, comparison?.payroll.profit, "money"),
+    },
+    {
+      label: "Margin after payroll",
+      value:
+        payroll.marginHundredths === null
+          ? "—"
+          : percentage.format(decimal(payroll.marginHundredths)) + "%",
+      delta: change(payroll.marginHundredths, comparison?.payroll.marginHundredths, "margin"),
+    },
+  ];
+  return (
+    <Card className="border-border min-w-0 border ring-0">
+      <CardHeader>
+        <CardTitle>
+          <h3>Payroll costs and profit</h3>
+        </CardTitle>
+        <CardDescription>
+          Earned pay reduces operational profit. Recovered deductions add to it. Payments and
+          advances are excluded.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 tabular-nums md:grid-cols-3 xl:grid-cols-6">
+          {figures.map(({ label, value, delta }) => (
+            <div key={label} className="min-w-0 space-y-1 wrap-anywhere">
+              <dt className="text-muted-foreground text-sm">{label}</dt>
+              <dd className="text-lg font-semibold tracking-tight">{value}</dd>
+              {comparison && <dd className="text-muted-foreground text-xs">{delta}</dd>}
+            </div>
+          ))}
+        </dl>
+        {unallocated && (
+          <>
+            {(components.some(([key]) => unallocated[key] !== BigInt(0)) ||
+              !!comparison?.unallocatedImpact) && (
+              <p className="text-muted-foreground text-sm">
+                Unallocated impact on profit{" "}
+                <strong className="text-foreground">{formatPesewas(unallocated.profit)}</strong>
+                {comparison && (
+                  <> · {change(unallocated.profit, comparison.unallocatedImpact, "money")}</>
+                )}
+                . These amounts are included only in the business total.
+              </p>
+            )}
+            <details>
+              <summary className="text-primary w-fit cursor-pointer py-2 font-medium">
+                Payroll by branch
+              </summary>
+              <div className="border-border max-h-80 overflow-auto rounded-lg border">
+                <Table aria-label="Payroll by branch" className="tabular-nums [&_tr>*]:px-3">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead scope="col">Branch</TableHead>
+                      {components.map(([key, label]) => (
+                        <TableHead scope="col" className="text-right" key={key}>
+                          {label}
+                        </TableHead>
+                      ))}
+                      <TableHead scope="col" className="text-right">
+                        Profit after payroll
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {[
+                      ...locations,
+                      { id: "unallocated", name: "Unallocated", payroll: unallocated },
+                    ].map(({ id, name, payroll: costs }) => (
+                      <TableRow key={id}>
+                        <TableHead scope="row" className="min-w-28 wrap-anywhere whitespace-normal">
+                          {name}
+                        </TableHead>
+                        {components.map(([key]) => (
+                          <TableCell key={key} className="text-right">
+                            {formatPesewas(costs[key])}
+                          </TableCell>
+                        ))}
+                        <TableCell className="text-right">{formatPesewas(costs.profit)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </details>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function BusinessReport({ summary }: { summary: BusinessSummary }) {
   const { branch, range, performance, totals, operations, barbers } = summary;
   const { trend, unit, locations, hourly, comparison } = performance;
@@ -800,6 +909,7 @@ function BusinessReport({ summary }: { summary: BusinessSummary }) {
           </dl>
         </CardContent>
       </Card>
+      <PayrollSummary performance={performance} />
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <ActivityMap performance={performance} />
         <Highlights performance={performance} barbers={barbers} totals={totals} />
@@ -809,7 +919,15 @@ function BusinessReport({ summary }: { summary: BusinessSummary }) {
           <h3 className="font-semibold">Branch performance</h3>
           <Card className="border-border border ring-0">
             <CardContent>
-              <PerformanceChart mode="branches" rows={locations} />
+              <PerformanceChart
+                mode="branches"
+                rows={locations.map(({ name, revenue, costs, profit }) => ({
+                  name,
+                  revenue,
+                  costs,
+                  profit,
+                }))}
+              />
             </CardContent>
           </Card>
           <FinancialTable

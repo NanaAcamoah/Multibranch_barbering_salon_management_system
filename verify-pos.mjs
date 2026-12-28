@@ -1454,6 +1454,92 @@ async function verifyExpenses(manager, cashier, visitor) {
   );
 }
 
+async function verifyPayrollReport(worker, cashier) {
+  account = owner;
+  selected = undefined;
+  setSystemTime(new Date("2027-04-02T12:00:00Z"));
+  const [{ version }] = await query(
+    `insert into compensation_agreements
+      (worker_id,commission_bps,commission_frequency,salary_pesewas,salary_frequency,weekly_payday,monthly_payday,recovery_bps,recorded_by,effective_at)
+      values ($1,3000,'WEEKLY',600000,'DAILY',1,0,10000,$2,'2027-04-01T00:00Z') returning version`,
+    [worker.id, owner.id],
+  );
+  await query(
+    "insert into salary_shares (agreement_id,branch_id,share_bps) values ($1,$2,2500),($1,$3,7500)",
+    [version, home, other],
+  );
+  await query(
+    `insert into haircut_transactions (submission_id,operator_id,branch_id,barber_id,service_time,total_pesewas)
+      values (gen_random_uuid(),$1,$2,$4,'2027-04-02T08:00Z',3000000),
+             (gen_random_uuid(),$1,$3,$4,'2027-04-02T09:00Z',2000000)`,
+    [owner.id, home, other, worker.id],
+  );
+  await query(
+    "insert into expenses (branch_id,title,amount_pesewas,expense_date,recorded_by) values ($1,'Rent',800000,'2027-04-02',$2)",
+    [home, owner.id],
+  );
+  await query(
+    `insert into payroll_bonuses (id,worker_id,entry_date,amount_pesewas,recorded_by,reason)
+      values (gen_random_uuid(),$1,'2027-04-02',50000,$2,'Target'),
+             (gen_random_uuid(),$1,'2027-04-01',10001,$2,'No commission')`,
+    [worker.id, owner.id],
+  );
+  const [{ id: deduction }] = await query(
+    "insert into barber_deductions (barber_id,effective_date,reason,amount_pesewas,recorded_by) values ($1,'2027-04-02','Tools',110000,$2) returning id",
+    [worker.id, owner.id],
+  );
+  await query(
+    `insert into payroll_recoveries (worker_id,period,payday,source_id,deduction_id,advance_id,amount_pesewas,recorded_by)
+      values ($1,'salary#1','2027-04-02',$2,$2,null,110000,$3),
+             ($1,'salary#2','2027-04-02',$2,$2,null,-10000,$3),
+             ($1,'advance','2027-04-02',$4,null,$4,30000,$3)`,
+    [worker.id, deduction, owner.id, crypto.randomUUID()],
+  );
+  const report = await getBusinessSummary({ compare: "previous" });
+  const { payroll, locations, unallocated, comparison } = report.performance;
+  assert.equal(report.operations.profit, 4200000n);
+  assert.deepEqual(payroll, {
+    salary: 600000n,
+    commission: 1500000n,
+    bonuses: 50000n,
+    recovered: 100000n,
+    profit: 2150000n,
+    marginHundredths: 4300n,
+  });
+  assert.equal(comparison.payroll.marginHundredths, null);
+  assert.equal(comparison.payroll.profit, -610001n);
+  assert.equal(comparison.unallocatedImpact, -10001n);
+  assert.equal(
+    locations.reduce((sum, r) => sum + r.payroll.profit, unallocated.profit),
+    payroll.profit,
+  );
+  assert.deepEqual(locations.find((r) => r.id === home).payroll, {
+    salary: 150000n,
+    commission: 900000n,
+    bonuses: 30000n,
+    recovered: 60000n,
+    profit: 1180000n,
+    marginHundredths: 3933n,
+  });
+  const prior = (await getBusinessSummary({ period: "yesterday" })).performance;
+  assert.equal(prior.unallocated.bonuses, 10001n);
+  assert.equal(
+    prior.locations.reduce((sum, r) => sum + r.payroll.profit, prior.unallocated.profit),
+    prior.payroll.profit,
+  );
+  selected = home;
+  const local = (await getBusinessSummary({ compare: "previous" })).performance;
+  assert.deepEqual(local.payroll, locations.find((r) => r.id === home).payroll);
+  assert.equal(local.unallocated, undefined);
+  assert.equal(local.comparison.payroll.profit, -150000n);
+  account = cashier;
+  const { payrollCosts } = await import("./src/server/services/payroll.ts");
+  await assert.rejects(payrollCosts(db, report.range, new Date()), /Owner required/);
+  console.log(
+    "Owner profit after payroll, signed recoveries, branch allocation, prior period and zero revenue passed",
+  );
+}
+
 async function verifyReports(manager, cashier, visitor, office) {
   account = owner;
   assert.deepEqual(ids((await getSalesSummary()).active), [manager.id, visitor.id].sort());
@@ -1814,6 +1900,7 @@ try {
   );
   await verifySalesBeforeClockIn(office);
   await verifyBankDetails();
+  await verifyPayrollReport(manager, cashier);
 } finally {
   setSystemTime();
   await client.end();
