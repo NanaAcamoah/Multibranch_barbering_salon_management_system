@@ -2,9 +2,9 @@
 
 **Current phase:** Phase 5 implementation is complete. Phase 6 covers role-specific dashboards and reporting.
 
-**Approved extension:** [Staff compensation and payroll](payroll.md) now includes Phase 9 of the [payroll plan](../../plan/feature-payroll-1.md). These phase numbers are local to the payroll plan.
+**Approved extension:** [Staff compensation and payroll](payroll.md) now includes Phase 10 of the [payroll plan](../../plan/feature-payroll-1.md). These phase numbers are local to the payroll plan.
 
-**Pending verification:** Deduction voids, the Staff sidebar link and Live Cameras placeholder await browser confirmation.
+**Pending verification:** Payroll comparisons and branch selection, deduction voids, the Staff sidebar link and Live Cameras placeholder await browser confirmation.
 
 ## Setup
 
@@ -37,6 +37,10 @@
 | Production release                                                               | Not started                                                                                               |
 
 ## Documentation updates
+
+- Payroll Phase 10 adds profit and margin after payroll to the owner’s **Dashboard → Business performance** report. Comparisons use the same calculation for both periods. The all-branches report separates unallocated amounts. The expense form warns about counting staff pay twice. No migration was needed.
+- The temporary-table POS and payroll suites, lint, TypeScript, formatting and production build passed. TEST-010 produced GHS 21,500 profit and a 43% margin. Branch figures reconciled with unallocated amounts, including a prior period with zero revenue. Rendered checks covered comparisons, the zero-revenue dash, branch visibility and the expense warning.
+- The owner confirmed the Phase 10 report is visible in the browser. Compare and branch selection still await browser confirmation.
 
 - Payroll Phase 9 adds private notification history, printable payslips and PDF downloads. The owner can download monthly summaries and a four-sheet Excel workbook from **Payroll → Exports**. Migration 0031 was verified on temporary tables and applied to Neon development.
 - Payroll, POS, attendance and live-update checks passed alongside lint, TypeScript, formatting and the production build. Tests reopened PDF and Excel files, verified totals and safe text cells, rejected another worker's download and confirmed that a settled sale void preserved the paid payslip.

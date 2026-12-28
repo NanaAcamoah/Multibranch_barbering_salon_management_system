@@ -159,11 +159,13 @@ The Super Admin can review all branches, and managers can review their currently
 
 ### 5.14 Staff compensation and payroll
 
-The earnings preview on the worker's Dashboard and the Super Admin's individual Staff profile separates salary and commission by schedule. It estimates net earnings, deductions and remaining debt. The owner can add opening balances. Approval and payment tracking are pending. Staff open **My Earnings** for their own current terms, salary accrual, commission by transaction and branch, deductions and recovery details across all branches.
+The earnings preview on the worker's Dashboard and the Super Admin's individual Staff profile separates salary and commission by schedule. It estimates net earnings, deductions and remaining debt. The owner can add opening balances. Staff open **My Earnings** for their own current terms, salary accrual, commission by transaction and branch, deductions and recovery details across all branches.
 
 The Super Admin sets each worker's compensation and approves accrued earnings before recording payments. Workers see their own earnings and can acknowledge or dispute recorded payments. The [approved rules](payroll.md) define calculations, effective dates, historical adjustments and profit after payroll.
 
 ## 6. Dashboards and reporting
+
+Only the Super Admin sees profit and margin after payroll in **Business performance**. The report subtracts earned pay from operational profit and adds back retained deductions recovered through payroll. Branch and historical comparisons use the same calculation.
 
 | Role        | Dashboard                                                                                                                       |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------- |

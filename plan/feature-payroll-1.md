@@ -2,7 +2,7 @@
 goal: Implement individual compensation, private earnings and owner-managed payroll
 version: "1.0"
 date_created: 2026-12-26
-last_updated: 2026-12-26
+last_updated: 2026-12-28
 owner: EDDGIMA Hair Studios
 status: In progress
 tags: [feature, payroll, staff, reporting]
@@ -136,10 +136,12 @@ Migration 0031 was verified on temporary tables and applied to Neon development.
 
 - GOAL-010: Reconcile profit after payroll across branches. Pass TEST-010.
 
-| Task     | Description                                                                                                                                                                                                                                                                                                                                  | Completed | Date |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ---- |
-| TASK-025 | In FILE-005 extend owner `businessPerformance` with `payrollCosts` from FILE-002. Aggregate by branch before combining. Apply service branch commissions and dated salary shares. Split bonuses and retained recoveries by period commission weight. Show an unallocated total when weights are zero.                                        |           |      |
-| TASK-026 | Extend `BusinessReport` in FILE-004 with earned salaries, commissions, bonuses, retained deductions recovered, profit after payroll, margin and comparisons. Preserve `operatingResults`. Exclude payouts and advance movements. Warn about possible duplicate payroll entries in `expenses/expense-form.tsx` without exposing payroll data. |           |      |
+| Task     | Description                                                                                                                                                                                                                                                                                                                                  | Completed | Date       |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ---------- |
+| TASK-025 | In FILE-005 extend owner `businessPerformance` with `payrollCosts` from FILE-002. Aggregate by branch before combining. Apply service branch commissions and dated salary shares. Split bonuses and retained recoveries by period commission weight. Show an unallocated total when weights are zero.                                        | Yes       | 2026-12-28 |
+| TASK-026 | Extend `BusinessReport` in FILE-004 with earned salaries, commissions, bonuses, retained deductions recovered, profit after payroll, margin and comparisons. Preserve `operatingResults`. Exclude payouts and advance movements. Warn about possible duplicate payroll entries in `expenses/expense-form.tsx` without exposing payroll data. | Yes       | 2026-12-28 |
+
+Business performance uses each worker's commission split across branches for the selected dates. The comparison period uses its own weights. Recovered deductions follow the payroll payday. The owner confirmed the report is visible in the browser. Compare and branch selection still await browser confirmation.
 
 ### Implementation Phase 11
 

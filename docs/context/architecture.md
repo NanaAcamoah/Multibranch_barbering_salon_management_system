@@ -225,6 +225,8 @@ New approvals save the worker's name and staff ID. Earlier approvals use the cur
 
 Use the worker identity across roles and branches. Match approved sales to the provider at the original service time. Match deductions by worker and effective Ghana date. Maintain separate salary and commission schedules with a shared history of amounts recovered. Preserve settled statements and link later adjustments to their sources. Reconcile the owner's branch totals plus any unallocated amounts to the consolidated result.
 
+`businessPerformance` reads `payrollCosts` for each requested period in the sales and expenses snapshot. Use the service date for commission, daily accruals for salary, the award date for bonuses and the payday for signed recovery postings. Count manual, late and opening deduction recoveries. Exclude estimated recoveries, overpayments, advances and payment records. Allocate each worker’s bonuses and retained deductions using that worker’s period commissions across all branches before applying the selected branch. Keep amounts without a basis in the consolidated total. Operational profit remains unchanged.
+
 Authorize payroll separately from branch reports. Only the Super Admin can administer compensation or see other workers' earnings. Derive personal access from the active session, including downloads and notifications. Keep amounts out of live change signals. Save financial changes and their audit records together.
 
 ## 9. Security and operational controls
