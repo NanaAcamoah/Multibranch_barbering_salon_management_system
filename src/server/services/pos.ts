@@ -5,6 +5,7 @@ import {
   asc,
   eq,
   exists,
+  gt,
   gte,
   inArray,
   isNull,
@@ -27,6 +28,7 @@ import {
   serviceBranchSettings,
   serviceCategories,
   services,
+  timeOffRequests,
   users,
   workerProfiles,
 } from "@/db/schema";
@@ -48,7 +50,7 @@ export function openAttendance(branchId: string | undefined, now: Date) {
     confirmedToday(now),
     branchId !== undefined ? eq(attendance.branchId, branchId) : undefined,
     lte(attendance.arrivedAt, now),
-    isNull(attendance.departedAt),
+    or(isNull(attendance.departedAt), gt(attendance.departedAt, now)),
   );
 }
 
@@ -82,7 +84,7 @@ function providerEligibility(
         lte(branchMemberships.startedAt, now),
       ),
     );
-  // A confirmed visit takes precedence over assignments, even after checkout.
+  // A confirmed visit takes precedence over assignments, until Ghana midnight.
   const noConfirmedArrival = notExists(
     db
       .select({ id: attendance.id })
@@ -94,6 +96,19 @@ function providerEligibility(
   const eligible = and(
     eq(users.status, "ACTIVE"),
     worksAsBarber,
+    notExists(
+      db
+        .select({ id: timeOffRequests.id })
+        .from(timeOffRequests)
+        .where(
+          and(
+            eq(timeOffRequests.workerId, barberProfiles.userId),
+            eq(timeOffRequests.status, "APPROVED"),
+            lte(timeOffRequests.start, now.toISOString().slice(0, 10)),
+            gte(timeOffRequests.end, now.toISOString().slice(0, 10)),
+          ),
+        ),
+    ),
     or(clockedIn, and(noConfirmedArrival, assigned)),
   );
   return { clockedIn, eligible };
@@ -147,12 +162,16 @@ export async function listAvailableBarbers(branchId: string) {
 
 type Transaction = Parameters<Parameters<(typeof import("@/db"))["db"]["transaction"]>[0]>[0];
 
-export type SaleInput = {
+type SaleQuote = {
   branchId: string;
   barberId: string;
   submissionId: string;
   totalPesewas: number;
   items: { serviceId: string; serviceName: string; quantity: number; pricePesewas: number }[];
+};
+
+export type SaleInput = SaleQuote & {
+  paymentMethod: NonNullable<typeof haircutTransactions.$inferSelect.paymentMethod>;
 };
 
 type SaleResult =
@@ -171,7 +190,7 @@ export function saleReference(number: number) {
   return "TXN-" + String(number).padStart(6, "0");
 }
 
-export function validSale(input: SaleInput) {
+export function validSale(input: SaleQuote) {
   if (
     !input ||
     ![input.branchId, input.barberId, input.submissionId].every(
@@ -217,6 +236,7 @@ async function findSubmission(
     sale.operatorId !== operatorId ||
     sale.branchId !== input.branchId ||
     sale.barberId !== input.barberId ||
+    sale.paymentMethod !== input.paymentMethod ||
     sale.totalPesewas !== input.totalPesewas
   )
     return conflict;
@@ -267,7 +287,7 @@ async function lockOperator(tx: Transaction, operatorId: string, branchId: strin
 
 export async function priceItems(
   tx: Transaction,
-  input: SaleInput,
+  input: SaleQuote,
   original: SaleInput["items"] = [],
 ) {
   const snapshots = new Set(original.map((line) => line.serviceId));
@@ -340,7 +360,9 @@ export async function recordSale(input: SaleInput): Promise<SaleResult> {
     getBranchContext(),
   ]);
   if (!validSale(input)) return { error: "Choose a barber and valid whole service quantities." };
-  const { branchId, barberId, submissionId } = input;
+  const { branchId, barberId, submissionId, paymentMethod } = input;
+  if (paymentMethod !== "CASH" && paymentMethod !== "MOBILE_MONEY")
+    return { error: "Choose Cash or Mobile Money." };
   if (selected?.id !== branchId)
     return { error: "The selected branch changed. Check the branch before recording." };
   const { db } = await import("@/db");
@@ -353,6 +375,8 @@ export async function recordSale(input: SaleInput): Promise<SaleResult> {
       }
       const existing = await findSubmission(tx, input, operatorId);
       if (existing) return existing;
+      // Wait for a concurrent time-off approval before reading the provider's availability.
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, barberId)).for("share");
       const { eligible } = providerEligibility(tx, branchId, now, true);
       const [provider] = await tx
         .select({ id: barberProfiles.userId })
@@ -378,7 +402,15 @@ export async function recordSale(input: SaleInput): Promise<SaleResult> {
       const { totalPesewas, items } = priced;
       const [sale] = await tx
         .insert(haircutTransactions)
-        .values({ branchId, operatorId, barberId, submissionId, serviceTime, totalPesewas })
+        .values({
+          branchId,
+          operatorId,
+          barberId,
+          submissionId,
+          serviceTime,
+          totalPesewas,
+          paymentMethod,
+        })
         .onConflictDoNothing({ target: haircutTransactions.submissionId })
         .returning({
           id: haircutTransactions.id,
@@ -396,7 +428,7 @@ export async function recordSale(input: SaleInput): Promise<SaleResult> {
         entityType: "HAIRCUT_TRANSACTION",
         entityId: sale.id,
         branchId,
-        newValues: { reference, barberId, serviceTime, totalPesewas, items },
+        newValues: { reference, barberId, serviceTime, totalPesewas, paymentMethod, items },
       });
       created = true;
       return { reference, totalPesewas };

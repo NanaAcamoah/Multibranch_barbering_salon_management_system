@@ -19,7 +19,30 @@ export type PaySettings = {
   monthlyPayday: number;
 };
 
-export const initialSettings: PaySettings = {
+export const levelNames = {
+  PROBATIONARY: "Probationary",
+  ENTRY: "Entry Level",
+  MIDDLE: "Middle Level",
+  BRANCH_MANAGER: "Branch Manager",
+} as const;
+export type Level = keyof typeof levelNames;
+export type LeaveRates = { entryLeave: number; middleLeave: number; managerLeave: number };
+export type PayrollDefaults = PaySettings &
+  LeaveRates & {
+    entryBps: number;
+    middleBps: number;
+    managerBps: number;
+    probationPesewas: number;
+  };
+
+export const initialSettings: PayrollDefaults = {
+  entryLeave: 8000,
+  middleLeave: 10000,
+  managerLeave: 12000,
+  entryBps: 3000,
+  middleBps: 3300,
+  managerBps: 3500,
+  probationPesewas: 200000,
   commissionBps: null,
   commissionFrequency: "WEEKLY",
   salaryFrequency: "MONTHLY",
@@ -27,6 +50,33 @@ export const initialSettings: PaySettings = {
   weeklyPayday: 1,
   monthlyPayday: 0,
 };
+
+export function isLevel(value: string): value is Level {
+  return Object.hasOwn(levelNames, value);
+}
+
+export function dailyLeavePay(level: Level | null, rates: LeaveRates) {
+  if (level === "ENTRY") return rates.entryLeave;
+  if (level === "MIDDLE") return rates.middleLeave;
+  if (level === "BRANCH_MANAGER") return rates.managerLeave;
+  return 0;
+}
+
+export function levelValue(level: Level, settings: PayrollDefaults) {
+  return {
+    PROBATIONARY: settings.probationPesewas,
+    ENTRY: settings.entryBps,
+    MIDDLE: settings.middleBps,
+    BRANCH_MANAGER: settings.managerBps,
+  }[level];
+}
+
+export function levelLabel(level: Level, settings: PayrollDefaults) {
+  const value = decimalText(levelValue(level, settings));
+  return level === "PROBATIONARY"
+    ? "GHS " + value + " monthly · No commission"
+    : value + "% commission on personal services";
+}
 
 export function decimalText(value: number | null) {
   if (value === null) return "";
@@ -52,6 +102,7 @@ export function validDay(day: string) {
 export function payLabel(
   terms: Pick<PaySettings, "commissionBps" | "commissionFrequency" | "salaryFrequency"> & {
     salaryPesewas: number | null;
+    level?: Level | null;
   },
 ) {
   const parts = [];
@@ -68,10 +119,11 @@ export function payLabel(
         "% commission " +
         frequencies[terms.commissionFrequency].toLowerCase(),
     );
-  return parts.join(" + ");
+  return (terms.level ? levelNames[terms.level] + " · " : "") + parts.join(" + ");
 }
 
 export type Agreement = PaySettings & {
+  level: Level | null;
   salaryPesewas: number | null;
   shares: Record<string, number>;
   effectiveDate: string;
@@ -106,16 +158,12 @@ export function readOpeningBalance(data: FormData, firstAgreement: string, today
   return { kind: kind as keyof typeof openingKinds, through, amount, reason };
 }
 
-export function readSettings(data: FormData): PaySettings | string {
-  const commission = field(data, "commissionRate");
-  const commissionBps = hundredths(commission);
+function readSchedule(data: FormData): PaySettings | string {
   const recoveryBps = hundredths(field(data, "recovery"));
   const commissionFrequency = field(data, "commissionFrequency");
   const salaryFrequency = field(data, "salaryFrequency");
   const weekly = field(data, "weeklyPayday");
   const monthly = field(data, "monthlyPayday");
-  if (commission && commissionBps === null)
-    return "Enter a commission from 0 to 100% with up to two decimal places.";
   if (recoveryBps === null)
     return "Enter a recovery limit from 0 to 100% with up to two decimal places.";
   if (
@@ -126,7 +174,7 @@ export function readSettings(data: FormData): PaySettings | string {
   if (!/^[1-7]$/.test(weekly) || !/^(?:[0-9]|[12][0-9]|3[01])$/.test(monthly))
     return "Check the weekly and monthly paydays.";
   return {
-    commissionBps,
+    commissionBps: null,
     recoveryBps,
     commissionFrequency: commissionFrequency as Frequency,
     salaryFrequency: salaryFrequency as Frequency,
@@ -135,19 +183,49 @@ export function readSettings(data: FormData): PaySettings | string {
   };
 }
 
+export function readSettings(data: FormData): PayrollDefaults | string {
+  const schedule = readSchedule(data);
+  if (typeof schedule === "string") return schedule;
+  const entryBps = hundredths(field(data, "entryRate"));
+  const middleBps = hundredths(field(data, "middleRate"));
+  const managerBps = hundredths(field(data, "managerRate"));
+  const probationPesewas = hundredths(field(data, "probationSalary"), Number.MAX_SAFE_INTEGER);
+  if (entryBps === null || middleBps === null || managerBps === null)
+    return "Enter each commission from 0 to 100% with up to two decimal places.";
+  if (!probationPesewas) return "Enter a positive monthly probationary salary in GHS.";
+  const entryLeave = hundredths(field(data, "entryLeave"), 2147483647);
+  const middleLeave = hundredths(field(data, "middleLeave"), 2147483647);
+  const managerLeave = hundredths(field(data, "managerLeave"), 2147483647);
+  if (!entryLeave || !middleLeave || !managerLeave)
+    return "Enter positive daily leave rates in GHS with up to two decimal places.";
+  return {
+    ...schedule,
+    entryBps,
+    middleBps,
+    managerBps,
+    probationPesewas,
+    entryLeave,
+    middleLeave,
+    managerLeave,
+  };
+}
+
 export function readAgreement(data: FormData, provider: boolean): Agreement | string | undefined {
   const kind = field(data, "compensation");
   if (!kind || kind === "keep") return;
-  if (!["salary", "commission", "hybrid"].includes(kind)) return "Choose a compensation type.";
-  const settings = readSettings(data);
+  const level = isLevel(kind) ? kind : null;
+  if (provider ? !level : kind !== "salary") return "Choose compensation for this role.";
+  if (level === "BRANCH_MANAGER" && field(data, "role") !== "MANAGER")
+    return "The Branch Manager level requires a manager who provides barber services.";
+  const settings = readSchedule(data);
   if (typeof settings === "string") return settings;
-  const salaryPesewas = hundredths(field(data, "salary"), Number.MAX_SAFE_INTEGER);
-  if (kind !== "commission" && !salaryPesewas)
-    return "Enter a positive salary in GHS with up to two decimal places.";
-  if (kind !== "salary" && !provider)
-    return "Only staff who provide barber services can receive commission.";
-  if (kind !== "salary" && settings.commissionBps === null)
-    return "Enter a commission rate, including 0% if applicable.";
+  const salary = !level || level === "PROBATIONARY";
+  const value = hundredths(
+    field(data, level ? "levelValue" : "salary"),
+    salary ? Number.MAX_SAFE_INTEGER : 10000,
+  );
+  if (salary && !value) return "Enter a positive salary in GHS with up to two decimal places.";
+  if (value === null) return "Review the selected staff level.";
   const effectiveDate = field(data, "effectiveDate");
   if (!validDay(effectiveDate)) return "Enter a valid compensation start date.";
   const version = field(data, "agreementVersion");
@@ -155,7 +233,7 @@ export function readAgreement(data: FormData, provider: boolean): Agreement | st
   if ((version && !reason) || (reason && reason.length > 500))
     return "Explain the change in up to 500 characters.";
   const shares: Record<string, number> = {};
-  if (kind !== "commission" && field(data, "customShares") === "on") {
+  if (salary && field(data, "customShares") === "on") {
     let sum = 0;
     for (const [key, value] of data) {
       if (!key.startsWith("share-")) continue;
@@ -170,8 +248,10 @@ export function readAgreement(data: FormData, provider: boolean): Agreement | st
   }
   return {
     ...settings,
-    commissionBps: kind === "salary" ? null : settings.commissionBps,
-    salaryPesewas: kind === "commission" ? null : salaryPesewas,
+    level,
+    commissionBps: salary ? null : value,
+    salaryPesewas: salary ? value : null,
+    salaryFrequency: level === "PROBATIONARY" ? "MONTHLY" : settings.salaryFrequency,
     shares,
     effectiveDate,
     reason,
@@ -180,11 +260,10 @@ export function readAgreement(data: FormData, provider: boolean): Agreement | st
 }
 
 export function readRateChange(data: FormData) {
-  const commissionBps = hundredths(field(data, "commissionRate"));
+  const level = field(data, "level");
   const reason = field(data, "compensationReason");
   const effectiveDate = field(data, "effectiveDate");
-  if (commissionBps === null)
-    return "Enter a commission from 0 to 100% with up to two decimal places.";
+  if (!isLevel(level)) return "Choose a staff level.";
   if (!reason || reason.length > 500) return "Explain the change in up to 500 characters.";
   if (!validDay(effectiveDate)) return "Choose a valid start date.";
   const workers = [];
@@ -204,14 +283,21 @@ export function readRateChange(data: FormData) {
     seen.add(id);
   }
   if (!workers.length) return "Select at least one staff member.";
-  return { commissionBps, reason, effectiveDate, workers };
+  return { level, reason, effectiveDate, workers };
 }
 
-export function settingsLabel(settings: PaySettings) {
+export function settingsLabel(settings: PayrollDefaults) {
   return [
-    settings.commissionBps === null
-      ? "No suggested rate"
-      : decimalText(settings.commissionBps) + "% commission",
+    "Probationary GHS " + decimalText(settings.probationPesewas) + " monthly",
+    "Entry Level " + decimalText(settings.entryBps) + "%",
+    "Middle Level " + decimalText(settings.middleBps) + "%",
+    "Branch Manager " + decimalText(settings.managerBps) + "%",
+    "Daily leave in GHS · Entry " +
+      decimalText(settings.entryLeave) +
+      ", Middle " +
+      decimalText(settings.middleLeave) +
+      ", Manager " +
+      decimalText(settings.managerLeave),
     "Commission paid " + frequencies[settings.commissionFrequency].toLowerCase(),
     "Salary paid " + frequencies[settings.salaryFrequency].toLowerCase(),
     decimalText(settings.recoveryBps) + "% maximum recovery",

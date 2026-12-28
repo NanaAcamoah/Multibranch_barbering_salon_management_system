@@ -64,10 +64,6 @@ const date = new Intl.DateTimeFormat("en-GH", {
 export function reportDate(value: string) {
   return date.format(new Date(value + "T00:00:00Z"));
 }
-export function worked(minutes: number) {
-  return Math.floor(minutes / 60) + "h " + (minutes % 60) + "m";
-}
-
 function interval(range: Summary["range"]) {
   return reportDate(range.from) + (range.from === range.to ? "" : " – " + reportDate(range.to));
 }
@@ -373,12 +369,12 @@ export function SalesTotals({
 export function SalesTable({
   label,
   rows,
-  hours = false,
+  showAttendance = false,
   commissions,
 }: {
   label: string;
-  rows: (Totals & { name: string; id: string; minutes?: number })[];
-  hours?: boolean;
+  rows: (Totals & { name: string; id: string; present?: number })[];
+  showAttendance?: boolean;
   commissions?: Map<string, bigint>;
 }) {
   if (!rows.length)
@@ -395,7 +391,7 @@ export function SalesTable({
               "Revenue",
               ...(commissions ? ["Gross commission"] : []),
               "Voids",
-              ...(hours ? ["Time worked"] : []),
+              ...(showAttendance ? ["Days present"] : []),
             ].map((text) => (
               <TableHead key={text} scope="col" className="text-right">
                 {text}
@@ -420,8 +416,8 @@ export function SalesTable({
                 </TableCell>
               ) : null}
               <TableCell className="text-right">{row.voids}</TableCell>
-              {hours ? (
-                <TableCell className="text-right">{worked(row.minutes ?? 0)}</TableCell>
+              {showAttendance ? (
+                <TableCell className="text-right">{row.present ?? 0}</TableCell>
               ) : null}
             </TableRow>
           ))}
@@ -695,6 +691,7 @@ function PayrollSummary({ performance }: { performance: Performance }) {
     ["salary", "Salaries"],
     ["commission", "Commissions"],
     ["bonuses", "Bonuses"],
+    ["leavePay", "Leave pay"],
     ["recovered", "Deductions recovered"],
   ] as const;
   const figures = [

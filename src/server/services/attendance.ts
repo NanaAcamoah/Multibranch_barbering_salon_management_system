@@ -7,8 +7,10 @@ import {
   eq,
   exists,
   gt,
+  gte,
+  lt,
+  ne,
   inArray,
-  isNotNull,
   isNull,
   lte,
   or,
@@ -19,6 +21,10 @@ import {
   auditLogs,
   barberDeductions,
   payrollNotifications,
+  compensationAgreements,
+  payrollDefaults,
+  haircutTransactions,
+  timeOffRequests as absences,
   branchMemberships,
   branches,
   users,
@@ -26,8 +32,312 @@ import {
 } from "@/db/schema";
 import { requireActiveUser } from "@/server/auth/require-active-user";
 import { getBranchContext } from "./branches";
+import {
+  dailyLeavePay,
+  decimalText,
+  field,
+  initialSettings,
+  levelNames,
+  validDay,
+  type LeaveRates,
+} from "@/app/(dashboard)/workers/compensation";
 
 const uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+type TimeOff = typeof absences.$inferSelect;
+type TimeRange = Pick<TimeOff, "kind" | "start" | "end">;
+
+export async function timeOffPage(view: "history" | "pending" | "day", day: string) {
+  const account = await requireActiveUser();
+  const owner = account.role === "SUPER_ADMIN";
+  const { db } = await import("@/db");
+  const [rows, staff] = await Promise.all([
+    db
+      .select({
+        id: absences.id,
+        kind: absences.kind,
+        start: absences.start,
+        end: absences.end,
+        status: absences.status,
+        reason: absences.reason,
+        worker: workerProfiles.fullName,
+        workerId: absences.workerId,
+      })
+      .from(absences)
+      .innerJoin(workerProfiles, eq(workerProfiles.userId, absences.workerId))
+      .where(
+        and(
+          owner ? undefined : eq(absences.workerId, account.id),
+          view === "day"
+            ? and(eq(absences.status, "APPROVED"), lte(absences.start, day), gte(absences.end, day))
+            : view === "pending"
+              ? eq(absences.status, "PENDING")
+              : undefined,
+        ),
+      )
+      .orderBy(desc(absences.requestedAt)),
+    owner && view === "history"
+      ? db
+          .select({
+            id: users.id,
+            name: workerProfiles.fullName,
+            initials: workerProfiles.workerInitials,
+            number: workerProfiles.workerNumber,
+          })
+          .from(workerProfiles)
+          .innerJoin(users, eq(users.id, workerProfiles.userId))
+          .where(eq(users.status, "ACTIVE"))
+          .orderBy(asc(workerProfiles.fullName))
+      : [],
+  ]);
+  return { rows, staff };
+}
+
+async function leaveEstimate(
+  tx: Transaction,
+  workerId: string,
+  request: TimeRange,
+  rates: LeaveRates,
+  off: TimeRange[],
+) {
+  const { start, end, kind } = request;
+  const days = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86400000 + 1;
+  const span = days(start, end);
+  if (kind === "OFF")
+    return (
+      span +
+      " off day" +
+      (span === 1 ? "" : "s") +
+      " · No leave pay or lateness deduction. Fixed salary continues."
+    );
+  const terms = await tx
+    .select({
+      level: compensationAgreements.level,
+      salary: compensationAgreements.salaryPesewas,
+      effective: compensationAgreements.effectiveAt,
+    })
+    .from(compensationAgreements)
+    .where(
+      and(
+        eq(compensationAgreements.workerId, workerId),
+        isNull(compensationAgreements.cancelledAt),
+        isNull(compensationAgreements.endedAt),
+        lt(compensationAgreements.effectiveAt, new Date(Date.parse(end) + 86400000)),
+      ),
+    )
+    .orderBy(desc(compensationAgreements.effectiveAt));
+  const boundaries = [
+    ...new Set([
+      start,
+      ...terms.map((t) => t.effective.toISOString().slice(0, 10)).filter((d) => d > start),
+    ]),
+  ].sort();
+  let amount = BigInt(0),
+    count = 0;
+  const lines = [];
+  for (const [i, from] of boundaries.entries()) {
+    const to = boundaries[i + 1]
+      ? new Date(Date.parse(boundaries[i + 1]) - 86400000).toISOString().slice(0, 10)
+      : end;
+    let n = days(from, to);
+    for (const d of off)
+      if (d.start <= to && d.end >= from)
+        n -= days(d.start > from ? d.start : from, d.end < to ? d.end : to);
+    if (!n) continue;
+    count += n;
+    const term = terms.find((t) => t.effective.toISOString().slice(0, 10) <= from);
+    if (!term || (!term.level && term.salary === null)) return;
+    const rate = dailyLeavePay(term.level, rates);
+    amount += BigInt(n) * BigInt(rate);
+    lines.push(
+      (term.level ? levelNames[term.level] : "Fixed salary") +
+        " · " +
+        n +
+        " day" +
+        (n === 1 ? "" : "s") +
+        (rate ? " × GHS " + decimalText(rate) : " · Salary continues without extra leave pay"),
+    );
+  }
+  if (!count) return "";
+  return (
+    lines.join(" · ") +
+    (span > count ? " · " + (span - count) + " off days excluded" : "") +
+    " · Leave pay GHS " +
+    (Number(amount) / 100).toLocaleString("en-GH", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })
+  );
+}
+
+type TimeOffResult = { error?: string; preview?: string; success?: string; workerId?: string };
+export async function saveTimeOff(data: FormData): Promise<TimeOffResult> {
+  const actor = await requireActiveUser();
+  const owner = actor.role === "SUPER_ADMIN";
+  const requestId = field(data, "requestId");
+  const decision = field(data, "decision");
+  const denied = { error: "This request is unavailable or has already been reviewed." };
+  if (
+    requestId &&
+    (!owner || !uuidPattern.test(requestId) || !["APPROVED", "REJECTED"].includes(decision))
+  )
+    return denied;
+  const { db } = await import("@/db");
+  const result = await db
+    .transaction(async (tx): Promise<TimeOffResult> => {
+      const [admin] = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.role, "SUPER_ADMIN"), eq(users.status, "ACTIVE")))
+        .for("share");
+      if (!admin || (owner && admin.id !== actor.id)) return denied;
+      const pending = requestId
+        ? (
+            await tx
+              .select()
+              .from(absences)
+              .where(and(eq(absences.id, requestId), eq(absences.status, "PENDING")))
+              .for("update")
+          )[0]
+        : undefined;
+      if (requestId && !pending) return denied;
+      const workerId = pending?.workerId ?? (owner ? field(data, "workerId") : actor.id);
+      if (!uuidPattern.test(workerId)) return { error: "Choose a staff member." };
+      const [worker] = await tx
+        .select({ name: workerProfiles.fullName, status: users.status })
+        .from(users)
+        .innerJoin(workerProfiles, eq(workerProfiles.userId, users.id))
+        .where(eq(users.id, workerId))
+        .for("update", { of: users });
+      const reject = !!pending && decision === "REJECTED";
+      if (!worker || (!reject && worker.status !== "ACTIVE"))
+        return { error: "Choose an active staff member." };
+      const start = pending?.start ?? field(data, "start"),
+        end = pending?.end ?? field(data, "end");
+      const kind = pending?.kind ?? field(data, "kind");
+      const reason = pending?.reason ?? field(data, "reason");
+      const now = new Date();
+      if (kind !== "OFF" && kind !== "LEAVE") return { error: "Choose Leave or Off day." };
+      if (
+        !validDay(start) ||
+        !validDay(end) ||
+        start > end ||
+        (!pending && start < now.toISOString().slice(0, 10))
+      )
+        return { error: "Choose today or a future date and an end date on or after the start." };
+      if (!reason || reason.length > 500)
+        return { error: "Enter a reason of up to 500 characters." };
+      const label =
+        (kind === "LEAVE" ? "Leave" : "Off day") +
+        " · " +
+        start +
+        (end === start ? "" : " to " + end);
+      const [settings] = await tx.select().from(payrollDefaults);
+      const { entryLeave, middleLeave, managerLeave } = settings ?? initialSettings;
+      const rates = { entryLeave, middleLeave, managerLeave };
+      let preview = "";
+      if (!reject) {
+        const matches = await tx
+          .select()
+          .from(absences)
+          .where(
+            and(
+              eq(absences.workerId, workerId),
+              ne(absences.status, "REJECTED"),
+              lte(absences.start, end),
+              gte(absences.end, start),
+              pending ? ne(absences.id, pending.id) : undefined,
+            ),
+          );
+        if (matches.some((r) => kind !== "LEAVE" || r.kind !== "OFF" || r.status !== "APPROVED"))
+          return { error: "A pending or approved request already covers these dates." };
+        const [arrival] = await tx
+          .select({ id: attendance.id })
+          .from(attendance)
+          .where(
+            and(
+              eq(attendance.userId, workerId),
+              ne(attendance.status, "REJECTED"),
+              gte(attendance.day, start),
+              lte(attendance.day, end),
+            ),
+          )
+          .limit(1);
+        if (arrival)
+          return { error: "These dates include an arrival or pending attendance correction." };
+        const [sale] = await tx
+          .select({ id: haircutTransactions.id })
+          .from(haircutTransactions)
+          .where(
+            and(
+              eq(haircutTransactions.barberId, workerId),
+              eq(haircutTransactions.status, "APPROVED"),
+              gte(haircutTransactions.serviceTime, new Date(start)),
+              lt(haircutTransactions.serviceTime, new Date(Date.parse(end) + 86400000)),
+            ),
+          )
+          .limit(1);
+        if (sale) return { error: "This worker has already provided services on these dates." };
+        const estimate = await leaveEstimate(tx, workerId, { start, end, kind }, rates, matches);
+        if (estimate === undefined)
+          return {
+            error:
+              "A pay level or fixed salary must be set up for the leave dates. Contact the Super Admin.",
+          };
+        if (!estimate) return { error: "All selected days are already approved off days." };
+        preview = worker.name + " · " + label + " · " + estimate;
+        if (field(data, "preview") !== preview) return { preview };
+      }
+      const status = reject
+        ? ("REJECTED" as const)
+        : owner
+          ? ("APPROVED" as const)
+          : ("PENDING" as const);
+      const review = {
+        status,
+        reviewedAt: owner ? now : null,
+        reviewedBy: owner ? actor.id : null,
+        ...rates,
+      };
+      const [saved] = pending
+        ? await tx
+            .update(absences)
+            .set(review)
+            .where(eq(absences.id, pending.id))
+            .returning({ id: absences.id })
+        : await tx
+            .insert(absences)
+            .values({ ...review, workerId, kind, start, end, reason, requestedBy: actor.id })
+            .returning({ id: absences.id });
+      await tx.insert(auditLogs).values({
+        actorId: actor.id,
+        entityType: "TIME_OFF",
+        entityId: saved.id,
+        action: "TIME_OFF_" + status,
+        newValues: { workerId, kind, start, end, status, preview },
+      });
+      await tx.insert(payrollNotifications).values({
+        recipientId: owner ? workerId : admin.id,
+        event: "time-off:" + saved.id + ":" + status,
+        message: owner
+          ? label + (reject ? " rejected." : " approved.")
+          : worker.name + " requested " + label + ".",
+        href: owner ? "/attendance?view=leave" : "/attendance?view=pending",
+      });
+      return {
+        workerId,
+        success: reject
+          ? "Request rejected."
+          : owner
+            ? "Time off approved."
+            : "Request sent to the Super Admin.",
+      };
+    })
+    .catch((): TimeOffResult => ({
+      error: "Could not save time off. Check the request history and try again.",
+    }));
+  if (result.workerId) notifyChange({ workerId: result.workerId });
+  return result;
+}
 export const attendanceRadiusMeters = 5;
 export const staffStartTime = "08:00";
 export const latenessRatePesewas = 50;
@@ -85,17 +395,15 @@ type CheckIn =
   | { kind: "clock-in"; latitude: number; longitude: number }
   | { kind: "request"; branchId: string; arrivedAt: string; reason: string };
 
-type CheckOut =
-  | { kind: "clock-out"; latitude: number; longitude: number }
-  | { kind: "request"; time: string; reason: string };
+// Ghana uses UTC year-round. Store the exclusive end even for a retroactive approval.
+function attendanceEnd(day: string) {
+  return new Date(Date.parse(day + "T00:00:00Z") + 86_400_000);
+}
 
 const attendanceFields = {
   id: attendance.id,
   day: attendance.day,
   arrivedAt: attendance.arrivedAt,
-  departedAt: attendance.departedAt,
-  requestedDepartureAt: attendance.requestedDepartureAt,
-  departureReviewedAt: attendance.departureReviewedAt,
   status: attendance.status,
   branch: branches.name,
 };
@@ -184,8 +492,6 @@ async function listBranchAttendance(day: string, managerId?: string) {
       userId: attendance.userId,
       worker: workerProfiles.fullName,
       reason: attendance.reason,
-      departureRequestId: attendance.departureRequestId,
-      departureReason: attendance.departureReason,
     })
     .from(attendance)
     .innerJoin(workerProfiles, eq(workerProfiles.userId, attendance.userId))
@@ -196,11 +502,7 @@ async function listBranchAttendance(day: string, managerId?: string) {
     )
     .where(
       and(
-        or(
-          eq(attendance.day, day),
-          eq(attendance.status, "PENDING"),
-          and(isNotNull(attendance.requestedDepartureAt), isNull(attendance.departureReviewedAt)),
-        ),
+        or(eq(attendance.day, day), eq(attendance.status, "PENDING")),
         managerScope,
         selected ? eq(attendance.branchId, selected.id) : undefined,
       ),
@@ -317,9 +619,24 @@ export async function submitAttendance(input: CheckIn) {
 
       const status = input.kind === "clock-in" ? "CLOCKED_IN" : "PENDING";
       const day = arrivedAt.toISOString().slice(0, 10);
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, id)).for("share");
+      const [away] = await tx
+        .select({ id: absences.id })
+        .from(absences)
+        .where(
+          and(
+            eq(absences.workerId, id),
+            eq(absences.status, "APPROVED"),
+            lte(absences.start, day),
+            gte(absences.end, day),
+          ),
+        )
+        .limit(1);
+      if (away) return "You have approved leave or an off day on this date.";
+      const departedAt = status === "CLOCKED_IN" ? attendanceEnd(day) : null;
       const [record] = await tx
         .insert(attendance)
-        .values({ userId: id, branchId, day, arrivedAt, status, reason })
+        .values({ userId: id, branchId, day, arrivedAt, departedAt, status, reason })
         .onConflictDoNothing()
         .returning({ id: attendance.id });
       if (!record) return "An arrival or pending correction already exists for this day.";
@@ -331,7 +648,7 @@ export async function submitAttendance(input: CheckIn) {
         branchId,
         action:
           input.kind === "clock-in" ? "ATTENDANCE_CLOCKED_IN" : "ATTENDANCE_CORRECTION_REQUESTED",
-        newValues: { arrivedAt, status },
+        newValues: { arrivedAt, departedAt, status },
       });
       if (status === "CLOCKED_IN") {
         await recordLateness(tx, { id: record.id, userId: id, branchId, day, arrivedAt }, id);
@@ -345,120 +662,9 @@ export async function submitAttendance(input: CheckIn) {
     });
 }
 
-export async function submitDeparture(id: string, input: CheckOut) {
+export async function reviewAttendance(id: string, decision: "APPROVED" | "REJECTED") {
   const account = await requireActiveUser();
-  if (account.role === "SUPER_ADMIN" || !uuidPattern.test(id)) {
-    return "You cannot clock out for this attendance record.";
-  }
-  const { db } = await import("@/db");
-  return db
-    .transaction(async (tx) => {
-      // Serialize live clock-out, correction submissions and reviews on the same arrival.
-      const [entry] = await tx
-        .select({
-          branchId: attendance.branchId,
-          day: attendance.day,
-          arrivedAt: attendance.arrivedAt,
-          departedAt: attendance.departedAt,
-          requestedDepartureAt: attendance.requestedDepartureAt,
-          departureReviewedAt: attendance.departureReviewedAt,
-        })
-        .from(attendance)
-        .where(
-          and(
-            eq(attendance.id, id),
-            eq(attendance.userId, account.id),
-            or(eq(attendance.status, "CLOCKED_IN"), eq(attendance.status, "APPROVED")),
-          ),
-        )
-        .for("update");
-      if (!entry) return "A confirmed clock-in is required before you can clock out.";
-      if (entry.departedAt) return "You have already clocked out.";
-      if (entry.requestedDepartureAt && !entry.departureReviewedAt)
-        return "Your clock-out request is already awaiting review.";
-
-      const now = new Date();
-      const audit = {
-        actorId: account.id,
-        entityType: "ATTENDANCE",
-        entityId: id,
-        branchId: entry.branchId,
-      };
-      if (input.kind === "request") {
-        const requestedDepartureAt = parseAttendanceTime(`${entry.day}T${input.time}`);
-        if (
-          !requestedDepartureAt ||
-          requestedDepartureAt < entry.arrivedAt ||
-          requestedDepartureAt > now
-        )
-          return "Enter a departure time after clock-in that has already passed.";
-        const departureReason = input.reason.trim();
-        if (!departureReason || departureReason.length > 500)
-          return "Enter a reason of up to 500 characters.";
-        const departureRequestId = crypto.randomUUID();
-        await tx
-          .update(attendance)
-          .set({
-            departureRequestId,
-            requestedDepartureAt,
-            departureReason,
-            departureReviewedAt: null,
-            departureReviewedBy: null,
-          })
-          .where(eq(attendance.id, id));
-        await tx.insert(auditLogs).values({
-          ...audit,
-          action: "ATTENDANCE_CLOCK_OUT_REQUESTED",
-          newValues: { departureRequestId, requestedDepartureAt },
-        });
-        return { branchId: entry.branchId, userId: account.id };
-      }
-
-      if (entry.day !== now.toISOString().slice(0, 10))
-        return "Request a missed clock-out for this date in Recent attendance.";
-      const { latitude, longitude } = input;
-      if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180))
-        return "Couldn’t determine your location. Move closer to the shop entrance and try again.";
-      const [shop] = await tx
-        .select({
-          name: branches.name,
-          latitude: branches.attendanceLatitude,
-          longitude: branches.attendanceLongitude,
-        })
-        .from(branches)
-        .where(and(eq(branches.id, entry.branchId), eq(branches.status, "ACTIVE")))
-        .for("share");
-      if (!shop || shop.latitude === null || shop.longitude === null)
-        return "Your clock-in branch is unavailable for location checks. Request a missed clock-out.";
-      const distance = distanceMeters(latitude, longitude, shop.latitude, shop.longitude);
-      const error = distanceError(distance, shop.name);
-      if (error) return error;
-      await tx.update(attendance).set({ departedAt: now }).where(eq(attendance.id, id));
-      await tx.insert(auditLogs).values({
-        ...audit,
-        action: "ATTENDANCE_CLOCKED_OUT",
-        newValues: { departedAt: now },
-      });
-      return { branchId: entry.branchId, userId: account.id };
-    })
-    .then(attendanceSaved)
-    .catch(() => {
-      console.error("Could not record departure.");
-      return "Could not save your departure. Try again.";
-    });
-}
-
-export async function reviewAttendance(
-  id: string,
-  decision: "APPROVED" | "REJECTED",
-  departureRequestId?: string,
-) {
-  const account = await requireActiveUser();
-  if (
-    !uuidPattern.test(id) ||
-    (departureRequestId !== undefined && !uuidPattern.test(departureRequestId)) ||
-    (account.role !== "SUPER_ADMIN" && account.role !== "MANAGER")
-  ) {
+  if (!uuidPattern.test(id) || (account.role !== "SUPER_ADMIN" && account.role !== "MANAGER")) {
     return "You cannot review this request.";
   }
   const { db } = await import("@/db");
@@ -471,22 +677,9 @@ export async function reviewAttendance(
           userId: attendance.userId,
           day: attendance.day,
           arrivedAt: attendance.arrivedAt,
-          requestedDepartureAt: attendance.requestedDepartureAt,
         })
         .from(attendance)
-        .where(
-          and(
-            eq(attendance.id, id),
-            departureRequestId
-              ? and(
-                  eq(attendance.departureRequestId, departureRequestId),
-                  isNotNull(attendance.requestedDepartureAt),
-                  isNull(attendance.departureReviewedAt),
-                  isNull(attendance.departedAt),
-                )
-              : eq(attendance.status, "PENDING"),
-          ),
-        )
+        .where(and(eq(attendance.id, id), eq(attendance.status, "PENDING")))
         .for("update");
       if (!record) return "This request has already been reviewed or is unavailable.";
       if (record.userId === account.id) return "Another reviewer must review your correction.";
@@ -506,39 +699,27 @@ export async function reviewAttendance(
         if (!assignment) return "You cannot review this branch’s requests.";
       }
 
-      const reviewedAt = new Date();
+      const departedAt = decision === "APPROVED" ? attendanceEnd(record.day) : null;
       await tx
         .update(attendance)
-        .set(
-          departureRequestId
-            ? {
-                departureReviewedAt: reviewedAt,
-                departureReviewedBy: account.id,
-                departedAt: decision === "APPROVED" ? record.requestedDepartureAt : null,
-              }
-            : { status: decision, reviewedAt, reviewedBy: account.id },
-        )
+        .set({ status: decision, reviewedAt: new Date(), reviewedBy: account.id, departedAt })
         .where(eq(attendance.id, id));
       await tx.insert(auditLogs).values({
         actorId: account.id,
         entityType: "ATTENDANCE",
         entityId: id,
         branchId: record.branchId,
-        action: departureRequestId
-          ? "ATTENDANCE_CLOCK_OUT_REVIEWED"
-          : "ATTENDANCE_CORRECTION_REVIEWED",
+        action: "ATTENDANCE_CORRECTION_REVIEWED",
         previousValues: { status: "PENDING" },
-        newValues: departureRequestId
-          ? { departureRequestId, status: decision }
-          : { status: decision },
+        newValues: { status: decision, departedAt },
       });
-      if (!departureRequestId && decision === "APPROVED") {
+      if (decision === "APPROVED") {
         await recordLateness(tx, record, account.id);
       }
       return {
         branchId: record.branchId,
         userId: record.userId,
-        confirmedArrival: !departureRequestId && decision === "APPROVED",
+        confirmedArrival: decision === "APPROVED",
       };
     })
     .then(attendanceSaved)

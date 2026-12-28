@@ -225,6 +225,27 @@
       "when": 1798301147958,
       "tag": "0031_payroll_notifications_payslips",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798457163918,
+      "tag": "0032_pos_payment_method",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798459135376,
+      "tag": "0033_staff_pay_levels",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798461594251,
+      "tag": "0034_attendance_time_off",
+      "breakpoints": true
     }
   ]
 }

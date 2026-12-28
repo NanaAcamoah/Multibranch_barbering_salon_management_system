@@ -49,7 +49,7 @@ export function PayrollBell({ initial }: { initial: Inbox }) {
           variant="ghost"
           size="icon"
           className="relative size-11"
-          aria-label={"Payroll notifications, " + unread + " unread"}
+          aria-label={"Notifications, " + unread + " unread"}
         >
           <Bell aria-hidden="true" className="size-5" />
           {unread > 0 && (
@@ -61,7 +61,7 @@ export function PayrollBell({ initial }: { initial: Inbox }) {
       </SheetTrigger>
       <SheetContent className="flex w-full flex-col gap-0 sm:max-w-md">
         <SheetHeader>
-          <SheetTitle>Payroll notifications</SheetTitle>
+          <SheetTitle>Notifications</SheetTitle>
           <SheetDescription>{unread} unread</SheetDescription>
           {unread > 0 && (
             <Button
@@ -81,9 +81,7 @@ export function PayrollBell({ initial }: { initial: Inbox }) {
           </p>
         )}
         <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm" aria-busy={pending} key={page}>
-          {!items.length && (
-            <p className="text-muted-foreground py-4">No payroll notifications yet.</p>
-          )}
+          {!items.length && <p className="text-muted-foreground py-4">No notifications yet.</p>}
           <ul className="divide-border divide-y">
             {items.map((n) => (
               <li key={n.id} className="py-3">
