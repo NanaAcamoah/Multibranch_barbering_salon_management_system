@@ -179,12 +179,8 @@
           "name": "attendance_user_id_users_id_fk",
           "tableFrom": "attendance",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -192,12 +188,8 @@
           "name": "attendance_branch_id_branches_id_fk",
           "tableFrom": "attendance",
           "tableTo": "branches",
-          "columnsFrom": [
-            "branch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["branch_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -205,12 +197,8 @@
           "name": "attendance_departure_reviewed_by_users_id_fk",
           "tableFrom": "attendance",
           "tableTo": "users",
-          "columnsFrom": [
-            "departure_reviewed_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["departure_reviewed_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -218,12 +206,8 @@
           "name": "attendance_reviewed_by_users_id_fk",
           "tableFrom": "attendance",
           "tableTo": "users",
-          "columnsFrom": [
-            "reviewed_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["reviewed_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -328,12 +312,8 @@
           "name": "audit_logs_actor_id_users_id_fk",
           "tableFrom": "audit_logs",
           "tableTo": "users",
-          "columnsFrom": [
-            "actor_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["actor_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -341,12 +321,8 @@
           "name": "audit_logs_branch_id_branches_id_fk",
           "tableFrom": "audit_logs",
           "tableTo": "branches",
-          "columnsFrom": [
-            "branch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["branch_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -482,12 +458,8 @@
           "name": "barber_deductions_barber_id_worker_profiles_user_id_fk",
           "tableFrom": "barber_deductions",
           "tableTo": "worker_profiles",
-          "columnsFrom": [
-            "barber_id"
-          ],
-          "columnsTo": [
-            "user_id"
-          ],
+          "columnsFrom": ["barber_id"],
+          "columnsTo": ["user_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -495,12 +467,8 @@
           "name": "barber_deductions_attendance_id_attendance_id_fk",
           "tableFrom": "barber_deductions",
           "tableTo": "attendance",
-          "columnsFrom": [
-            "attendance_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["attendance_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -508,12 +476,8 @@
           "name": "barber_deductions_recorded_by_users_id_fk",
           "tableFrom": "barber_deductions",
           "tableTo": "users",
-          "columnsFrom": [
-            "recorded_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["recorded_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -521,12 +485,8 @@
           "name": "barber_deductions_voided_by_users_id_fk",
           "tableFrom": "barber_deductions",
           "tableTo": "users",
-          "columnsFrom": [
-            "voided_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voided_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -534,12 +494,8 @@
           "name": "barber_deductions_replaces_id_barber_deductions_id_fk",
           "tableFrom": "barber_deductions",
           "tableTo": "barber_deductions",
-          "columnsFrom": [
-            "replaces_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["replaces_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -549,16 +505,12 @@
         "barber_deductions_attendance_id_unique": {
           "name": "barber_deductions_attendance_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "attendance_id"
-          ]
+          "columns": ["attendance_id"]
         },
         "barber_deductions_replaces_id_unique": {
           "name": "barber_deductions_replaces_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "replaces_id"
-          ]
+          "columns": ["replaces_id"]
         }
       },
       "policies": {},
@@ -605,12 +557,8 @@
           "name": "barber_profiles_user_id_worker_profiles_user_id_fk",
           "tableFrom": "barber_profiles",
           "tableTo": "worker_profiles",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "user_id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["user_id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -735,12 +683,8 @@
           "name": "branch_memberships_user_id_users_id_fk",
           "tableFrom": "branch_memberships",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -748,12 +692,8 @@
           "name": "branch_memberships_branch_id_branches_id_fk",
           "tableFrom": "branch_memberships",
           "tableTo": "branches",
-          "columnsFrom": [
-            "branch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["branch_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -761,12 +701,8 @@
           "name": "branch_memberships_started_by_users_id_fk",
           "tableFrom": "branch_memberships",
           "tableTo": "users",
-          "columnsFrom": [
-            "started_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["started_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -774,12 +710,8 @@
           "name": "branch_memberships_ended_by_users_id_fk",
           "tableFrom": "branch_memberships",
           "tableTo": "users",
-          "columnsFrom": [
-            "ended_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ended_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -878,9 +810,7 @@
         "branches_code_unique": {
           "name": "branches_code_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "code"
-          ]
+          "columns": ["code"]
         }
       },
       "policies": {},
@@ -1026,12 +956,8 @@
           "name": "compensation_agreements_recorded_by_users_id_fk",
           "tableFrom": "compensation_agreements",
           "tableTo": "users",
-          "columnsFrom": [
-            "recorded_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["recorded_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1039,12 +965,8 @@
           "name": "compensation_agreements_worker_id_worker_profiles_user_id_fk",
           "tableFrom": "compensation_agreements",
           "tableTo": "worker_profiles",
-          "columnsFrom": [
-            "worker_id"
-          ],
-          "columnsTo": [
-            "user_id"
-          ],
+          "columnsFrom": ["worker_id"],
+          "columnsTo": ["user_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1251,12 +1173,8 @@
           "name": "expenses_branch_id_branches_id_fk",
           "tableFrom": "expenses",
           "tableTo": "branches",
-          "columnsFrom": [
-            "branch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["branch_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1264,12 +1182,8 @@
           "name": "expenses_category_id_expense_categories_id_fk",
           "tableFrom": "expenses",
           "tableTo": "expense_categories",
-          "columnsFrom": [
-            "category_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["category_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1277,12 +1191,8 @@
           "name": "expenses_recorded_by_users_id_fk",
           "tableFrom": "expenses",
           "tableTo": "users",
-          "columnsFrom": [
-            "recorded_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["recorded_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1290,12 +1200,8 @@
           "name": "expenses_voided_by_users_id_fk",
           "tableFrom": "expenses",
           "tableTo": "users",
-          "columnsFrom": [
-            "voided_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voided_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1303,12 +1209,8 @@
           "name": "expenses_replaces_id_expenses_id_fk",
           "tableFrom": "expenses",
           "tableTo": "expenses",
-          "columnsFrom": [
-            "replaces_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["replaces_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1318,9 +1220,7 @@
         "expenses_replaces_id_unique": {
           "name": "expenses_replaces_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "replaces_id"
-          ]
+          "columns": ["replaces_id"]
         }
       },
       "policies": {},
@@ -1385,12 +1285,8 @@
           "name": "haircut_transaction_items_transaction_id_haircut_transactions_id_fk",
           "tableFrom": "haircut_transaction_items",
           "tableTo": "haircut_transactions",
-          "columnsFrom": [
-            "transaction_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["transaction_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1398,10 +1294,7 @@
       "compositePrimaryKeys": {
         "haircut_transaction_items_transaction_id_service_id_pk": {
           "name": "haircut_transaction_items_transaction_id_service_id_pk",
-          "columns": [
-            "transaction_id",
-            "service_id"
-          ]
+          "columns": ["transaction_id", "service_id"]
         }
       },
       "uniqueConstraints": {},
@@ -1585,12 +1478,8 @@
           "name": "haircut_transactions_branch_id_branches_id_fk",
           "tableFrom": "haircut_transactions",
           "tableTo": "branches",
-          "columnsFrom": [
-            "branch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["branch_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1598,12 +1487,8 @@
           "name": "haircut_transactions_operator_id_users_id_fk",
           "tableFrom": "haircut_transactions",
           "tableTo": "users",
-          "columnsFrom": [
-            "operator_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["operator_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1611,12 +1496,8 @@
           "name": "haircut_transactions_barber_id_barber_profiles_user_id_fk",
           "tableFrom": "haircut_transactions",
           "tableTo": "barber_profiles",
-          "columnsFrom": [
-            "barber_id"
-          ],
-          "columnsTo": [
-            "user_id"
-          ],
+          "columnsFrom": ["barber_id"],
+          "columnsTo": ["user_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1624,12 +1505,8 @@
           "name": "haircut_transactions_voided_by_users_id_fk",
           "tableFrom": "haircut_transactions",
           "tableTo": "users",
-          "columnsFrom": [
-            "voided_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voided_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1637,12 +1514,8 @@
           "name": "haircut_transactions_replaces_id_haircut_transactions_id_fk",
           "tableFrom": "haircut_transactions",
           "tableTo": "haircut_transactions",
-          "columnsFrom": [
-            "replaces_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["replaces_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1652,23 +1525,17 @@
         "haircut_transactions_reference_number_unique": {
           "name": "haircut_transactions_reference_number_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "reference_number"
-          ]
+          "columns": ["reference_number"]
         },
         "haircut_transactions_submission_id_unique": {
           "name": "haircut_transactions_submission_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "submission_id"
-          ]
+          "columns": ["submission_id"]
         },
         "haircut_transactions_replaces_id_unique": {
           "name": "haircut_transactions_replaces_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "replaces_id"
-          ]
+          "columns": ["replaces_id"]
         }
       },
       "policies": {},
@@ -1721,12 +1588,8 @@
           "name": "payment_allocations_payment_id_payroll_payments_id_fk",
           "tableFrom": "payment_allocations",
           "tableTo": "payroll_payments",
-          "columnsFrom": [
-            "payment_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["payment_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1734,12 +1597,8 @@
           "name": "payment_allocations_approval_id_payroll_approvals_id_fk",
           "tableFrom": "payment_allocations",
           "tableTo": "payroll_approvals",
-          "columnsFrom": [
-            "approval_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["approval_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1747,10 +1606,7 @@
       "compositePrimaryKeys": {
         "payment_allocations_payment_id_approval_id_pk": {
           "name": "payment_allocations_payment_id_approval_id_pk",
-          "columns": [
-            "payment_id",
-            "approval_id"
-          ]
+          "columns": ["payment_id", "approval_id"]
         }
       },
       "uniqueConstraints": {},
@@ -1866,12 +1722,8 @@
           "name": "payment_events_payment_id_payroll_payments_id_fk",
           "tableFrom": "payment_events",
           "tableTo": "payroll_payments",
-          "columnsFrom": [
-            "payment_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["payment_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1879,12 +1731,8 @@
           "name": "payment_events_actor_id_users_id_fk",
           "tableFrom": "payment_events",
           "tableTo": "users",
-          "columnsFrom": [
-            "actor_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["actor_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2000,12 +1848,8 @@
           "name": "payroll_advances_worker_id_worker_profiles_user_id_fk",
           "tableFrom": "payroll_advances",
           "tableTo": "worker_profiles",
-          "columnsFrom": [
-            "worker_id"
-          ],
-          "columnsTo": [
-            "user_id"
-          ],
+          "columnsFrom": ["worker_id"],
+          "columnsTo": ["user_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2013,12 +1857,8 @@
           "name": "payroll_advances_recorded_by_users_id_fk",
           "tableFrom": "payroll_advances",
           "tableTo": "users",
-          "columnsFrom": [
-            "recorded_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["recorded_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2141,12 +1981,8 @@
           "name": "payroll_approvals_worker_id_worker_profiles_user_id_fk",
           "tableFrom": "payroll_approvals",
           "tableTo": "worker_profiles",
-          "columnsFrom": [
-            "worker_id"
-          ],
-          "columnsTo": [
-            "user_id"
-          ],
+          "columnsFrom": ["worker_id"],
+          "columnsTo": ["user_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2154,12 +1990,8 @@
           "name": "payroll_approvals_approved_by_users_id_fk",
           "tableFrom": "payroll_approvals",
           "tableTo": "users",
-          "columnsFrom": [
-            "approved_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["approved_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2251,12 +2083,8 @@
           "name": "payroll_bonuses_worker_id_worker_profiles_user_id_fk",
           "tableFrom": "payroll_bonuses",
           "tableTo": "worker_profiles",
-          "columnsFrom": [
-            "worker_id"
-          ],
-          "columnsTo": [
-            "user_id"
-          ],
+          "columnsFrom": ["worker_id"],
+          "columnsTo": ["user_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2264,12 +2092,8 @@
           "name": "payroll_bonuses_recorded_by_users_id_fk",
           "tableFrom": "payroll_bonuses",
           "tableTo": "users",
-          "columnsFrom": [
-            "recorded_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["recorded_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2359,12 +2183,8 @@
           "name": "payroll_defaults_recorded_by_users_id_fk",
           "tableFrom": "payroll_defaults",
           "tableTo": "users",
-          "columnsFrom": [
-            "recorded_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["recorded_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2374,9 +2194,7 @@
         "payroll_defaults_singleton_unique": {
           "name": "payroll_defaults_singleton_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "singleton"
-          ]
+          "columns": ["singleton"]
         }
       },
       "policies": {},
@@ -2486,12 +2304,8 @@
           "name": "payroll_notifications_recipient_id_users_id_fk",
           "tableFrom": "payroll_notifications",
           "tableTo": "users",
-          "columnsFrom": [
-            "recipient_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["recipient_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2591,12 +2405,8 @@
           "name": "payroll_opening_balances_worker_id_worker_profiles_user_id_fk",
           "tableFrom": "payroll_opening_balances",
           "tableTo": "worker_profiles",
-          "columnsFrom": [
-            "worker_id"
-          ],
-          "columnsTo": [
-            "user_id"
-          ],
+          "columnsFrom": ["worker_id"],
+          "columnsTo": ["user_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2604,12 +2414,8 @@
           "name": "payroll_opening_balances_agreement_id_compensation_agreements_version_fk",
           "tableFrom": "payroll_opening_balances",
           "tableTo": "compensation_agreements",
-          "columnsFrom": [
-            "agreement_id"
-          ],
-          "columnsTo": [
-            "version"
-          ],
+          "columnsFrom": ["agreement_id"],
+          "columnsTo": ["version"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2617,12 +2423,8 @@
           "name": "payroll_opening_balances_recorded_by_users_id_fk",
           "tableFrom": "payroll_opening_balances",
           "tableTo": "users",
-          "columnsFrom": [
-            "recorded_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["recorded_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2760,12 +2562,8 @@
           "name": "payroll_payments_worker_id_worker_profiles_user_id_fk",
           "tableFrom": "payroll_payments",
           "tableTo": "worker_profiles",
-          "columnsFrom": [
-            "worker_id"
-          ],
-          "columnsTo": [
-            "user_id"
-          ],
+          "columnsFrom": ["worker_id"],
+          "columnsTo": ["user_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2773,12 +2571,8 @@
           "name": "payroll_payments_replaces_id_payroll_payments_id_fk",
           "tableFrom": "payroll_payments",
           "tableTo": "payroll_payments",
-          "columnsFrom": [
-            "replaces_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["replaces_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2786,12 +2580,8 @@
           "name": "payroll_payments_recorded_by_users_id_fk",
           "tableFrom": "payroll_payments",
           "tableTo": "users",
-          "columnsFrom": [
-            "recorded_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["recorded_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2855,12 +2645,8 @@
           "name": "payroll_periods_worker_id_worker_profiles_user_id_fk",
           "tableFrom": "payroll_periods",
           "tableTo": "worker_profiles",
-          "columnsFrom": [
-            "worker_id"
-          ],
-          "columnsTo": [
-            "user_id"
-          ],
+          "columnsFrom": ["worker_id"],
+          "columnsTo": ["user_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2868,10 +2654,7 @@
       "compositePrimaryKeys": {
         "payroll_periods_worker_id_period_pk": {
           "name": "payroll_periods_worker_id_period_pk",
-          "columns": [
-            "worker_id",
-            "period"
-          ]
+          "columns": ["worker_id", "period"]
         }
       },
       "uniqueConstraints": {},
@@ -2991,12 +2774,8 @@
           "name": "payroll_recoveries_worker_id_worker_profiles_user_id_fk",
           "tableFrom": "payroll_recoveries",
           "tableTo": "worker_profiles",
-          "columnsFrom": [
-            "worker_id"
-          ],
-          "columnsTo": [
-            "user_id"
-          ],
+          "columnsFrom": ["worker_id"],
+          "columnsTo": ["user_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3004,12 +2783,8 @@
           "name": "payroll_recoveries_deduction_id_barber_deductions_id_fk",
           "tableFrom": "payroll_recoveries",
           "tableTo": "barber_deductions",
-          "columnsFrom": [
-            "deduction_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["deduction_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3017,12 +2792,8 @@
           "name": "payroll_recoveries_opening_id_payroll_opening_balances_id_fk",
           "tableFrom": "payroll_recoveries",
           "tableTo": "payroll_opening_balances",
-          "columnsFrom": [
-            "opening_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["opening_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3030,12 +2801,8 @@
           "name": "payroll_recoveries_advance_id_payroll_advances_id_fk",
           "tableFrom": "payroll_recoveries",
           "tableTo": "payroll_advances",
-          "columnsFrom": [
-            "advance_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["advance_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3043,12 +2810,8 @@
           "name": "payroll_recoveries_recorded_by_users_id_fk",
           "tableFrom": "payroll_recoveries",
           "tableTo": "users",
-          "columnsFrom": [
-            "recorded_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["recorded_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3093,12 +2856,8 @@
           "name": "salary_shares_agreement_id_compensation_agreements_version_fk",
           "tableFrom": "salary_shares",
           "tableTo": "compensation_agreements",
-          "columnsFrom": [
-            "agreement_id"
-          ],
-          "columnsTo": [
-            "version"
-          ],
+          "columnsFrom": ["agreement_id"],
+          "columnsTo": ["version"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3106,12 +2865,8 @@
           "name": "salary_shares_branch_id_branches_id_fk",
           "tableFrom": "salary_shares",
           "tableTo": "branches",
-          "columnsFrom": [
-            "branch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["branch_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3119,10 +2874,7 @@
       "compositePrimaryKeys": {
         "salary_shares_agreement_id_branch_id_pk": {
           "name": "salary_shares_agreement_id_branch_id_pk",
-          "columns": [
-            "agreement_id",
-            "branch_id"
-          ]
+          "columns": ["agreement_id", "branch_id"]
         }
       },
       "uniqueConstraints": {},
@@ -3171,12 +2923,8 @@
           "name": "service_branch_settings_service_id_services_id_fk",
           "tableFrom": "service_branch_settings",
           "tableTo": "services",
-          "columnsFrom": [
-            "service_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["service_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3184,12 +2932,8 @@
           "name": "service_branch_settings_branch_id_branches_id_fk",
           "tableFrom": "service_branch_settings",
           "tableTo": "branches",
-          "columnsFrom": [
-            "branch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["branch_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3197,10 +2941,7 @@
       "compositePrimaryKeys": {
         "service_branch_settings_service_id_branch_id_pk": {
           "name": "service_branch_settings_service_id_branch_id_pk",
-          "columns": [
-            "service_id",
-            "branch_id"
-          ]
+          "columns": ["service_id", "branch_id"]
         }
       },
       "uniqueConstraints": {},
@@ -3356,12 +3097,8 @@
           "name": "services_category_id_service_categories_id_fk",
           "tableFrom": "services",
           "tableTo": "service_categories",
-          "columnsFrom": [
-            "category_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["category_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3371,9 +3108,7 @@
         "services_code_unique": {
           "name": "services_code_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "code"
-          ]
+          "columns": ["code"]
         }
       },
       "policies": {},
@@ -3464,9 +3199,7 @@
         "users_clerk_user_id_unique": {
           "name": "users_clerk_user_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "clerk_user_id"
-          ]
+          "columns": ["clerk_user_id"]
         }
       },
       "policies": {},
@@ -3597,12 +3330,8 @@
           "name": "worker_profiles_user_id_users_id_fk",
           "tableFrom": "worker_profiles",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3610,12 +3339,8 @@
           "name": "worker_profiles_enrolled_by_users_id_fk",
           "tableFrom": "worker_profiles",
           "tableTo": "users",
-          "columnsFrom": [
-            "enrolled_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["enrolled_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3648,49 +3373,27 @@
     "public.account_status": {
       "name": "account_status",
       "schema": "public",
-      "values": [
-        "PENDING",
-        "ACTIVE",
-        "REJECTED",
-        "SUSPENDED",
-        "INACTIVE"
-      ]
+      "values": ["PENDING", "ACTIVE", "REJECTED", "SUSPENDED", "INACTIVE"]
     },
     "public.attendance_status": {
       "name": "attendance_status",
       "schema": "public",
-      "values": [
-        "CLOCKED_IN",
-        "PENDING",
-        "APPROVED",
-        "REJECTED"
-      ]
+      "values": ["CLOCKED_IN", "PENDING", "APPROVED", "REJECTED"]
     },
     "public.branch_status": {
       "name": "branch_status",
       "schema": "public",
-      "values": [
-        "ACTIVE",
-        "INACTIVE"
-      ]
+      "values": ["ACTIVE", "INACTIVE"]
     },
     "public.transaction_status": {
       "name": "transaction_status",
       "schema": "public",
-      "values": [
-        "APPROVED",
-        "VOIDED"
-      ]
+      "values": ["APPROVED", "VOIDED"]
     },
     "public.user_role": {
       "name": "user_role",
       "schema": "public",
-      "values": [
-        "SUPER_ADMIN",
-        "MANAGER",
-        "BARBER",
-        "CASHIER"
-      ]
+      "values": ["SUPER_ADMIN", "MANAGER", "BARBER", "CASHIER"]
     }
   },
   "schemas": {},
