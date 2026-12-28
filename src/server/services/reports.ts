@@ -1,26 +1,40 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
+import { formatWorkerId } from "@/app/(dashboard)/workers/worker-id";
+import { isWorkerRole } from "@/app/(dashboard)/workers/worker-roles";
 import {
   attendance,
   timeOffRequests,
   barberProfiles,
+  branchMemberships,
   branches,
+  compensationAgreements,
   expenses,
   haircutTransactions as sales,
   haircutTransactionItems as lines,
   users,
   workerProfiles,
 } from "@/db/schema";
-import { requireActiveUser } from "@/server/auth/require-active-user";
+import { requireActiveUser, requireSuperAdmin } from "@/server/auth/require-active-user";
 import { worksAsBarber } from "./barbers";
 import { getBranchContext } from "./branches";
 import { openAttendance, requirePosOperator } from "./pos";
 import { startOfDay } from "./transactions";
 import { staffStartTime } from "./attendance";
-import { emptyPayrollCosts, listCommissions, listPayrollDeductions, payrollCosts } from "./payroll";
+import {
+  commissionForSale,
+  emptyPayrollCosts,
+  listCommissions,
+  listPayrollDeductions,
+  payrollCosts,
+} from "./payroll";
 
 export type ReportFilters = {
+  worker?: string | string[];
+  role?: string | string[];
+  sort?: string | string[];
+  page?: string | string[];
   view?: string | string[];
   period?: string | string[];
   from?: string | string[];
@@ -517,6 +531,261 @@ export async function getSalesSummary(filters: ReportFilters = {}) {
   };
 }
 
+// Use the same day and lateness rules for personal and owner reports.
+const lateArrival = sql`${attendance.arrivedAt} at time zone 'Africa/Accra'
+  >= ${attendance.day} + ${staffStartTime}::time + interval '1 minute'`;
+
+export async function getWorkforceSummary(filters?: ReportFilters) {
+  const account = await requireSuperAdmin();
+  const { selected, options } = await getBranchContext();
+  const now = new Date();
+  const today = dateKey(now);
+  const range = reportRange(filters ?? {}, now, true);
+  if (!range || range.from > today)
+    return { error: "Choose a valid reporting period starting today or earlier." } as const;
+  if (range.to > today) {
+    range.to = today;
+    range.end = new Date(Date.parse(today) + dayMs);
+  }
+
+  const { db } = await import("@/db");
+  const branch = selected?.id;
+  const t = timeOffRequests;
+  const m = branchMemberships;
+  const data = await db.transaction(
+    async (tx) => {
+      const staff = await tx
+        .select({
+          id: users.id,
+          role: users.role,
+          status: users.status,
+          name: workerProfiles.fullName,
+          initials: workerProfiles.workerInitials,
+          number: workerProfiles.workerNumber,
+        })
+        .from(workerProfiles)
+        .innerJoin(users, eq(workerProfiles.userId, users.id))
+        .where(inArray(users.role, ["MANAGER", "BARBER", "CASHIER"]))
+        .orderBy(asc(workerProfiles.fullName), asc(users.id));
+
+      // Include current assignments for distribution and historical ones for attendance.
+      const assignments = await tx
+        .select({
+          id: m.userId,
+          branch: m.branchId,
+          start: m.startedAt,
+          end: m.endedAt,
+        })
+        .from(m)
+        .where(
+          and(
+            branch ? eq(m.branchId, branch) : undefined,
+            lte(m.startedAt, now),
+            or(isNull(m.endedAt), gt(m.endedAt, range.start)),
+          ),
+        );
+      // A visit elsewhere also accounts for the day at the worker's assigned branches.
+      const arrivals = await tx
+        .select({
+          id: attendance.userId,
+          branch: attendance.branchId,
+          day: attendance.day,
+          status: attendance.status,
+          late: sql<boolean>`(${lateArrival})`,
+        })
+        .from(attendance)
+        .where(
+          and(
+            inArray(attendance.status, ["CLOCKED_IN", "APPROVED", "PENDING"]),
+            gte(attendance.day, range.from),
+            lte(attendance.day, range.to),
+          ),
+        );
+      const away = await tx
+        .select({ id: t.workerId, kind: t.kind, start: t.start, end: t.end })
+        .from(t)
+        .where(and(eq(t.status, "APPROVED"), lte(t.start, range.to), gte(t.end, range.from)));
+      let corrections = 0,
+        timeOff = 0;
+      if (!filters) {
+        const [requests] = await tx
+          .select({ total: count() })
+          .from(attendance)
+          .where(
+            and(
+              eq(attendance.status, "PENDING"),
+              branch ? eq(attendance.branchId, branch) : undefined,
+            ),
+          );
+        const [leave] = await tx.select({ total: count() }).from(t).where(eq(t.status, "PENDING"));
+        corrections = requests.total;
+        timeOff = leave.total;
+      }
+      const { match, fields } = commissionForSale(tx, account);
+      const performance = filters
+        ? await tx
+            .select({
+              id: sales.barberId,
+              services: metrics.services,
+              revenue: metrics.revenue,
+              commission: sql<bigint>`coalesce(sum(${fields.amountPesewas}),0)`.mapWith(BigInt),
+            })
+            .from(sales)
+            .leftJoin(compensationAgreements, match)
+            .where(
+              and(
+                eq(sales.status, "APPROVED"),
+                gte(sales.serviceTime, range.start),
+                lt(sales.serviceTime, range.end),
+                branch ? eq(sales.branchId, branch) : undefined,
+              ),
+            )
+            .groupBy(sales.barberId)
+        : [];
+      return { staff, assignments, arrivals, away, performance, corrections, timeOff };
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
+
+  const assignments = Map.groupBy(data.assignments, (r) => r.id);
+  const arrivals = Map.groupBy(data.arrivals, (r) => r.id);
+  const away = Map.groupBy(data.away, (r) => r.id);
+  const performance = new Map(data.performance.map((r) => [r.id, r]));
+  const distribution = new Map(
+    (selected ? [selected] : options).map((b) => [
+      b.id,
+      {
+        name: b.name,
+        code: b.code,
+        MANAGER: 0,
+        BARBER: 0,
+        CASHIER: 0,
+        total: 0,
+      },
+    ]),
+  );
+  const workers = data.staff.map((w) => ({
+    id: w.id,
+    label: w.name + " · " + formatWorkerId(w.initials, w.number),
+  }));
+  const overview = {
+    branches: options.length,
+    total: data.staff.length,
+    active: 0,
+    inactive: 0,
+    activations: 0,
+    corrections: data.corrections,
+    timeOff: data.timeOff,
+  };
+  const totals = {
+    present: 0,
+    late: 0,
+    leave: 0,
+    off: 0,
+    waiting: 0,
+    pending: 0,
+    missing: 0,
+    services: 0,
+    revenue: BigInt(0),
+    commission: BigInt(0),
+  };
+  const rows = [];
+  for (const person of data.staff) {
+    const { id, role, status } = person;
+    if (!isWorkerRole(role)) continue;
+    if (status === "ACTIVE") overview.active++;
+    else if (status === "PENDING") overview.activations++;
+    else overview.inactive++;
+    if (
+      (filters?.role && filters.role !== "all" && role !== filters.role) ||
+      (filters?.worker && filters.worker !== "all" && id !== filters.worker)
+    )
+      continue;
+
+    const memberships = assignments.get(id) ?? [];
+    const current = memberships.filter((a) => !a.end || a.end > now);
+    if (status === "ACTIVE")
+      for (const a of current) {
+        const location = distribution.get(a.branch);
+        if (location) {
+          location[role]++;
+          location.total++;
+        }
+      }
+    const visits = arrivals.get(id) ?? [];
+    const local = visits.filter((v) => !branch || v.branch === branch);
+    const salesRow = performance.get(id);
+    const assigned = new Set<number>();
+    for (const a of memberships) {
+      const first = Math.max(range.start.getTime(), Date.parse(dateKey(a.start)));
+      const end = Math.min(range.end.getTime(), a.end?.getTime() ?? Infinity);
+      for (let day = first; day < end; day += dayMs) assigned.add(day);
+    }
+    const leave = new Set<number>(),
+      off = new Set<number>();
+    for (const absence of away.get(id) ?? []) {
+      const first = Math.max(range.start.getTime(), Date.parse(absence.start));
+      const last = Math.min(Date.parse(range.to), Date.parse(absence.end));
+      for (let day = first; day <= last; day += dayMs) {
+        if (!branch || assigned.has(day)) (absence.kind === "OFF" ? off : leave).add(day);
+      }
+    }
+    for (const day of off) leave.delete(day);
+    if (!assigned.size && !local.length && !salesRow && !leave.size && !off.size) continue;
+    const confirmed = local.filter((v) => v.status !== "PENDING");
+    for (const v of visits) assigned.delete(Date.parse(v.day));
+    for (const day of leave) assigned.delete(day);
+    for (const day of off) assigned.delete(day);
+    // Today stays open until Ghana midnight. Only active staff can still clock in.
+    const todayAssigned = assigned.delete(Date.parse(today));
+    const waiting = todayAssigned && status === "ACTIVE" && current.length > 0;
+    const row = {
+      id,
+      name: person.name,
+      staffId: formatWorkerId(person.initials, person.number),
+      role,
+      present: confirmed.length,
+      late: confirmed.filter((v) => v.late).length,
+      pending: local.length - confirmed.length,
+      leave: leave.size,
+      off: off.size,
+      missing: status === "PENDING" ? 0 : assigned.size,
+      services: salesRow?.services ?? 0,
+      revenue: salesRow?.revenue ?? BigInt(0),
+      commission: salesRow?.commission ?? BigInt(0),
+    };
+    rows.push(row);
+    totals.present += row.present;
+    totals.late += row.late;
+    totals.leave += row.leave;
+    totals.off += row.off;
+    totals.pending += row.pending;
+    totals.missing += row.missing;
+    if (waiting) totals.waiting++;
+    totals.services += row.services;
+    totals.revenue += row.revenue;
+    totals.commission += row.commission;
+  }
+  const sort = filters?.sort;
+  if (sort === "revenue" || sort === "services" || sort === "late" || sort === "present")
+    rows.sort((a, b) => (a[sort] === b[sort] ? 0 : a[sort] > b[sort] ? -1 : 1));
+  const pages = Math.ceil(rows.length / 20) || 1;
+  const page = Math.min(pages, Math.max(1, Math.floor(Number(filters?.page)) || 1));
+  return {
+    range,
+    branch: selected?.name ?? "All branches",
+    selectedBranch: branch,
+    workers,
+    overview,
+    totals,
+    distribution: [...distribution.values()],
+    rows: rows.slice((page - 1) * 20, page * 20),
+    page,
+    pages,
+    total: rows.length,
+  };
+}
+
 export async function getMyPerformance(filters: ReportFilters = {}) {
   const account = await requireActiveUser();
   if (!account.canViewPerformance) redirect("/dashboard");
@@ -558,8 +827,7 @@ export async function getMyPerformance(filters: ReportFilters = {}) {
           branchId: branches.id,
           branch: branches.name,
           present: sql<number>`count(*)`.mapWith(Number),
-          late: sql<number>`count(*) filter (where ${attendance.arrivedAt} at time zone 'Africa/Accra'
-            >= ${attendance.day} + ${staffStartTime}::time + interval '1 minute')`.mapWith(Number),
+          late: sql<number>`count(*) filter (where ${lateArrival})`.mapWith(Number),
         })
         .from(attendance)
         .innerJoin(branches, eq(branches.id, attendance.branchId))

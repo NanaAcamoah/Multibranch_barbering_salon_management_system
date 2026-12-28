@@ -16,13 +16,22 @@ import { formatWorkerId } from "./worker-id";
 import { isWorkerRole, workerRoleLabels } from "./worker-roles";
 
 async function WorkerDirectory({ searchParams }: PageProps<"/workers">) {
-  const { role } = await searchParams;
+  const { role, status } = await searchParams;
+  const pending = status === "pending";
   const filter = role === "MANAGER" || role === "CASHIER" ? role : undefined;
-  const workers = await listWorkers(filter);
+  const workers = await listWorkers(filter, pending);
 
   return (
     <div className="space-y-6">
       <PageHeader title="Staff" actions={<StaffDirectoryActions role={filter} />} />
+      {pending && (
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="font-semibold">Pending activations</h2>
+          <Link href="/workers" className="text-primary text-sm underline underline-offset-4">
+            Show all staff
+          </Link>
+        </div>
+      )}
       {workers.length ? (
         <div className="bg-card border-border rounded-lg border">
           <Table>
@@ -77,11 +86,13 @@ async function WorkerDirectory({ searchParams }: PageProps<"/workers">) {
         </div>
       ) : (
         <p role="status" className="text-muted-foreground text-sm">
-          {filter === "MANAGER"
-            ? "No branch managers to show."
-            : filter === "CASHIER"
-              ? "No cashiers to show."
-              : "No staff enrolled yet."}
+          {pending
+            ? "No pending activations."
+            : filter === "MANAGER"
+              ? "No branch managers to show."
+              : filter === "CASHIER"
+                ? "No cashiers to show."
+                : "No staff enrolled yet."}
         </p>
       )}
     </div>

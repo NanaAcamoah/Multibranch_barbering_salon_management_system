@@ -64,7 +64,7 @@ const date = new Intl.DateTimeFormat("en-GH", {
 export function reportDate(value: string) {
   return date.format(new Date(value + "T00:00:00Z"));
 }
-function interval(range: Summary["range"]) {
+export function interval(range: Summary["range"]) {
   return reportDate(range.from) + (range.from === range.to ? "" : " – " + reportDate(range.to));
 }
 
@@ -226,8 +226,15 @@ export function PeriodFilter({
 }) {
   if (cashier) return null;
   const period = filters.period ?? "today";
-  const comparison = compareParams(owner ? filters : {});
-  if (owner) comparison.set("view", "performance");
+  const workforce = owner && filters.view === "workforce";
+  const comparison = compareParams(owner && !workforce ? filters : {});
+  if (workforce) {
+    comparison.set("view", "workforce");
+    for (const key of ["role", "worker", "sort"] as const) {
+      const value = filters[key];
+      if (typeof value === "string" && value !== "all") comparison.set(key, value);
+    }
+  } else if (owner) comparison.set("view", "performance");
   return (
     <div className="space-y-3">
       <nav aria-label="Reporting period" className="flex flex-wrap gap-2">
@@ -287,7 +294,7 @@ export function PeriodFilter({
           <Button type="submit">Apply dates</Button>
         </Form>
       </details>
-      {owner && <ComparisonFilter filters={filters} />}
+      {owner && !workforce && <ComparisonFilter filters={filters} />}
     </div>
   );
 }

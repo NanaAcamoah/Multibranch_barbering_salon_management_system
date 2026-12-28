@@ -95,7 +95,7 @@ const { getWorker, deleteWorker, listWorkers, updateWorkerBranches } =
 const { listTransactions, getTransaction, voidSale, replaceSale } =
   await import("./src/server/services/transactions.ts");
 const { getBarberProfiles } = await import("./src/server/services/barbers.ts");
-const { getSalesSummary, getMyPerformance, getPosTotals } =
+const { getSalesSummary, getMyPerformance, getPosTotals, getWorkforceSummary } =
   await import("./src/server/services/reports.ts");
 const getBusinessSummary = (filters = {}) => getSalesSummary({ ...filters, view: "performance" });
 const { changeExpense, listExpenses } = await import("./src/server/services/expenses.ts");
@@ -1529,6 +1529,9 @@ async function verifyPayrollReport(worker, cashier) {
   );
   const report = await getBusinessSummary({ compare: "previous" });
   const { payroll, locations, unallocated, comparison } = report.performance;
+  const workforce = await getWorkforceSummary({ worker: worker.id });
+  assert.equal(workforce.totals.revenue, 5000000n);
+  assert.equal(workforce.totals.commission, 1500000n);
   assert.equal(report.operations.profit, 4200000n);
   assert.deepEqual(payroll, {
     salary: 600000n,
@@ -1563,6 +1566,7 @@ async function verifyPayrollReport(worker, cashier) {
   );
   selected = home;
   const local = (await getBusinessSummary({ compare: "previous" })).performance;
+  assert.equal((await getWorkforceSummary({ worker: worker.id })).totals.commission, 900000n);
   assert.deepEqual(local.payroll, locations.find((r) => r.id === home).payroll);
   assert.equal(local.unallocated, undefined);
   assert.equal(local.comparison.payroll.profit, -150000n);
@@ -1579,6 +1583,7 @@ async function verifyReports(manager, cashier, visitor, office) {
   assert.deepEqual(ids((await getSalesSummary()).active), [manager.id, visitor.id].sort());
   await assert.rejects(getMyPerformance(), /redirect/);
   account = office;
+  await assert.rejects(getWorkforceSummary({}), /Owner required/);
   await assert.rejects(getMyPerformance(), /redirect/);
   account = cashier;
   await assert.rejects(getMyPerformance(), /redirect/);
@@ -1621,6 +1626,20 @@ async function verifyReports(manager, cashier, visitor, office) {
     );
   }
   const range = { period: "custom", from: "2027-01-03", to: "2027-01-04" };
+  const team = await getWorkforceSummary({ ...range, worker: visitor.id });
+  assert.equal(team.total, 1);
+  assert.equal(team.totals.services, 5);
+  assert.equal(team.totals.revenue, 15025n);
+  assert.equal(team.totals.present, 2);
+  assert.equal(team.totals.late, 0);
+  assert.ok((await getWorkforceSummary({ ...range, to: "2027-01-01" })).error);
+  selected = other;
+  const visiting = await getWorkforceSummary({ ...range, worker: visitor.id });
+  assert.equal(visiting.totals.missing, 0);
+  assert.equal(visiting.totals.waiting, 0);
+  assert.equal(visiting.totals.present, 0);
+  assert.equal(visiting.totals.services, 0);
+  selected = undefined;
   assert.equal((await getSalesSummary({ compare: "previous" })).performance, undefined);
   const ownerView = await getBusinessSummary();
   assert.equal(ownerView.active, undefined);
@@ -1797,6 +1816,13 @@ async function verifyTimeOff(manager, cashier) {
       assert.equal((await getMyEarnings(range)).leavePay, 24000n);
       assert.deepEqual(await stats(), { present: 0, late: 0, leave: 2, off: 1, latePesewas: 0n });
       account = owner;
+      const staff = await getWorkforceSummary({ period: "custom", ...range, worker: manager.id });
+      assert.equal(staff.totals.leave, 2);
+      assert.equal(staff.totals.off, 1);
+      assert.equal(staff.totals.missing, 0);
+      assert.equal(staff.distribution[0].MANAGER, 1);
+      assert.equal((await getWorkforceSummary()).overview.active, 4);
+      assert.equal((await getWorkforceSummary({ role: "CASHIER" })).total, 1);
       assert.equal(
         (
           await payrollCosts(
