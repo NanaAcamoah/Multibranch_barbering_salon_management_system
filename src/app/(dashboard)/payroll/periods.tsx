@@ -1,5 +1,6 @@
 import Form from "next/form";
 import Link from "next/link";
+import { cache } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,16 +22,18 @@ type Overview = Awaited<ReturnType<typeof getPayrollOverview>>;
 type Row = Overview["rows"][number];
 export type PayrollFilters = Record<string, string | string[] | undefined>;
 
-function Selector({
+export function Selector({
   name,
   label,
   value,
   options,
+  allLabel = "All",
 }: {
   name: string;
   label: string;
   value: string;
   options: Record<string, string>;
+  allLabel?: string;
 }) {
   return (
     <div className="grid min-w-0 gap-2">
@@ -40,7 +43,7 @@ function Selector({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="all">All</SelectItem>
+          <SelectItem value="all">{allLabel}</SelectItem>
           {Object.entries(options).map(([id, text]) => (
             <SelectItem key={id} value={id}>
               {text}
@@ -100,8 +103,10 @@ export function PayrollTotals({ rows }: { rows: Row[] }) {
   );
 }
 
+export const dashboardPayroll = cache(() => getPayrollOverview());
+
 export async function DashboardPayroll() {
-  const { rows, advanceRecovered, advanceOutstanding } = await getPayrollOverview();
+  const { rows, advanceRecovered, advanceOutstanding } = await dashboardPayroll();
   if (!rows.length && !advanceOutstanding && !advanceRecovered) return null;
   return (
     <section className="bg-card border-border space-y-4 rounded-lg border p-5">

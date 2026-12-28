@@ -2244,7 +2244,11 @@ export async function getPayrollOverview(workerId?: string) {
         .select({ id: branches.id, name: branches.name })
         .from(branches)
         .orderBy(asc(branches.name));
-      const rows = await workerPaydays(tx, staff, now);
+      const history = await paymentHistory(
+        tx,
+        staff.map((worker) => worker.id),
+      );
+      const rows = await workerPaydays(tx, staff, now, true, history);
       if (!workerId) await payrollReminders(tx, actorId, rows, dateKey(now));
       const { recovered, outstanding } = await advanceSummary(
         tx,
@@ -2255,6 +2259,7 @@ export async function getPayrollOverview(workerId?: string) {
         locations,
         advanceRecovered: recovered,
         advanceOutstanding: outstanding,
+        disputedPayments: history.filter((payment) => payment.status === "Disputed").length,
         rows: rows.sort((a, b) => b.payday.localeCompare(a.payday)),
       };
     },
