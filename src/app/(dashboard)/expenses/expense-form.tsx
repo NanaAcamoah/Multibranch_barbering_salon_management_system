@@ -124,6 +124,10 @@ export function ExpenseForm({ action, back, original }: Props) {
         ) : null}
         {!voiding ? (
           <>
+            <p className="text-muted-foreground text-sm">
+              Record staff pay in Payroll. Entering salaries, commissions or bonuses here can count
+              the same cost twice.
+            </p>
             <div className="grid min-w-0 gap-2">
               <Label htmlFor="title">Title *</Label>
               <Input
