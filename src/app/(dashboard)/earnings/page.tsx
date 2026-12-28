@@ -81,6 +81,10 @@ async function Earnings({ searchParams }: Props) {
             <dd className="font-medium">{formatPesewas(report.commission)}</dd>
           </div>
           <div>
+            <dt className="text-muted-foreground">Leave pay</dt>
+            <dd className="font-medium">{formatPesewas(report.leavePay)}</dd>
+          </div>
+          <div>
             <dt className="text-muted-foreground">Bonuses</dt>
             <dd className="font-medium">{formatPesewas(report.bonus)}</dd>
           </div>

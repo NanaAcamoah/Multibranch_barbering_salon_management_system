@@ -83,7 +83,7 @@ async function Settings({
           role="status"
           className="bg-status-success-bg text-status-success-fg rounded-md p-3 text-sm"
         >
-          {settingsView ? "Payroll defaults saved." : "Commission rates saved."}
+          {settingsView ? "Payroll defaults saved." : "Staff levels saved."}
         </p>
       ) : null}
       {missing ? (

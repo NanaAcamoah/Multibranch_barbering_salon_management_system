@@ -38,7 +38,7 @@ import {
   payLabel,
   readAgreement,
   type Agreement,
-  type PaySettings,
+  type PayrollDefaults,
 } from "./compensation";
 
 type Branch = { id: string; name: string; code: string; status: "ACTIVE" | "INACTIVE" };
@@ -224,7 +224,7 @@ export function WorkerForm({
 }: {
   id: string;
   branches?: Branch[];
-  payroll?: { settings: PaySettings; saved?: Agreement; today: string };
+  payroll?: { settings: PayrollDefaults; saved?: Agreement; today: string };
   initial?: {
     fullName: string;
     employmentStartDate: string | null;
@@ -537,8 +537,9 @@ export function WorkerForm({
       )}
       {payroll && (
         <CompensationFields
-          key={String(provider)}
+          key={role + String(provider)}
           {...payroll}
+          manager={role === "MANAGER"}
           provider={provider}
           branches={assigned}
           pending={pending}

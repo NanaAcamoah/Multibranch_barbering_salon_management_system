@@ -55,6 +55,7 @@ function Selector({
 export function PayrollTotals({ rows }: { rows: Row[] }) {
   let gross = BigInt(0),
     bonuses = BigInt(0),
+    leavePay = BigInt(0),
     recovered = BigInt(0),
     approved = BigInt(0),
     paid = BigInt(0),
@@ -64,8 +65,10 @@ export function PayrollTotals({ rows }: { rows: Row[] }) {
     overdue = 0;
   for (const row of rows) {
     gross += row.gross;
-    for (const item of row.statement.earnings)
+    for (const item of row.statement.earnings) {
       if (item.component === "Bonus") bonuses += BigInt(item.gross);
+      if (item.component === "Leave pay") leavePay += BigInt(item.gross);
+    }
     recovered += row.recovered;
     if (row.approved) approved += row.net;
     paid += row.paid;
@@ -79,6 +82,7 @@ export function PayrollTotals({ rows }: { rows: Row[] }) {
       {Object.entries({
         "Gross earnings": formatPesewas(gross),
         Bonuses: formatPesewas(bonuses),
+        "Leave pay": formatPesewas(leavePay),
         Deductions: formatPesewas(recovered),
         "Net earnings": formatPesewas(gross - recovered),
         "Approved net": formatPesewas(approved),

@@ -6,16 +6,19 @@ EDDGIMA Hair Studios approved this extension on 26 December 2026. The [implement
 
 The Super Admin manages agreements, approvals, payments, corrections, disputes, bonuses, advances, settings and exports across all branches. Only the owner can compare workers or view profit after payroll. A manager's branch access never grants access to another person's compensation. Each compensated worker can see their own earnings, download their own statements and respond to their own payments.
 
-| Agreement           | Eligibility                           | Terms                                      |
-| ------------------- | ------------------------------------- | ------------------------------------------ |
-| Commission only     | Barber or manager enabled as a barber | Percentage of personal service sales       |
-| Fixed salary        | Any staff role                        | Agreed amount per day, week or month       |
-| Salary + commission | Barber or manager enabled as a barber | Both components with independent schedules |
+| Staff level    | Eligibility                           | Initial terms                    |
+| -------------- | ------------------------------------- | -------------------------------- |
+| Probationary   | Barber or manager enabled as a barber | GHS 2,000 monthly, no commission |
+| Entry Level    | Barber or manager enabled as a barber | 30% of personal service sales    |
+| Middle Level   | Barber or manager enabled as a barber | 33% of personal service sales    |
+| Branch Manager | Manager enabled as a barber           | 35% of personal service sales    |
+
+Cashiers and managers who do not provide services use individual fixed salaries. Preserve earlier agreements, including salary plus commission, until a new agreement takes effect. Assigning a level replaces both pay components. A pay level grants no access permissions.
 
 - Offer optional **Compensation** fields on enrollment and editing. Show **Setup required** to the owner when absent. Keep POS available and preserve sales until setup. A configured 0% is distinct from missing terms.
-- Set a personal rate from 0% to 100% with at most two decimal places. Apply it across all services and branches. Default commission payments to weekly. Allow daily, weekly and monthly periods for each component.
+- The Super Admin sets level rates from 0% to 100% and a positive probationary monthly salary with up to two decimal places in Payroll settings. Apply commission to the provider’s services across branches. Default commission payments to weekly. Commission and individual salary schedules may be daily, weekly or monthly.
 - Set a start date, payday, maximum recovery percentage and salary branch shares. Business defaults prefill new agreements. Changing defaults leaves existing agreements intact.
-- Preview individual and bulk rate changes, including the effective date and financial impact. Require a reason, confirm and audit the old and new values per person. Allow future changes. Preserve earlier rates.
+- Preview individual and bulk level changes, including the effective date and financial impact. Require a reason, confirm and audit the old and new values per person. Allow future changes. Preserve earlier rates.
 - On first setup, include eligible sales and deductions from the chosen start date. Record dated, explained opening balances for earlier unpaid salaries or commissions, deductions, advances and overpayments. Exclude overlap with calculated history.
 - On deactivation, end new accrual, retain financial history and allow the owner to settle the balance. Access stays blocked.
 
@@ -24,7 +27,7 @@ The Super Admin manages agreements, approvals, payments, corrections, disputes, 
 Use GHS, integer pesewas and Ghana business dates. A day ends at Ghana midnight. Weeks run Monday through Sunday. Months follow the calendar.
 
 1. Credit each approved sale to the service provider using the stored total and rate applicable at service time. Round each sale's commission to the nearest pesewa with exact half-pesewa ties rounded up. Two commissions of GHS 12.375 contribute GHS 12.38 each and GHS 24.76 together. Exclude voids. Use the original service time for replacements. A cashier recording a sale receives no service credit.
-2. Accrue salary by eligible calendar days in each period. Prorate on joining, leaving or changing salary mid-period. Show the full agreement, earnings through today and amounts due separately. Handle absences manually.
+2. Accrue salary by eligible calendar days in each period. Prorate on joining, leaving or changing salary mid-period. Show the full agreement, earnings through today and amounts due separately. Continue fixed salaries on approved leave and off days.
 3. Add one-time bonuses with an amount, date, reason and audit history.
 4. Apply outstanding deductions, automatic lateness, manual deductions, prior overpayments and scheduled advance repayments in that order. Use only valid charges. Keep the existing 8 am Ghana start and GHS 0.50 per full late minute.
 5. Apply the worker's recovery limit, initially 100%, once per payday across commission, salary and bonuses due together. Round the limit down to whole pesewas. Recover from commission first, then salary, then bonuses. Carry unrecovered amounts forward. Net payable cannot fall below zero. Track each recovery once across schedules.
@@ -90,4 +93,10 @@ Attribute commission to the service branch. Split salary evenly by default or us
 
 ## Boundaries
 
-Record payments made outside the app. Automatic transfers, payment integrations, statutory calculations including PAYE and SSNIT, automatic absence deductions, leave management, interest and external notifications are outside this release.
+Record payments made outside the app. Automatic transfers, payment integrations, statutory calculations including PAYE and SSNIT, automatic absence deductions, interest and external notifications are outside this release.
+
+## Approved time off
+
+The Super Admin sets daily leave rates in Payroll settings. Initial rates are GHS 80 for Entry Level, GHS 100 for Middle Level and GHS 120 for Branch Manager. Pay each approved calendar day, including weekends, on the worker's commission schedule. Exclude approved off days. Fixed salary continues on both kinds of time off without extra leave pay. Approved time off creates no lateness or absence charge. Existing unrelated deductions continue through normal payroll.
+
+The rate table is fixed at approval. The level effective on each day determines which rate applies. Future days accrue as they arrive. Include leave pay separately in earnings, payroll totals, profit after payroll, payslips and exports.

@@ -255,6 +255,7 @@ export const haircutTransactions = pgTable(
       .references(() => barberProfiles.userId),
     serviceTime: timestamp("service_time", { withTimezone: true }).notNull(),
     totalPesewas: bigint("total_pesewas", { mode: "number" }).notNull(),
+    paymentMethod: text("payment_method", { enum: ["CASH", "MOBILE_MONEY"] }),
     status: transactionStatus("status").default("APPROVED").notNull(),
     voidedAt: timestamp("voided_at", { withTimezone: true }),
     voidedBy: uuid("voided_by").references(() => users.id),
@@ -276,6 +277,7 @@ export const haircutTransactions = pgTable(
       table.serviceTime,
     ),
     check("transactions_valid_total", sql`${table.totalPesewas} BETWEEN 1 AND 9007199254740991`),
+    check("transactions_payment_method", sql`${table.paymentMethod} IN ('CASH', 'MOBILE_MONEY')`),
     check("transactions_distinct_replacement", sql`${table.id} <> ${table.replacesId}`),
     check(
       "transactions_void_details",
@@ -486,19 +488,72 @@ const validSchedule = sql`commission_bps between 0 and 10000 and recovery_bps be
   and weekly_payday between 1 and 7 and monthly_payday between 0 and 31
   and commission_frequency in ('DAILY','WEEKLY','MONTHLY') and salary_frequency in ('DAILY','WEEKLY','MONTHLY')`;
 
+const leaveRates = () => ({
+  entryLeave: integer("entry_leave_pesewas").notNull().default(8000),
+  middleLeave: integer("middle_leave_pesewas").notNull().default(10000),
+  managerLeave: integer("manager_leave_pesewas").notNull().default(12000),
+});
+const validLeaveRates = sql`entry_leave_pesewas > 0 and middle_leave_pesewas > 0 and manager_leave_pesewas > 0`;
+
+export const timeOffRequests = pgTable(
+  "time_off_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workerId: uuid("worker_id")
+      .notNull()
+      .references(() => workerProfiles.userId),
+    kind: text("kind", { enum: ["LEAVE", "OFF"] }).notNull(),
+    start: date("start_date").notNull(),
+    end: date("end_date").notNull(),
+    reason: text("reason").notNull(),
+    status: text("status", { enum: ["PENDING", "APPROVED", "REJECTED"] }).notNull(),
+    requestedBy: uuid("requested_by")
+      .notNull()
+      .references(() => users.id),
+    requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+    reviewedBy: uuid("reviewed_by").references(() => users.id),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    ...leaveRates(),
+  },
+  (t) => [
+    index("time_off_worker_dates_idx").on(t.workerId, t.status, t.start, t.end),
+    check(
+      "time_off_valid",
+      sql`${t.start} <= ${t.end} and ${t.kind} in ('LEAVE','OFF')
+    and length(btrim(${t.reason})) between 1 and 500 and ${validLeaveRates}
+    and ((${t.status} = 'PENDING' and ${t.reviewedBy} is null and ${t.reviewedAt} is null)
+      or (${t.status} in ('APPROVED','REJECTED') and ${t.reviewedBy} is not null and ${t.reviewedAt} is not null))`,
+    ),
+  ],
+);
+
 export const payrollDefaults = pgTable(
   "payroll_defaults",
   {
     ...payColumns(),
+    ...leaveRates(),
+    entryBps: integer("entry_bps").notNull().default(3000),
+    middleBps: integer("middle_bps").notNull().default(3300),
+    managerBps: integer("manager_bps").notNull().default(3500),
+    probationPesewas: bigint("probation_pesewas", { mode: "number" }).notNull().default(200000),
     singleton: boolean("singleton").notNull().default(true).unique(),
   },
-  (t) => [check("payroll_defaults_valid", sql`${t.singleton} and ${validSchedule}`)],
+  (t) => [
+    check("payroll_defaults_valid", sql`${t.singleton} and ${validSchedule}`),
+    check("payroll_leave_rates", validLeaveRates),
+    check(
+      "payroll_level_rates",
+      sql`${t.entryBps} between 0 and 10000 and ${t.middleBps} between 0 and 10000
+      and ${t.managerBps} between 0 and 10000 and ${t.probationPesewas} between 1 and 9007199254740991`,
+    ),
+  ],
 );
 
 export const compensationAgreements = pgTable(
   "compensation_agreements",
   {
     ...payColumns(),
+    level: text("level", { enum: ["ENTRY", "PROBATIONARY", "MIDDLE", "BRANCH_MANAGER"] }),
     workerId: uuid("worker_id")
       .notNull()
       .references(() => workerProfiles.userId),
@@ -510,6 +565,12 @@ export const compensationAgreements = pgTable(
   },
   (t) => [
     check("compensation_valid_schedule", validSchedule),
+    check(
+      "compensation_level_terms",
+      sql`${t.level} is null or
+      (${t.level} = 'PROBATIONARY' and ${t.salaryPesewas} is not null and ${t.salaryFrequency} = 'MONTHLY' and ${t.commissionBps} is null)
+      or (${t.level} in ('ENTRY','MIDDLE','BRANCH_MANAGER') and ${t.salaryPesewas} is null and ${t.commissionBps} is not null)`,
+    ),
     check(
       "compensation_valid_terms",
       sql`(${t.salaryPesewas} is not null or ${t.commissionBps} is not null)
@@ -594,7 +655,7 @@ export type PayrollStatement = {
   recoveryBps: number;
   earnings: {
     key: string;
-    component: "Commission" | "Salary" | "Bonus";
+    component: "Commission" | "Salary" | "Leave pay" | "Bonus";
     start: string;
     last: string;
     gross: string;

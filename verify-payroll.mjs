@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import {
   decimalText,
   hundredths,
+  initialSettings,
+  levelValue,
   openingKinds,
   readAgreement,
   readOpeningBalance,
@@ -16,11 +18,19 @@ assert.equal(validDay("2028-02-29"), true);
 assert.equal(validDay("2026-02-29"), false);
 assert.equal(readAgreement(new FormData(), true), undefined);
 
-function terms(kind = "commission") {
+function terms(kind = "ENTRY") {
   const data = new FormData();
   for (const [key, value] of Object.entries({
     compensation: kind,
-    commissionRate: "37.25",
+    level: kind,
+    levelValue: kind === "salary" ? "" : decimalText(levelValue(kind, initialSettings)),
+    entryRate: "30",
+    middleRate: "33",
+    managerRate: "35",
+    probationSalary: "2000",
+    entryLeave: "80",
+    middleLeave: "100",
+    managerLeave: "120",
     salary: "1500",
     recovery: "100",
     weeklyPayday: "1",
@@ -33,15 +43,29 @@ function terms(kind = "commission") {
   return data;
 }
 const test = terms();
-assert.equal(readAgreement(test, true).commissionBps, 3725);
+assert.equal(readAgreement(test, true).commissionBps, 3000);
+assert.equal(readAgreement(terms("MIDDLE"), true).commissionBps, 3300);
+const managerLevel = terms("BRANCH_MANAGER");
+assert.equal(typeof readAgreement(managerLevel, true), "string");
+managerLevel.set("role", "MANAGER");
+assert.equal(readAgreement(managerLevel, true).commissionBps, 3500);
+assert.equal(typeof readAgreement(managerLevel, false), "string");
 assert.equal(typeof readAgreement(test, false), "string");
-test.set("commissionRate", "0");
-assert.equal(readAgreement(test, true).commissionBps, 0);
-test.set("commissionRate", "");
-assert.equal(readSettings(test).commissionBps, null);
+test.set("entryRate", "0");
+assert.equal(readSettings(test).entryBps, 0);
+test.set("entryRate", "100.01");
+assert.equal(typeof readSettings(test), "string");
+test.set("entryRate", "30");
+test.set("probationSalary", "0");
+assert.equal(typeof readSettings(test), "string");
+test.set("compensation", "commission");
+test.set("commissionRate", "80");
 assert.equal(typeof readAgreement(test, true), "string");
 assert.equal(readAgreement(terms("salary"), false).commissionBps, null);
-const split = terms("hybrid");
+const split = terms("PROBATIONARY");
+split.set("salaryFrequency", "DAILY");
+assert.equal(readAgreement(split, true).salaryFrequency, "MONTHLY");
+assert.equal(readAgreement(split, true).commissionBps, null);
 const home = crypto.randomUUID(),
   other = crypto.randomUUID();
 split.set("customShares", "on");
@@ -52,16 +76,16 @@ assert.deepEqual(readAgreement(split, true).shares, { [home]: 6000, [other]: 400
 split.set("agreementVersion", crypto.randomUUID());
 assert.equal(typeof readAgreement(split, true), "string");
 split.set("compensationReason", "Review");
-assert.equal(readAgreement(split, true).salaryPesewas, 150000);
+assert.equal(readAgreement(split, true).salaryPesewas, 200000);
 for (const [field, bad] of Object.entries({
-  salary: "0",
+  levelValue: "0",
   recovery: "100.2",
   weeklyPayday: "8",
   monthlyPayday: "32",
   commissionFrequency: "YEARLY",
   effectiveDate: "2026-02-29",
 })) {
-  const data = terms("hybrid");
+  const data = terms("PROBATIONARY");
   data.set(field, bad);
   assert.equal(typeof readAgreement(data, true), "string", field);
 }
@@ -82,7 +106,7 @@ assert.deepEqual(readRateChange(form).workers, [
 form.append("worker", home + ":");
 assert.equal(typeof readRateChange(form), "string");
 assert.equal(
-  payLabel(readAgreement(terms("hybrid"), true)),
+  payLabel({ ...readAgreement(terms("salary"), false), commissionBps: 3725 }),
   "GHS 1500 monthly + 37.25% commission weekly",
 );
 console.log("Bulk selection, duplicate rejection and hybrid preview passed.");
@@ -100,6 +124,7 @@ const props = {
 };
 const render = (component, fields) => renderToStaticMarkup(createElement(component, fields));
 assert.match(render(PayrollForm, props), /Payroll settings/);
+assert.match(render(PayrollForm, props), /name="probationSalary" value="2000"/);
 assert.match(render(PayrollForm, { ...props, workers: [] }), /Enroll staff/);
 const workers = [
   {
@@ -123,7 +148,8 @@ const workers = [
 ];
 const markup = render(PayrollForm, { ...props, workers });
 assert.match(markup, /Setup required/);
-assert.match(markup, /name="commissionRate" value="37.25"/);
+assert.doesNotMatch(markup, /name="commissionRate"/);
+assert.match(markup, /Staff level/);
 assert.equal((markup.match(/<input[^>]*disabled=""[^>]*type="checkbox"/g) ?? []).length, 1);
 assert.match(
   render(CompensationFields, {
@@ -131,9 +157,9 @@ assert.match(
     provider: true,
     branches: [],
     pending: false,
-    saved: readAgreement(terms("hybrid"), true),
+    saved: readAgreement(terms("MIDDLE"), true),
   }),
-  /37.25% commission weekly/,
+  /Middle Level · 33% commission weekly/,
 );
 console.log(
   "Payroll settings, optional enrollment, bulk eligibility and agreement summaries rendered.",
@@ -589,7 +615,11 @@ if (process.argv.includes("--database")) {
       "--> statement-breakpoint" +
       (await Bun.file("drizzle/0030_payroll_bonuses_advances.sql").text()) +
       "--> statement-breakpoint" +
-      (await Bun.file("drizzle/0031_payroll_notifications_payslips.sql").text());
+      (await Bun.file("drizzle/0031_payroll_notifications_payslips.sql").text()) +
+      "--> statement-breakpoint" +
+      (await Bun.file("drizzle/0033_staff_pay_levels.sql").text()) +
+      "--> statement-breakpoint" +
+      (await Bun.file("drizzle/0034_attendance_time_off.sql").text());
     for (const sql of migration.split("--> statement-breakpoint")) {
       assert.match(sql.trim(), /^(CREATE TABLE|ALTER TABLE|CREATE (UNIQUE )?INDEX)/);
       await query(
@@ -603,7 +633,7 @@ if (process.argv.includes("--database")) {
       "insert into branches (id,name,code,location,contact_number,attendance_latitude,attendance_longitude) values ($1,'Home','HOME','Test','123',0,0),($2,'Other','OTHER','Test','123',1,1)",
       [home, other],
     );
-    const first = workerData(barber, "hybrid");
+    const first = workerData(barber, "PROBATIONARY");
     first.set("customShares", "on");
     first.set("share-" + home, "60");
     first.set("share-" + other, "40");
@@ -617,7 +647,9 @@ if (process.argv.includes("--database")) {
       });
     }
     const initial = (await getWorker(barber)).compensation.current;
-    assert.equal(initial.commissionBps, 3725);
+    assert.equal(initial.level, "PROBATIONARY");
+    assert.equal(initial.commissionBps, null);
+    assert.equal(initial.salaryPesewas, 200000);
     assert.deepEqual(initial.shares, { [home]: 6000, [other]: 4000 });
     assert.equal((await getWorker(manager)).compensation.current, undefined);
     assert.equal(await payroll.countMissingCompensation(), 1);
@@ -751,22 +783,22 @@ if (process.argv.includes("--database")) {
     assert.deepEqual(
       new Map(hybridSalary.allocation.branches.map((b) => [b.id, b.amount])),
       new Map([
-        [home, 29032n],
-        [other, 19355n],
+        [home, 38710n],
+        [other, 25806n],
       ]),
     );
     assert.match(render(EarningsSummary, { periods: [hybridSalary] }), /Salary by branch/);
     const admin = terms();
-    admin.set("commissionRate", "40");
+    admin.set("middleRate", "37.25");
     await assert.rejects(savePayroll("defaults", admin), /redirect/);
     const { settings: defaults } = await payroll.getPayrollSettings();
-    assert.equal(defaults.commissionBps, 4000);
+    assert.equal(defaults.middleBps, 3725);
     assert.match((await savePayroll("defaults", admin)).error, /changed/);
     assert.equal((await getWorker(barber)).compensation.current.version, initial.version);
     const bulk = terms();
     bulk.set("defaultsVersion", defaults.version);
     bulk.set("effectiveDate", today);
-    bulk.set("commissionRate", "0");
+    bulk.set("level", "PROBATIONARY");
     bulk.set("compensationReason", "Change test");
     bulk.append("worker", barber + ":" + initial.version);
     bulk.append("worker", manager + ":");
@@ -779,18 +811,28 @@ if (process.argv.includes("--database")) {
     await assert.rejects(savePayroll("rates", bulk), /redirect/);
     assert.match((await savePayroll("rates", bulk)).error, /changed/);
     const current = (await getWorker(barber)).compensation.current;
-    assert.equal(current.commissionBps, 0);
-    assert.equal(current.salaryPesewas, 150000);
+    assert.equal(current.commissionBps, null);
+    assert.equal(current.salaryPesewas, 200000);
     assert.deepEqual(current.shares, initial.shares);
-    assert.equal((await getWorker(manager)).compensation.current.commissionBps, 0);
+    assert.equal((await getWorker(manager)).compensation.current.commissionBps, null);
     assert.equal(await payroll.countMissingCompensation(), 0);
     assert.equal(
       (await query("select * from audit_logs where action='COMPENSATION_SAVED'")).length,
       4,
     );
-    const edit = workerData(barber, "commission");
+    const managerEdit = workerData(manager, "BRANCH_MANAGER");
+    managerEdit.set("agreementVersion", (await getWorker(manager)).compensation.current.version);
+    managerEdit.set("compensationReason", "Now providing personal services");
+    managerEdit.set("effectiveDate", today);
+    await assert.rejects(saveWorker(manager, "edit", managerEdit), /redirect/);
+    const managerTerms = (await getWorker(manager)).compensation.current;
+    assert.equal(managerTerms.commissionBps, 3500);
+    assert.equal(managerTerms.salaryPesewas, null);
+    const edit = workerData(barber, "MIDDLE");
     edit.set("agreementVersion", current.version);
     edit.set("compensationReason", "New terms");
+    assert.match((await saveWorker(barber, "edit", edit)).fieldErrors.compensation, /changed/);
+    edit.set("levelValue", "37.25");
     assert.match((await saveWorker(barber, "edit", edit)).fieldErrors.compensation, /before today/);
     edit.set("effectiveDate", future);
     await assert.rejects(saveWorker(barber, "edit", edit), /redirect/);
@@ -822,9 +864,9 @@ if (process.argv.includes("--database")) {
     await query("alter table audit_logs drop constraint block_test");
     assert.equal(await deactivateWorker(barber), "deactivated");
     const finalPeriods = await payroll.getPeriodEarnings(barber, new Date("2026-12-31T23:59:59Z"));
-    assert.equal(finalPeriods[0].fullSalary, 150000n);
+    assert.equal(finalPeriods[0].fullSalary, 200000n);
     const lastDay = new Date() < day("2027-01-01") ? new Date().getUTCDate() : 31;
-    assert.equal(finalPeriods[0].accrued, (150000n * BigInt(lastDay) + 15n) / 31n);
+    assert.equal(finalPeriods[0].accrued, (200000n * BigInt(lastDay) + 15n) / 31n);
     assert.equal(
       (
         await query(
@@ -1028,11 +1070,11 @@ if (process.argv.includes("--database")) {
       // 31 January 2027 is both Sunday and month-end. Reopen on Tuesday.
       const testWorker = crypto.randomUUID();
       setSystemTime(new Date("2027-01-31T23:55:00Z"));
-      const trial = workerData(barber, "hybrid");
+      const trial = workerData(barber, "ENTRY");
       trial.set("effectiveDate", "2027-01-30");
       await assert.rejects(saveWorker(testWorker, "enroll", trial), /redirect/);
       await query(
-        "update compensation_agreements set salary_pesewas=310000,commission_frequency='WEEKLY',monthly_payday=0,weekly_payday=1 where worker_id=$1",
+        "update compensation_agreements set level=null,commission_bps=3725,salary_pesewas=310000,commission_frequency='WEEKLY',monthly_payday=0,weekly_payday=1 where worker_id=$1",
         [testWorker],
       );
       const addCharge = async (amount) =>
@@ -1132,12 +1174,14 @@ if (process.argv.includes("--database")) {
       );
       assert.match(empty, /Choose valid paydays/);
       const employee = crypto.randomUUID();
-      const agreement = workerData(barber, "hybrid");
-      agreement.set("salary", "800");
-      agreement.set("salaryFrequency", "DAILY");
-      agreement.set("commissionRate", "40");
+      // Existing hybrid agreements must continue to settle after the level rollout.
+      const agreement = workerData(barber, "ENTRY");
       agreement.set("effectiveDate", "2027-02-28");
       await assert.rejects(saveWorker(employee, "enroll", agreement), /redirect/);
+      await query(
+        "update compensation_agreements set level=null,commission_bps=4000,salary_pesewas=80000,salary_frequency='DAILY' where worker_id=$1",
+        [employee],
+      );
       const days = async () => (await payroll.getPayrollOverview(employee)).rows;
       const febDay = async () => (await days()).find((r) => r.payday === "2027-02-28");
       await approve(await febDay());
@@ -1293,13 +1337,14 @@ if (process.argv.includes("--database")) {
         console.log("Two concurrent GHS 600 submissions against GHS 760 recorded one payment.");
       }
       const recipient = crypto.randomUUID();
-      const configured = workerData(barber, "hybrid");
-      configured.set("salary", "1500");
-      configured.set("salaryFrequency", "DAILY");
-      configured.set("commissionRate", "40");
+      const configured = workerData(barber, "ENTRY");
       configured.set("commissionFrequency", "DAILY");
       configured.set("effectiveDate", "2027-03-02");
       await assert.rejects(saveWorker(recipient, "enroll", configured), /redirect/);
+      await query(
+        "update compensation_agreements set level=null,commission_bps=4000,salary_pesewas=150000,salary_frequency='DAILY' where worker_id=$1",
+        [recipient],
+      );
       const grant = (amount) => {
         const form = new FormData();
         form.set("submissionId", crypto.randomUUID());

@@ -1,9 +1,28 @@
 ﻿"use server";
 
 import { revalidatePath } from "next/cache";
-import { reviewAttendance, submitAttendance, submitDeparture } from "@/server/services/attendance";
+import { reviewAttendance, submitAttendance, saveTimeOff } from "@/server/services/attendance";
 
-export type AttendanceState = { error?: string; success?: string };
+export type AttendanceState = { error?: string; success?: string; preview?: string };
+
+export async function timeOffAction(
+  _previous: AttendanceState,
+  data: FormData,
+): Promise<AttendanceState> {
+  const result = await saveTimeOff(data);
+  if (result.success) {
+    for (const path of [
+      "/attendance",
+      "/pos",
+      "/dashboard",
+      "/payroll",
+      "/earnings",
+      "/performance",
+    ])
+      revalidatePath(path);
+  }
+  return result;
+}
 
 export async function clockIn(latitude: number, longitude: number): Promise<AttendanceState> {
   if (typeof latitude !== "number" || typeof longitude !== "number") {
@@ -18,6 +37,8 @@ export async function clockIn(latitude: number, longitude: number): Promise<Atte
   revalidatePath("/attendance");
   revalidatePath("/dashboard");
   revalidatePath("/earnings");
+  revalidatePath("/performance");
+  revalidatePath("/pos");
   return { success: "Your arrival was recorded." };
 }
 
@@ -37,57 +58,21 @@ export async function requestCorrection(
   return { success: "Your correction request was sent for review." };
 }
 
-export async function clockOut(
-  id: string,
-  latitude: number,
-  longitude: number,
-): Promise<AttendanceState> {
-  if (typeof id !== "string" || typeof latitude !== "number" || typeof longitude !== "number") {
-    return { error: "Couldn’t determine your location. Move closer to the shop and try again." };
-  }
-  const error = await submitDeparture(id, { kind: "clock-out", latitude, longitude });
-  if (error) return { error };
-  revalidatePath("/attendance");
-  revalidatePath("/dashboard");
-  revalidatePath("/performance");
-  return { success: "Your departure was recorded." };
-}
-
-export async function requestDepartureCorrection(
-  id: string,
-  _previous: AttendanceState,
-  data: FormData,
-): Promise<AttendanceState> {
-  const time = data.get("time");
-  const reason = data.get("reason");
-  if (typeof id !== "string" || typeof time !== "string" || typeof reason !== "string") {
-    return { error: "Enter a departure time and reason." };
-  }
-  const error = await submitDeparture(id, { kind: "request", time, reason });
-  if (error) return { error };
-  revalidatePath("/attendance");
-  return { success: "Your clock-out request was sent for review." };
-}
-
 export async function reviewCorrection(
   id: string,
-  departureRequestId: string | undefined,
   _previous: AttendanceState,
   data: FormData,
 ): Promise<AttendanceState> {
   const decision = data.get("decision");
-  if (
-    typeof id !== "string" ||
-    (departureRequestId !== undefined && typeof departureRequestId !== "string") ||
-    (decision !== "APPROVED" && decision !== "REJECTED")
-  ) {
+  if (typeof id !== "string" || (decision !== "APPROVED" && decision !== "REJECTED")) {
     return { error: "Choose a review decision." };
   }
-  const error = await reviewAttendance(id, decision, departureRequestId);
+  const error = await reviewAttendance(id, decision);
   if (error) return { error };
   revalidatePath("/attendance");
   revalidatePath("/dashboard");
   revalidatePath("/performance");
-  if (!departureRequestId && decision === "APPROVED") revalidatePath("/earnings");
+  revalidatePath("/pos");
+  if (decision === "APPROVED") revalidatePath("/earnings");
   return {};
 }

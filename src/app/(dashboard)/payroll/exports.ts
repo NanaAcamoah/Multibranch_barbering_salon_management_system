@@ -150,6 +150,7 @@ async function workbook(report: Report) {
     "Net",
     "Paid",
     "Outstanding",
+    "Leave pay",
   ]);
   const commissions = sheet("Commissions", [
     ...pay,
@@ -172,6 +173,7 @@ async function workbook(report: Report) {
   let salary = BigInt(0),
     commission = BigInt(0),
     bonus = BigInt(0),
+    leavePay = BigInt(0),
     adjustments = BigInt(0),
     revenue = BigInt(0),
     salesCommission = BigInt(0),
@@ -193,8 +195,22 @@ async function workbook(report: Report) {
     salary += a;
     commission += b;
     bonus += c;
+    const leave = component("Leave pay");
+    leavePay += leave;
     adjustments += change;
-    earnings([...worker, a, b, c, change, s.gross, s.recovered, s.net, s.paid, s.outstanding]);
+    earnings([
+      ...worker,
+      a,
+      b,
+      c,
+      change,
+      s.gross,
+      s.recovered,
+      s.net,
+      s.paid,
+      s.outstanding,
+      leave,
+    ]);
     for (const sale of s.commissions) {
       commissions([...worker, sale.date, sale.label, sale.terms, sale.total, sale.amount]);
       revenue += sale.total;
@@ -222,6 +238,7 @@ async function workbook(report: Report) {
       t.net,
       t.paid,
       t.outstanding,
+      leavePay,
     ],
     true,
   );
