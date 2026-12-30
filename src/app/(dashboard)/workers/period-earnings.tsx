@@ -201,17 +201,46 @@ export function EarningsSummary({
 
 export async function PeriodEarnings({ workerId }: { workerId?: string }) {
   const preview = await getEarningsPreview(workerId);
-  return preview ? (
-    <>
-      <EarningsSummary periods={preview.periods} preview={preview} workerId={workerId} />
-      {!workerId && (
-        <Link
-          href="/earnings"
-          className="text-primary inline-flex min-h-11 items-center text-sm font-medium hover:underline"
-        >
-          View My Earnings
-        </Link>
-      )}
-    </>
-  ) : null;
+  if (!preview) return null;
+  if (workerId)
+    return <EarningsSummary periods={preview.periods} preview={preview} workerId={workerId} />;
+  return <MonthlyEarnings month={preview.month} />;
+}
+
+export function MonthlyEarnings({ month }: { month: Preview["month"] }) {
+  return (
+    <section className="bg-card border-border space-y-4 rounded-lg border p-5 text-sm sm:p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-lg font-semibold">My earnings this month</h2>
+        <span className="text-muted-foreground">
+          {month.monthEndPay ? "Payday" : "Month ends"} · {reportDate(month.payday)}
+        </span>
+      </div>
+      <dl className="grid grid-cols-2 gap-4 tabular-nums sm:grid-cols-3">
+        {Object.entries({
+          "Today’s commission": month.dailyCommission,
+          "This week’s commission": month.weeklyCommission,
+          "Gross this month": month.gross,
+          Deductions: month.deductions,
+          "Advance repayments": month.repayments,
+          "Expected net pay": month.net,
+        }).map(([label, amount]) => (
+          <div key={label}>
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="mt-1 font-semibold wrap-anywhere">{formatPesewas(amount)}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-muted-foreground">
+        Commission covers sales across all branches. The week starts on Monday. Gross and net
+        estimates cover this month’s paydays before payments.
+      </p>
+      <Link
+        href="/earnings"
+        className="text-primary inline-flex min-h-11 items-center text-sm font-medium hover:underline"
+      >
+        View My Earnings
+      </Link>
+    </section>
+  );
 }

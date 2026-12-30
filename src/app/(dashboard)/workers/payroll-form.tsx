@@ -14,7 +14,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { ChangeFields, Choice, PayInput, ScheduleFields } from "./compensation-fields";
+import { ChangeFields, Choice, PayInput } from "./compensation-fields";
 import {
   decimalText,
   isLevel,
@@ -206,7 +206,7 @@ export function PayrollForm({
       return "Select only managers who provide barber services for this level.";
     const rate = levelNames[change.level] + " · " + levelLabel(change.level, settings);
     return [
-      "From " + change.effectiveDate + " · " + change.reason,
+      "From " + change.effectiveDate + " · Paid at month-end · " + change.reason,
       ...workers
         .filter((w) => selected.includes(w.id))
         .map((w) => w.name + " (" + w.staffId + ") · " + (w.scheduled ?? w.summary) + " → " + rate),
@@ -241,8 +241,8 @@ export function PayrollForm({
             <div className="grid gap-2 sm:col-span-2">
               <h2 className="text-lg font-semibold">Staff compensation</h2>
               <p className="text-muted-foreground text-sm">
-                Select service providers to assign a staff level. Use Edit for individual salaries
-                and schedules.
+                Select service providers to assign a staff level. Use Edit for individual salaries.
+                Pay is due at month-end.
               </p>
               <Label htmlFor="searchPayroll">Search staff</Label>
               <Input
@@ -389,8 +389,17 @@ export function PayrollForm({
               label="Branch Manager (GHS per day)"
               initial={decimalText(settings.managerLeave)}
             />
-            <h3 className="font-semibold sm:col-span-2">Payment schedules and recovery</h3>
-            <ScheduleFields initial={settings} />
+            <h3 className="font-semibold sm:col-span-2">Monthly pay and recovery</h3>
+            <PayInput
+              name="recovery"
+              label="Maximum recovery (%)"
+              initial={decimalText(settings.recoveryBps)}
+            />
+            <p className="text-muted-foreground self-end text-sm">
+              New agreements pay on the last day of each month. This limit caps deductions and
+              advance repayments per payday. Unpaid balances carry forward. Staff with saved terms
+              keep their recovery limit when you change their pay.
+            </p>
           </>
         )}
         {warning || state.error ? (

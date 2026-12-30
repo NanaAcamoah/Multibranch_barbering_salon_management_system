@@ -63,6 +63,12 @@ Record the reason an existing primitive cannot satisfy a requirement before intr
 
 ## Payroll
 
+The staff Dashboard uses `MonthlyEarnings` for daily and weekly commission, monthly gross, deductions, advance repayments and expected net pay. **View My Earnings** opens the detailed history. The Super Admin Dashboard uses `MonthlyPayroll` above the all-period totals. The table shows commission by sale date, pay by scheduled payday and totals across branches. Each staff name links to that worker’s payroll periods.
+
+Enrollment, Edit staff and bulk level changes use month-end pay. **Payroll settings → Monthly pay and recovery** sets the recovery limit for first-time setup. Existing terms retain their saved limit. The Staff profile and My Earnings retain the detailed schedule breakdown.
+
+The user confirmed browser testing of the monthly payroll dashboards and compensation forms.
+
 Phase 10 adds `PayrollSummary` to the Super Admin’s **Dashboard → Business performance** report. The summary follows the branch, period and Compare controls. **Payroll by branch** expands under All branches to show salary, commission, bonuses, recovered deductions and profit after payroll, including an Unallocated row. A dash indicates an undefined margin at zero revenue. The expense form warns about duplicate payroll costs during entry and correction without revealing payroll figures.
 
 Phase 9 adds `PayrollBell` to the header. A Sheet shows the active account's paginated history, unread count, record links and individual or bulk read controls. Staff open **My Earnings → My payslips**. The owner opens saved approvals under **Payroll → Payroll periods**. Both use `Payslip` with a print action and private PDF download. **Payroll → Exports** lets the owner select a month for a PDF summary or an Excel workbook with Earnings, Commissions, Payments and Outstanding sheets.
@@ -156,6 +162,7 @@ Phase 1 uses `CompensationFields` and `PayrollForm` under `src/app/(dashboard)/w
 - The Super Admin’s optional Bank details section uses the shared Label, Input and Button components. Only the final four account digits appear after saving. Replace account uses blank fields. Remove bank details opens an AlertDialog, and Keep saved account cancels a pending change before saving. The staff directory omits bank information.
 - The staff directory, profile, enrollment confirmation and access code panel display Staff IDs such as `EHS-IT-45` with a random two-digit number from 10 to 99. Staff sign-in, activation and password reset accept only EHS IDs, including lowercase input. An invalid ID shows the expected format.
 - The staff portal links to `/worker-sign-in`. For setup and reset, workers verify their ID and one-time code before the new password fields appear. The password must contain 8 to 64 characters. An eye icon in the password field shows or hides the password. The Super Admin generates the 12-character code from the staff profile.
+- During staff setup and reset, a `form_password_pwned` error shows “This password has been used before. Choose another one.”
 - The avatar picker announces when a photo is selected or uploading. The staff profile confirms when the uploaded photo has been saved.
 - Use `bunx --bun shadcn@latest add <component>` for missing primitives.
 - Register actual installed components, paths and modifications.

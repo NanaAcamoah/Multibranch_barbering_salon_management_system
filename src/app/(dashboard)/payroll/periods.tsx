@@ -5,6 +5,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -105,9 +113,83 @@ export function PayrollTotals({ rows }: { rows: Row[] }) {
 
 export const dashboardPayroll = cache(() => getPayrollOverview());
 
+export function MonthlyPayroll({ monthly }: Pick<Overview, "monthly">) {
+  const staff = monthly.filter((r) => !r.worker.inactive || r.gross || r.commission);
+  if (!staff.length) return null;
+  const columns = {
+    dailyCommission: "Today’s commission",
+    commission: "Monthly commission",
+    salary: "Salary due",
+    gross: "Gross earnings",
+    deductions: "Deductions",
+    repayments: "Advance repayments",
+    net: "Expected net pay",
+  };
+  const fields = Object.keys(columns) as (keyof typeof columns)[];
+  return (
+    <div className="space-y-3">
+      <h3 className="font-medium">This month · Monthly payday {reportDate(staff[0].payday)}</h3>
+      <p className="text-muted-foreground text-sm">
+        Estimates across all branches through {reportDate(staff[0].today)}, before payments.
+        Commission uses sale dates. Pay totals use this month’s scheduled paydays and include
+        bonuses and leave pay. Select a name to review payroll periods.
+      </p>
+      <Table aria-label="Monthly staff earnings" className="tabular-nums [&_td]:text-right">
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">Staff</TableHead>
+            {fields.map((key) => (
+              <TableHead key={key} scope="col" className="text-right">
+                {columns[key]}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {staff.map(({ worker, ...row }) => (
+            <TableRow key={worker.id}>
+              <TableHead scope="row" className="min-w-40 wrap-anywhere whitespace-normal">
+                <Link
+                  prefetch={false}
+                  className="hover:underline"
+                  href={"/payroll?view=periods&worker=" + worker.id}
+                >
+                  {worker.name}
+                  <span className="text-muted-foreground block text-xs font-normal">
+                    {worker.staffId}
+                  </span>
+                </Link>
+              </TableHead>
+              {fields.map((key) => (
+                <TableCell key={key}>{formatPesewas(row[key])}</TableCell>
+              ))}
+            </TableRow>
+          ))}
+          <TableRow className="bg-muted font-semibold">
+            <TableHead scope="row">All staff</TableHead>
+            {fields.map((key) => (
+              <TableCell key={key}>
+                {formatPesewas(staff.reduce((sum, r) => sum + r[key], BigInt(0)))}
+              </TableCell>
+            ))}
+          </TableRow>
+        </TableBody>
+      </Table>
+      <div className="flex flex-wrap gap-4 text-sm font-medium underline underline-offset-4">
+        <Link prefetch={false} href="/dashboard?view=workforce">
+          Filter sales and commission by staff and date
+        </Link>
+        <Link prefetch={false} href="/dashboard?view=performance&period=month">
+          View profit after payroll
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 export async function DashboardPayroll() {
-  const { rows, advanceRecovered, advanceOutstanding } = await dashboardPayroll();
-  if (!rows.length && !advanceOutstanding && !advanceRecovered) return null;
+  const { rows, monthly, advanceRecovered, advanceOutstanding } = await dashboardPayroll();
+  if (!rows.length && !monthly.length && !advanceOutstanding && !advanceRecovered) return null;
   return (
     <section className="bg-card border-border space-y-4 rounded-lg border p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -119,6 +201,8 @@ export async function DashboardPayroll() {
           Review payroll periods
         </Link>
       </div>
+      <MonthlyPayroll monthly={monthly} />
+      <h3 className="font-medium">All payroll periods</h3>
       <PayrollTotals rows={rows} />
       <Link
         href="/payroll?view=advances"

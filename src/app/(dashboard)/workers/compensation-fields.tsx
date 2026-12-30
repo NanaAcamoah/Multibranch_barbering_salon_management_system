@@ -13,14 +13,11 @@ import {
 } from "@/components/ui/select";
 import {
   decimalText,
-  frequencies,
   isLevel,
   levelLabel,
   levelNames,
   levelValue,
   payLabel,
-  weekdays,
-  type PaySettings,
   type PayrollDefaults,
   type Agreement,
 } from "./compensation";
@@ -85,88 +82,6 @@ export function PayInput({
         className="min-h-11 tabular-nums"
       />
     </div>
-  );
-}
-
-const weekOptions = Object.fromEntries(weekdays.map((label, i) => [i + 1, label]));
-const monthOptions = Object.fromEntries(
-  ["Last day", ...Array.from({ length: 31 }, (_, i) => "Day " + (i + 1))].map((label, i) => [
-    i,
-    label,
-  ]),
-);
-
-export function ScheduleFields({
-  initial,
-  kind = "defaults",
-}: {
-  initial: PaySettings;
-  kind?: string;
-}) {
-  const [commission, setCommission] = useState<string>(initial.commissionFrequency);
-  const [salary, setSalary] = useState<string>(initial.salaryFrequency);
-  const [weekly, setWeekly] = useState(String(initial.weeklyPayday));
-  const [monthly, setMonthly] = useState(String(initial.monthlyPayday));
-  const probation = kind === "PROBATIONARY";
-  const hasCommission = kind !== "salary" && !probation;
-  const visible = [
-    hasCommission && commission,
-    probation ? "MONTHLY" : kind !== "commission" && salary,
-  ];
-  return (
-    <>
-      {hasCommission ? (
-        <Choice
-          name="commissionFrequency"
-          label="Commission frequency"
-          value={commission}
-          options={frequencies}
-          onChange={setCommission}
-        />
-      ) : (
-        <input type="hidden" name="commissionFrequency" value={commission} />
-      )}
-      {probation ? (
-        <input type="hidden" name="salaryFrequency" value="MONTHLY" />
-      ) : kind !== "commission" ? (
-        <Choice
-          name="salaryFrequency"
-          label="Salary frequency"
-          value={salary}
-          options={frequencies}
-          onChange={setSalary}
-        />
-      ) : (
-        <input type="hidden" name="salaryFrequency" value={salary} />
-      )}
-      <PayInput
-        name="recovery"
-        label="Maximum recovery (%)"
-        initial={decimalText(initial.recoveryBps)}
-      />
-      {kind === "defaults" || visible.includes("WEEKLY") ? (
-        <Choice
-          name="weeklyPayday"
-          label="Weekly payday"
-          options={weekOptions}
-          value={weekly}
-          onChange={setWeekly}
-        />
-      ) : (
-        <input type="hidden" name="weeklyPayday" value={weekly} />
-      )}
-      {kind === "defaults" || visible.includes("MONTHLY") ? (
-        <Choice
-          name="monthlyPayday"
-          label="Monthly payday"
-          options={monthOptions}
-          value={monthly}
-          onChange={setMonthly}
-        />
-      ) : (
-        <input type="hidden" name="monthlyPayday" value={monthly} />
-      )}
-    </>
   );
 }
 
@@ -295,7 +210,10 @@ export function CompensationFields({
               initial={decimalText(saved?.salaryPesewas ?? null)}
             />
           ) : null}
-          <ScheduleFields initial={initial} kind={salary ? kind : "commission"} />
+          <input type="hidden" name="recovery" value={decimalText(initial.recoveryBps)} />
+          <p className="text-muted-foreground text-sm sm:col-span-2">
+            Earnings accumulate daily. Pay is due on the last day of each month.
+          </p>
           {salary ? (
             <>
               <Label className="min-h-11 sm:col-span-2">

@@ -38,6 +38,12 @@
 
 ## Documentation updates
 
+- Simplified the password rejection message during staff setup and reset. The existing validation and sign-in flow are unchanged.
+
+- New and revised agreements use month-end salary and commission. Existing schedules remain in effect until revised. Payroll settings supplies the recovery limit for new staff. Staff and Super Admin dashboards show monthly estimates before payments and separate advance repayments from deductions. Commission uses service dates, including weeks that cross month-end. No database migration is required.
+- Local and temporary-table payroll tests passed for month-end setup, legacy schedules, cross-month commissions, recovery limits, payments and exports. TypeScript, lint, formatting and the production build passed.
+- The user confirmed browser testing of the monthly payroll dashboards and compensation forms.
+
 - Moved **Sales overview** above **Business overview** on the Super Admin dashboard.
 
 - Added the Super Admin business overview, today’s attendance and links to five review queues. **Workforce performance** reports current assignments, attendance, services, revenue and commission by branch, role, staff member and period. Past assigned days without a check-in are informational. The report makes no attendance or payroll changes.
