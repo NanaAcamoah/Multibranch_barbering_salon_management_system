@@ -532,16 +532,7 @@ function distanceMeters(
   return 12_742_000 * Math.asin(Math.sqrt(Math.min(a, 1)));
 }
 
-function distanceError(distance: number, shop: string) {
-  // Allow for floating-point error at the inclusive boundary.
-  if (distance <= attendanceRadiusMeters + 1e-7) return;
-  const metres = Math.round(distance);
-  const estimate =
-    metres === attendanceRadiusMeters
-      ? `just over ${attendanceRadiusMeters}`
-      : `about ${metres.toLocaleString("en-GH")}`;
-  return `Your device places you ${estimate} metres from ${shop}. Move within ${attendanceRadiusMeters} metres and try again.`;
-}
+export const outsideShopError = "Please move closer to the shop and try again.";
 
 function attendanceSaved(
   result: string | { branchId: string; userId: string; confirmedArrival?: boolean },
@@ -597,8 +588,8 @@ export async function submitAttendance(input: CheckIn) {
           }
         }
         if (!branchId) return "No active shop has a saved location. Contact the Super Admin.";
-        const error = distanceError(nearest, "the nearest active shop");
-        if (error) return error;
+        // Allow for floating-point error at the inclusive boundary.
+        if (nearest > attendanceRadiusMeters + 1e-7) return outsideShopError;
       } else {
         branchId = input.branchId;
         const [assignment] = await tx

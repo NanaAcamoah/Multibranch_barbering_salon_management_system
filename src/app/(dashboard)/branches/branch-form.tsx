@@ -238,8 +238,8 @@ export function BranchForm({
       >
         <legend className="mb-2 text-sm font-medium">Shop location</legend>
         <p id="attendance-location-help" className="text-muted-foreground text-sm">
-          Use your location at the shop, then save the branch. Staff can clock in within{" "}
-          {attendanceRadiusMeters} metres of the saved location.
+          Choose where staff usually clock in. Check the pin with Choose on map before saving. Staff
+          must be within {attendanceRadiusMeters} metres of the pin.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button
