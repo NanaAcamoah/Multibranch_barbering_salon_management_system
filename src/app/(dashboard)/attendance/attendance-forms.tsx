@@ -241,14 +241,108 @@ function BranchSelect({
   );
 }
 
+// Compare consecutive fixes locally. Only the server checks the shop boundary.
+function nearbyReadings(a: GeolocationCoordinates, b: GeolocationCoordinates, radius: number) {
+  const longitudeScale = Math.cos((a.latitude * Math.PI) / 180);
+  return (
+    Math.hypot(a.latitude - b.latitude, (a.longitude - b.longitude) * longitudeScale) * 111_195 <=
+    radius
+  );
+}
+
+function readClockLocation(
+  geolocation: Geolocation,
+  radius: number,
+  timeout: number,
+  signal: AbortSignal,
+) {
+  return new Promise<GeolocationCoordinates | { error: string } | undefined>((resolve) => {
+    let previous: GeolocationCoordinates | undefined;
+    let best: GeolocationCoordinates | undefined;
+    let stable: GeolocationCoordinates | undefined;
+    let active = true;
+    const cancel = () => finish();
+    function finish(result?: GeolocationCoordinates | { error: string }) {
+      if (!active) return;
+      active = false;
+      geolocation.clearWatch(watchId);
+      clearTimeout(timer);
+      signal.removeEventListener("abort", cancel);
+      resolve(result);
+    }
+    const watchId = geolocation.watchPosition(
+      ({ coords }) => {
+        if (
+          !active ||
+          !(Math.abs(coords.latitude) <= 90 && Math.abs(coords.longitude) <= 180) ||
+          !Number.isFinite(coords.accuracy) ||
+          coords.accuracy <= 0
+        )
+          return;
+        if (!best || coords.accuracy <= best.accuracy) best = coords;
+        if (previous && nearbyReadings(previous, coords, radius)) {
+          const candidate = previous.accuracy < coords.accuracy ? previous : coords;
+          if (!stable || candidate.accuracy <= stable.accuracy) stable = candidate;
+          if (previous.accuracy <= radius && coords.accuracy <= radius) finish(candidate);
+        }
+        previous = coords;
+      },
+      (error) => {
+        if (error.code === error.PERMISSION_DENIED) {
+          finish({ error: "Allow location access for this site and try again." });
+        }
+      },
+      { enableHighAccuracy: true, maximumAge: 0 },
+    );
+    // Some browsers provide only one fix while the phone is stationary.
+    const timer = setTimeout(() => finish(stable ?? best), timeout);
+    signal.addEventListener("abort", cancel);
+  });
+}
+
+export async function verifyClockLocation(
+  geolocation: Geolocation,
+  radius: number,
+  signal: AbortSignal,
+  onRetry: () => void,
+): Promise<AttendanceState> {
+  const unavailable = { error: "We couldn’t verify your location. Please try again." };
+  // Start a fresh watch for the retry so an earlier outlier cannot win twice.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (signal.aborted) return {};
+    const retry = attempt === 1;
+    if (retry) onRetry();
+    let reading;
+    try {
+      reading = await readClockLocation(geolocation, radius, retry ? 14_000 : 6_000, signal);
+    } catch {
+      return unavailable;
+    }
+    if (signal.aborted) return {};
+    if (reading) {
+      if ("error" in reading) return reading;
+      try {
+        const result = await clockIn(reading.latitude, reading.longitude);
+        if (!result.retryLocation || signal.aborted) return result;
+        if (retry) return reading.accuracy <= radius ? result : unavailable;
+      } catch {
+        return { error: "Could not reach the server. Try again." };
+      }
+    }
+  }
+  return unavailable;
+}
+
 export function ClockForm({ attendanceRadiusMeters }: { attendanceRadiusMeters: number }) {
   const [state, setState] = useState<AttendanceState>({});
   const [pending, startTransition] = useTransition();
-  const cancelLocation = useRef<(() => void) | null>(null);
+  const [improving, setImproving] = useState(false);
+  const locationRequest = useRef<AbortController | null>(null);
 
-  useEffect(() => () => cancelLocation.current?.(), []);
+  useEffect(() => () => locationRequest.current?.abort(), []);
 
   function requestLocation() {
+    if (locationRequest.current) return;
     const geolocation = navigator.geolocation;
     if (!geolocation) {
       setState({
@@ -257,78 +351,40 @@ export function ClockForm({ attendanceRadiusMeters }: { attendanceRadiusMeters: 
       });
       return;
     }
+    const request = new AbortController();
+    locationRequest.current = request;
     setState({});
+    setImproving(false);
     startTransition(async () => {
-      const result = await new Promise<GeolocationCoordinates | { error: string } | null>(
-        (resolve) => {
-          let best: GeolocationCoordinates | undefined;
-          let active = true;
-          const finish = (result: GeolocationCoordinates | { error: string } | null) => {
-            if (!active) return;
-            active = false;
-            geolocation.clearWatch(watchId);
-            window.clearTimeout(timer);
-            cancelLocation.current = null;
-            resolve(result);
-          };
-          const watchId = geolocation.watchPosition(
-            ({ coords }) => {
-              if (
-                !active ||
-                !(Math.abs(coords.latitude) <= 90 && Math.abs(coords.longitude) <= 180)
-              )
-                return;
-              if (!best || coords.accuracy < best.accuracy) best = coords;
-              if (coords.accuracy <= attendanceRadiusMeters) finish(coords);
-            },
-            (error) => {
-              if (error.code === error.PERMISSION_DENIED) {
-                finish({
-                  error: "Allow location access for this site and try again.",
-                });
-              }
-            },
-            { enableHighAccuracy: true, maximumAge: 0 },
-          );
-          const timer = window.setTimeout(() => {
-            finish(
-              best ?? {
-                error:
-                  "Couldn’t determine your location. Move closer to the shop entrance and try again.",
-              },
-            );
-          }, 20_000);
-          cancelLocation.current = () => finish(null);
-        },
+      const result = await verifyClockLocation(
+        geolocation,
+        attendanceRadiusMeters,
+        request.signal,
+        () => setImproving(true),
       );
-      if (!result) return;
-      if ("error" in result) {
-        setState(result);
-        return;
-      }
-      const { latitude, longitude } = result;
-      try {
-        setState(await clockIn(latitude, longitude));
-      } catch {
-        setState({ error: "Could not reach the server. Try again." });
-      }
+      locationRequest.current = null;
+      if (!request.signal.aborted) setState(result);
     });
   }
 
   return (
     <div className="grid gap-4">
       <p className="text-muted-foreground text-sm">
-        Allow location access to clock in at the nearest active shop within {attendanceRadiusMeters}{" "}
-        metres. You can use any branch, even if you usually work elsewhere. This can take up to 20
-        seconds.
+        Allow location access to clock in at any active shop. Stay near the shop entrance while we
+        check your location. This can take up to 20 seconds.
       </p>
       <Button
         type="button"
         className="min-h-11 justify-self-start"
         onClick={requestLocation}
         disabled={pending}
+        aria-live="polite"
       >
-        {pending ? "Checking location…" : "Clock in"}
+        {pending
+          ? improving
+            ? "Improving location accuracy…"
+            : "Verifying your location…"
+          : "Clock in"}
       </Button>
       <Feedback {...state} />
     </div>

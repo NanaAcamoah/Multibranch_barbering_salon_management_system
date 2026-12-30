@@ -38,6 +38,9 @@
 
 ## Documentation updates
 
+- Clock-in now prefers consecutive readings that agree and retries once with a fresh location watch after a missing or out-of-range reading. The two sampling windows share a 20-second budget. Staff messages omit distance and accuracy values. The server still checks the nearest active shop within 5 metres, records server time and discards coordinates. The branch editor reminds the Super Admin to verify the pin.
+- Simulated phone and temporary-table checks covered automatic retry, cancellation, weak readings, permission denial, distance-free messages, the inclusive 5-metre boundary, duplicate protection and lateness deductions. Both active development branches have distinct, nonzero pins. The user reported testing the updated clock-in flow.
+
 - Simplified the password rejection message during staff setup and reset. The existing validation and sign-in flow are unchanged.
 
 - New and revised agreements use month-end salary and commission. Existing schedules remain in effect until revised. Payroll settings supplies the recovery limit for new staff. Staff and Super Admin dashboards show monthly estimates before payments and separate advance repayments from deductions. Commission uses service dates, including weeks that cross month-end. No database migration is required.

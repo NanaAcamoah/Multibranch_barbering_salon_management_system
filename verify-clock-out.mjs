@@ -30,7 +30,44 @@ mock.module("next/cache", () => ({ revalidatePath: () => {} }));
 const { getAttendancePage, submitAttendance, reviewAttendance } =
   await import("./src/server/services/attendance.ts");
 const { clockIn, reviewCorrection } = await import("./src/app/(dashboard)/attendance/actions.ts");
+const { ClockForm, verifyClockLocation } =
+  await import("./src/app/(dashboard)/attendance/attendance-forms.tsx");
+const { createElement } = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const clockMarkup = renderToStaticMarkup(createElement(ClockForm, { attendanceRadiusMeters: 5 }));
+assert.doesNotMatch(clockMarkup, /metres|meters|distance/i);
 const latitude = (metres) => ((metres / 6371000) * 180) / Math.PI;
+async function simulatePhone(attempts) {
+  const controller = new AbortController();
+  const cleared = [];
+  let watches = 0;
+  let retries = 0;
+  const phone = {
+    watchPosition(success, failure, options) {
+      assert.deepEqual(options, { enableHighAccuracy: true, maximumAge: 0 });
+      const attempt = attempts[watches++];
+      queueMicrotask(() => {
+        if (attempt === "cancel") return controller.abort();
+        if (attempt === "denied") return failure({ code: 1, PERMISSION_DENIED: 1 });
+        for (const [offset, accuracy] of attempt) {
+          success({ coords: { latitude: latitude(offset), longitude: 0, accuracy } });
+        }
+      });
+      return watches;
+    },
+    clearWatch(id) {
+      cleared.push(id);
+    },
+  };
+  const result = await verifyClockLocation(phone, 5, controller.signal, () => retries++);
+  assert.equal(watches, attempts.length);
+  assert.equal(retries, attempts.length - 1);
+  assert.deepEqual(
+    cleared,
+    attempts.map((_, index) => index + 1),
+  );
+  return result;
+}
 const time = (v) => setSystemTime(new Date("2026-12-" + v + ":00Z"));
 const assertError = async (p, pattern) => assert.match((await p).error, pattern);
 const review = (id, decision) => {
@@ -84,8 +121,29 @@ try {
   console.log("Temporary tables ready");
   time("16T08:00");
   await assertError(clockIn(NaN, 0), /location/);
-  await assertError(clockIn(latitude(-5.01), 0), /just over 5/);
-  assert.ok((await clockIn(latitude(5), 0)).success);
+  const outside = await clockIn(latitude(-5.01), 0);
+  assert.equal(outside.retryLocation, true);
+  assert.equal(outside.error, "Please move closer to the shop and try again.");
+  assert.deepEqual(await clockIn(latitude(-500), 0), outside);
+  assert.deepEqual(await simulatePhone(["cancel"]), {});
+  await assertError(simulatePhone(["denied"]), /Allow location/);
+  const far = [
+    [-12, 4],
+    [-11, 3],
+  ];
+  assert.deepEqual(await simulatePhone([far, far]), outside);
+  assert.deepEqual(await simulatePhone([far, "cancel"]), {});
+  assert.equal((await query("select id from attendance")).length, 0);
+  // Ignore an isolated high-precision outlier. The fresh readings agree at the boundary.
+  const near = [
+    [-25, 1],
+    [5, 3],
+    [6, 4],
+  ];
+  assert.ok((await simulatePhone([far, near])).success);
+  assert.equal((await query("select id from attendance")).length, 1);
+  await assertError(simulatePhone([near]), /already exists/);
+  console.log("Private clock-in feedback, fresh retry, stable readings and cleanup passed");
   const first = (await getAttendancePage()).own[0];
   assert.equal(first.branch, "Home");
   assert.equal(first.deduction, null);
@@ -99,7 +157,8 @@ try {
     next.own.some((r) => r.day === next.today),
     false,
   );
-  assert.ok((await clockIn(latitude(47), 0)).success);
+  // A stationary phone may return just one reading with low reported precision.
+  assert.ok((await simulatePhone([[[47, 15]]])).success);
   assert.equal((await getAttendancePage()).own[0].branch, "Other");
   account = { id: owner, role: "SUPER_ADMIN" };
   await assertError(clockIn(0, 0), /Only staff/);
