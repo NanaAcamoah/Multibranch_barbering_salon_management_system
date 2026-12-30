@@ -338,7 +338,7 @@ export async function saveTimeOff(data: FormData): Promise<TimeOffResult> {
   if (result.workerId) notifyChange({ workerId: result.workerId });
   return result;
 }
-export const attendanceRadiusMeters = 5;
+export const attendanceRadiusMeters = 10;
 export const staffStartTime = "08:00";
 export const latenessRatePesewas = 50;
 

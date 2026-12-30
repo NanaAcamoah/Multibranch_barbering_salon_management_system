@@ -27,14 +27,15 @@ mock.module("@/server/auth/require-active-user", () => ({
 }));
 mock.module("@/server/services/branches", () => ({ getBranchContext: async () => ({ selected }) }));
 mock.module("next/cache", () => ({ revalidatePath: () => {} }));
-const { getAttendancePage, submitAttendance, reviewAttendance } =
+const { attendanceRadiusMeters, getAttendancePage, submitAttendance, reviewAttendance } =
   await import("./src/server/services/attendance.ts");
 const { clockIn, reviewCorrection } = await import("./src/app/(dashboard)/attendance/actions.ts");
 const { ClockForm, verifyClockLocation } =
   await import("./src/app/(dashboard)/attendance/attendance-forms.tsx");
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const clockMarkup = renderToStaticMarkup(createElement(ClockForm, { attendanceRadiusMeters: 5 }));
+assert.equal(attendanceRadiusMeters, 10);
+const clockMarkup = renderToStaticMarkup(createElement(ClockForm, { attendanceRadiusMeters }));
 assert.doesNotMatch(clockMarkup, /metres|meters|distance/i);
 const latitude = (metres) => ((metres / 6371000) * 180) / Math.PI;
 async function simulatePhone(attempts) {
@@ -59,7 +60,12 @@ async function simulatePhone(attempts) {
       cleared.push(id);
     },
   };
-  const result = await verifyClockLocation(phone, 5, controller.signal, () => retries++);
+  const result = await verifyClockLocation(
+    phone,
+    attendanceRadiusMeters,
+    controller.signal,
+    () => retries++,
+  );
   assert.equal(watches, attempts.length);
   assert.equal(retries, attempts.length - 1);
   assert.deepEqual(
@@ -121,7 +127,7 @@ try {
   console.log("Temporary tables ready");
   time("16T08:00");
   await assertError(clockIn(NaN, 0), /location/);
-  const outside = await clockIn(latitude(-5.01), 0);
+  const outside = await clockIn(latitude(-10.01), 0);
   assert.equal(outside.retryLocation, true);
   assert.equal(outside.error, "Please move closer to the shop and try again.");
   assert.deepEqual(await clockIn(latitude(-500), 0), outside);
@@ -137,8 +143,8 @@ try {
   // Ignore an isolated high-precision outlier. The fresh readings agree at the boundary.
   const near = [
     [-25, 1],
-    [5, 3],
-    [6, 4],
+    [10, 8],
+    [11, 9],
   ];
   assert.ok((await simulatePhone([far, near])).success);
   assert.equal((await query("select id from attendance")).length, 1);
@@ -158,7 +164,7 @@ try {
     false,
   );
   // A stationary phone may return just one reading with low reported precision.
-  assert.ok((await simulatePhone([[[47, 15]]])).success);
+  assert.ok((await simulatePhone([[[55, 15]]])).success);
   assert.equal((await getAttendancePage()).own[0].branch, "Other");
   account = { id: owner, role: "SUPER_ADMIN" };
   await assertError(clockIn(0, 0), /Only staff/);

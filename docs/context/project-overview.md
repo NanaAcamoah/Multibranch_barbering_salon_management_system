@@ -149,7 +149,7 @@ Workers can view their own deductions, including the amount, reason and effectiv
 
 ### 5.13 Staff attendance
 
-Staff can clock in from a phone at any active branch, regardless of their assignments or selected branch. The server records the arrival at the nearest saved shop location within 5 metres, including the boundary, using server time and the Ghana business date. The phone’s estimated accuracy does not determine eligibility. Staff coordinates are used for the check and discarded afterward. Clocking in leaves branch permissions and assignments unchanged.
+Staff can clock in from a phone at any active branch, regardless of their assignments or selected branch. The server records the arrival at the nearest saved shop location within 10 metres, including the boundary, using server time and the Ghana business date. The phone’s estimated accuracy does not determine eligibility. Staff coordinates are used for the check and discarded afterward. Clocking in leaves branch permissions and assignments unchanged.
 
 Staff can see recent arrivals or request a missed check-in with the actual arrival time and a reason for a branch where they were assigned at that time. Each worker has one recorded arrival or pending request per business day.
 
