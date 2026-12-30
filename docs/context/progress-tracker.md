@@ -38,6 +38,9 @@
 
 ## Documentation updates
 
+- Restored the 10-metre clock-in radius for all branches. The server, phone location checks and branch map share this setting. The automatic retry and attendance rules are unchanged. Both active development branches have saved pins with no overlap between their 10-metre areas.
+- Simulated phone and temporary-table tests accepted locations 8 and 10 metres from the nearest shop and rejected 10.01 metres. Retry, duplicate prevention, missed check-ins and lateness tests passed. On-site phone verification is pending.
+
 - Clock-in now prefers consecutive readings that agree and retries once with a fresh location watch after a missing or out-of-range reading. The two sampling windows share a 20-second budget. Staff messages omit distance and accuracy values. The server still checks the nearest active shop within 5 metres, records server time and discards coordinates. The branch editor reminds the Super Admin to verify the pin.
 - Simulated phone and temporary-table checks covered automatic retry, cancellation, weak readings, permission denial, distance-free messages, the inclusive 5-metre boundary, duplicate protection and lateness deductions. Both active development branches have distinct, nonzero pins. The user reported testing the updated clock-in flow.
 
