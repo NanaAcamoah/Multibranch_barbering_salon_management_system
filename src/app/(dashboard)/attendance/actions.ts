@@ -1,7 +1,12 @@
 ﻿"use server";
 
 import { revalidatePath } from "next/cache";
-import { reviewAttendance, submitAttendance, saveTimeOff } from "@/server/services/attendance";
+import {
+  outsideShopError,
+  reviewAttendance,
+  submitAttendance,
+  saveTimeOff,
+} from "@/server/services/attendance";
 
 export type AttendanceState = { error?: string; success?: string; preview?: string };
 
@@ -24,7 +29,10 @@ export async function timeOffAction(
   return result;
 }
 
-export async function clockIn(latitude: number, longitude: number): Promise<AttendanceState> {
+export async function clockIn(
+  latitude: number,
+  longitude: number,
+): Promise<AttendanceState & { retryLocation?: boolean }> {
   if (typeof latitude !== "number" || typeof longitude !== "number") {
     return { error: "Couldn’t determine your location. Move closer to the shop and try again." };
   }
@@ -33,13 +41,14 @@ export async function clockIn(latitude: number, longitude: number): Promise<Atte
     latitude,
     longitude,
   });
+  if (error === outsideShopError) return { error, retryLocation: true };
   if (error) return { error };
   revalidatePath("/attendance");
   revalidatePath("/dashboard");
   revalidatePath("/earnings");
   revalidatePath("/performance");
   revalidatePath("/pos");
-  return { success: "Your arrival was recorded." };
+  return { success: "You have successfully clocked in." };
 }
 
 export async function requestCorrection(
