@@ -151,7 +151,7 @@ Authorize deduction reads for the Super Admin and for staff viewing their own re
 
 ## 7. Database integrity and workflows
 
-The dashboard stores a per-account branch preference in a session cookie. Each server request resolves it against current permissions. Managers and barbers use active assignments. Only the Super Admin has an all-branches view. Live clock-in independently matches the closest active shop pin within 5 metres. A visit does not create an assignment. Missed check-ins require an assignment at the requested time.
+The dashboard stores a per-account branch preference in a session cookie. Each server request resolves it against current permissions. Managers and barbers use active assignments. Only the Super Admin has an all-branches view. Live clock-in independently matches the closest active shop pin within 10 metres. A visit does not create an assignment. Missed check-ins require an assignment at the requested time.
 
 Each confirmed clock-in stores the next Ghana midnight as its exclusive end in `departed_at`. Approval uses the original arrival day. Date-scoped reads expire visits even when the app is closed and also cover older records with no end. Previous departure and review data remain historical. The existing midnight refresh updates open screens. Attendance reviews only accept pending arrivals.
 
