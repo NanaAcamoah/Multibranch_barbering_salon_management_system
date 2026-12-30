@@ -49,7 +49,7 @@ export async function setWorkerPassword(formData: FormData) {
   } catch (error) {
     const code = isClerkAPIResponseError(error) ? error.errors[0]?.code : undefined;
     if (code === "form_password_pwned") {
-      return { error: "That password appeared in a data breach. Choose a different password." };
+      return { error: "This password has been used before. Choose another one." };
     }
     if (code === "form_password_size_in_bytes_exceeded") {
       return { error: "That password is too large. Use fewer characters or simpler characters." };

@@ -33,10 +33,6 @@ function terms(kind = "ENTRY") {
     managerLeave: "120",
     salary: "1500",
     recovery: "100",
-    weeklyPayday: "1",
-    monthlyPayday: "0",
-    commissionFrequency: "WEEKLY",
-    salaryFrequency: "MONTHLY",
     effectiveDate: "2026-12-01",
   }))
     data.set(key, value);
@@ -44,6 +40,13 @@ function terms(kind = "ENTRY") {
 }
 const test = terms();
 assert.equal(readAgreement(test, true).commissionBps, 3000);
+assert.equal(readAgreement(test, true).commissionFrequency, "MONTHLY");
+assert.equal(readSettings(test).monthlyPayday, 0);
+const staleForm = terms("ENTRY");
+staleForm.set("commissionFrequency", "WEEKLY");
+staleForm.set("monthlyPayday", "5");
+assert.equal(readAgreement(staleForm, true).commissionFrequency, "MONTHLY");
+assert.equal(readAgreement(staleForm, true).monthlyPayday, 0);
 assert.equal(readAgreement(terms("MIDDLE"), true).commissionBps, 3300);
 const managerLevel = terms("BRANCH_MANAGER");
 assert.equal(typeof readAgreement(managerLevel, true), "string");
@@ -80,9 +83,6 @@ assert.equal(readAgreement(split, true).salaryPesewas, 200000);
 for (const [field, bad] of Object.entries({
   levelValue: "0",
   recovery: "100.2",
-  weeklyPayday: "8",
-  monthlyPayday: "32",
-  commissionFrequency: "YEARLY",
   effectiveDate: "2026-02-29",
 })) {
   const data = terms("PROBATIONARY");
@@ -107,7 +107,7 @@ form.append("worker", home + ":");
 assert.equal(typeof readRateChange(form), "string");
 assert.equal(
   payLabel({ ...readAgreement(terms("salary"), false), commissionBps: 3725 }),
-  "GHS 1500 monthly + 37.25% commission weekly",
+  "GHS 1500 monthly + 37.25% commission monthly",
 );
 console.log("Bulk selection, duplicate rejection and hybrid preview passed.");
 
@@ -124,6 +124,11 @@ const props = {
 };
 const render = (component, fields) => renderToStaticMarkup(createElement(component, fields));
 assert.match(render(PayrollForm, props), /Payroll settings/);
+assert.match(render(PayrollForm, props), /Maximum recovery/);
+assert.doesNotMatch(
+  render(PayrollForm, props),
+  /Weekly payday|Monthly payday|Commission frequency|Salary frequency/,
+);
 assert.match(render(PayrollForm, props), /name="probationSalary" value="2000"/);
 assert.match(render(PayrollForm, { ...props, workers: [] }), /Enroll staff/);
 const workers = [
@@ -159,7 +164,7 @@ assert.match(
     pending: false,
     saved: readAgreement(terms("MIDDLE"), true),
   }),
-  /Middle Level · 33% commission weekly/,
+  /Middle Level · 33% commission monthly/,
 );
 console.log(
   "Payroll settings, optional enrollment, bulk eligibility and agreement summaries rendered.",
@@ -220,7 +225,8 @@ mock.module("@/server/services/realtime", () => ({
   notifyChange: (change) => payrollSignals.push(change),
 }));
 const payroll = await import("./src/server/services/payroll.ts");
-const { EarningsSummary } = await import("./src/app/(dashboard)/workers/period-earnings.tsx");
+const { EarningsSummary, MonthlyEarnings } =
+  await import("./src/app/(dashboard)/workers/period-earnings.tsx");
 const { payPeriodFor, salaryAccruedThrough, salaryByBranch } = payroll;
 const day = (s) => new Date(s + "T00:00:00Z");
 const monthly = (s) => payPeriodFor(day(s), "MONTHLY", settings);
@@ -372,6 +378,81 @@ const debt = (id, amount, kind = "MANUAL") => ({
   kind,
   date: "2026-12-01",
 });
+const monthlyCharges = [debt("deduction", 1000n), debt("advance", 500n, "ADVANCE")];
+const currentMonth = payroll.monthlyEarnings(
+  day("2027-01-02"),
+  [
+    { date: "2026-12-27", amount: 100n },
+    { date: "2026-12-31", amount: 900n },
+    { date: "2027-01-01", amount: 3000n },
+    { date: "2027-01-02", amount: 2000n },
+  ],
+  payroll.calculatePaydays(
+    [
+      { ...pay("Commission", 5000n), payday: "2027-01-31" },
+      { ...pay("Salary", 2000n), payday: "2027-01-31" },
+      { ...pay("Bonus", 500n), payday: "2027-01-02" },
+      { ...pay("Salary", 300n), key: "opening", payday: "2027-01-01" },
+    ],
+    monthlyCharges.map((c) => ({ ...c, date: "2027-01-02" })),
+    () => 10000,
+  ),
+  monthlyCharges,
+  [{ id: "opening" }],
+);
+assert.deepEqual(currentMonth, {
+  today: "2027-01-02",
+  payday: "2027-01-31",
+  dailyCommission: 2000n,
+  weeklyCommission: 5900n,
+  commission: 5000n,
+  salary: 2000n,
+  gross: 7500n,
+  deductions: 1000n,
+  repayments: 500n,
+  net: 6000n,
+});
+const { MonthlyPayroll } = await import("./src/app/(dashboard)/payroll/periods.tsx");
+const personalMonth = render(MonthlyEarnings, { month: { ...currentMonth, monthEndPay: true } });
+assert.match(personalMonth, /Payday/);
+assert.ok(personalMonth.includes(formatPesewas(5900n)));
+assert.ok(personalMonth.includes(formatPesewas(6000n)));
+const adminMonth = render(MonthlyPayroll, {
+  monthly: [
+    { ...currentMonth, worker: workers[0] },
+    { ...currentMonth, worker: workers[1] },
+  ],
+});
+assert.ok(adminMonth.includes(formatPesewas(12000n)));
+assert.ok(adminMonth.includes(formatPesewas(4000n)));
+// A weekly payday in January can include December sales. The commission
+// column follows the service date while the pay estimate follows the payday.
+const weeklyMonth = payroll.monthlyEarnings(
+  day("2027-01-04"),
+  [
+    { date: "2026-12-31", amount: 900n },
+    { date: "2027-01-02", amount: 2000n },
+    { date: "2027-01-04", amount: 1000n },
+  ],
+  payroll.calculatePaydays(
+    [{ ...pay("Commission", 2900n), payday: "2027-01-04" }],
+    monthlyCharges,
+    () => 5000,
+  ),
+  monthlyCharges,
+  [],
+);
+assert.equal(weeklyMonth.weeklyCommission, 1000n);
+assert.equal(weeklyMonth.commission, 3000n);
+assert.equal(weeklyMonth.gross, 2900n);
+assert.equal(weeklyMonth.deductions, 1000n);
+assert.equal(weeklyMonth.repayments, 450n);
+assert.equal(weeklyMonth.net, 1450n);
+assert.match(
+  render(MonthlyEarnings, { month: { ...weeklyMonth, monthEndPay: false } }),
+  /Month ends/,
+);
+console.log("Monthly dashboards, weekly rollover, recovery limits and advance repayments passed.");
 const owed = debt("old", 15000n);
 const firstPay = calculateEarnings([pay("Commission", 10000n)], [owed]);
 assert.equal(firstPay.net, 0n);
@@ -650,6 +731,8 @@ if (process.argv.includes("--database")) {
     assert.equal(initial.level, "PROBATIONARY");
     assert.equal(initial.commissionBps, null);
     assert.equal(initial.salaryPesewas, 200000);
+    assert.equal(initial.salaryFrequency, "MONTHLY");
+    assert.equal(initial.monthlyPayday, 0);
     assert.deepEqual(initial.shares, { [home]: 6000, [other]: 4000 });
     assert.equal((await getWorker(manager)).compensation.current, undefined);
     assert.equal(await payroll.countMissingCompensation(), 1);
@@ -813,6 +896,8 @@ if (process.argv.includes("--database")) {
     const current = (await getWorker(barber)).compensation.current;
     assert.equal(current.commissionBps, null);
     assert.equal(current.salaryPesewas, 200000);
+    assert.equal(current.commissionFrequency, "MONTHLY");
+    assert.equal(current.monthlyPayday, 0);
     assert.deepEqual(current.shares, initial.shares);
     assert.equal((await getWorker(manager)).compensation.current.commissionBps, null);
     assert.equal(await payroll.countMissingCompensation(), 0);
@@ -824,9 +909,16 @@ if (process.argv.includes("--database")) {
     managerEdit.set("agreementVersion", (await getWorker(manager)).compensation.current.version);
     managerEdit.set("compensationReason", "Now providing personal services");
     managerEdit.set("effectiveDate", today);
+    managerEdit.set("recovery", "1");
+    assert.match(
+      (await saveWorker(manager, "edit", managerEdit)).fieldErrors.compensation,
+      /changed/,
+    );
+    managerEdit.set("recovery", "100");
     await assert.rejects(saveWorker(manager, "edit", managerEdit), /redirect/);
     const managerTerms = (await getWorker(manager)).compensation.current;
     assert.equal(managerTerms.commissionBps, 3500);
+    assert.equal(managerTerms.commissionFrequency, "MONTHLY");
     assert.equal(managerTerms.salaryPesewas, null);
     const edit = workerData(barber, "MIDDLE");
     edit.set("agreementVersion", current.version);
@@ -1092,6 +1184,10 @@ if (process.argv.includes("--database")) {
       assert.equal(firstReview.status, "In progress");
       assert.equal(firstReview.gross, 20000n);
       assert.equal(firstReview.net, 17000n);
+      const [summary] = (await payroll.getPayrollOverview(testWorker)).monthly;
+      assert.equal(summary.monthEndPay, false);
+      assert.equal(summary.net, firstReview.net);
+      assert.equal(summary.salary, firstReview.gross);
       assert.equal((await records("payroll_periods")).length, 0);
       await addCharge(1000);
       await assert.rejects(approve(firstReview), /changed/);
@@ -1179,7 +1275,7 @@ if (process.argv.includes("--database")) {
       agreement.set("effectiveDate", "2027-02-28");
       await assert.rejects(saveWorker(employee, "enroll", agreement), /redirect/);
       await query(
-        "update compensation_agreements set level=null,commission_bps=4000,salary_pesewas=80000,salary_frequency='DAILY' where worker_id=$1",
+        "update compensation_agreements set level=null,commission_bps=4000,salary_pesewas=80000,salary_frequency='DAILY',commission_frequency='WEEKLY' where worker_id=$1",
         [employee],
       );
       const days = async () => (await payroll.getPayrollOverview(employee)).rows;
@@ -1338,11 +1434,10 @@ if (process.argv.includes("--database")) {
       }
       const recipient = crypto.randomUUID();
       const configured = workerData(barber, "ENTRY");
-      configured.set("commissionFrequency", "DAILY");
       configured.set("effectiveDate", "2027-03-02");
       await assert.rejects(saveWorker(recipient, "enroll", configured), /redirect/);
       await query(
-        "update compensation_agreements set level=null,commission_bps=4000,salary_pesewas=150000,salary_frequency='DAILY' where worker_id=$1",
+        "update compensation_agreements set level=null,commission_bps=4000,salary_pesewas=150000,salary_frequency='DAILY',commission_frequency='DAILY' where worker_id=$1",
         [recipient],
       );
       const grant = (amount) => {

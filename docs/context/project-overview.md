@@ -161,7 +161,7 @@ Staff request leave or off days in Attendance. The Super Admin alone approves or
 
 ### 5.14 Staff compensation and payroll
 
-The earnings preview on the worker's Dashboard and the Super Admin's individual Staff profile separates salary and commission by schedule. It estimates net earnings, deductions and remaining debt. The owner can add opening balances. Staff open **My Earnings** for their own current terms, salary accrual, commission by transaction and branch, deductions and recovery details across all branches.
+New and revised salary and commission agreements pay at month-end. Staff see their own daily and weekly commission and estimated monthly pay on the Dashboard. The Super Admin sees monthly estimates by worker and can review individual schedules, remaining debt and opening balances on each Staff profile. Staff open **My Earnings** for their own current terms, salary accrual, commission by transaction and branch, deductions and recovery details across all branches.
 
 The Super Admin assigns a staff level to service providers, sets individual fixed salaries for cashiers and non-serving managers, and approves accrued earnings before recording payments. Payroll settings control the three personal commission rates and monthly probationary salary for new assignments. Workers see their own earnings and can acknowledge or dispute recorded payments. The [approved rules](payroll.md) define calculations, effective dates, historical adjustments and profit after payroll.
 
