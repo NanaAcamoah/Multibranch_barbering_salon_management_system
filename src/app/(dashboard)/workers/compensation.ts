@@ -1,14 +1,11 @@
 export const frequencies = { DAILY: "Daily", WEEKLY: "Weekly", MONTHLY: "Monthly" } as const;
 export type Frequency = keyof typeof frequencies;
-export const weekdays = [
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-  "Sunday",
-];
+export const monthlySchedule = {
+  commissionFrequency: "MONTHLY",
+  salaryFrequency: "MONTHLY",
+  weeklyPayday: 1, // Required by the schema for historical weekly agreements.
+  monthlyPayday: 0,
+} as const;
 
 export type PaySettings = {
   commissionBps: number | null;
@@ -44,11 +41,8 @@ export const initialSettings: PayrollDefaults = {
   managerBps: 3500,
   probationPesewas: 200000,
   commissionBps: null,
-  commissionFrequency: "WEEKLY",
-  salaryFrequency: "MONTHLY",
+  ...monthlySchedule,
   recoveryBps: 10000,
-  weeklyPayday: 1,
-  monthlyPayday: 0,
 };
 
 export function isLevel(value: string): value is Level {
@@ -160,27 +154,9 @@ export function readOpeningBalance(data: FormData, firstAgreement: string, today
 
 function readSchedule(data: FormData): PaySettings | string {
   const recoveryBps = hundredths(field(data, "recovery"));
-  const commissionFrequency = field(data, "commissionFrequency");
-  const salaryFrequency = field(data, "salaryFrequency");
-  const weekly = field(data, "weeklyPayday");
-  const monthly = field(data, "monthlyPayday");
   if (recoveryBps === null)
     return "Enter a recovery limit from 0 to 100% with up to two decimal places.";
-  if (
-    !Object.hasOwn(frequencies, commissionFrequency) ||
-    !Object.hasOwn(frequencies, salaryFrequency)
-  )
-    return "Choose a payment frequency.";
-  if (!/^[1-7]$/.test(weekly) || !/^(?:[0-9]|[12][0-9]|3[01])$/.test(monthly))
-    return "Check the weekly and monthly paydays.";
-  return {
-    commissionBps: null,
-    recoveryBps,
-    commissionFrequency: commissionFrequency as Frequency,
-    salaryFrequency: salaryFrequency as Frequency,
-    weeklyPayday: Number(weekly),
-    monthlyPayday: Number(monthly),
-  };
+  return { ...monthlySchedule, commissionBps: null, recoveryBps };
 }
 
 export function readSettings(data: FormData): PayrollDefaults | string {
@@ -251,7 +227,6 @@ export function readAgreement(data: FormData, provider: boolean): Agreement | st
     level,
     commissionBps: salary ? null : value,
     salaryPesewas: salary ? value : null,
-    salaryFrequency: level === "PROBATIONARY" ? "MONTHLY" : settings.salaryFrequency,
     shares,
     effectiveDate,
     reason,
@@ -298,10 +273,7 @@ export function settingsLabel(settings: PayrollDefaults) {
       decimalText(settings.middleLeave) +
       ", Manager " +
       decimalText(settings.managerLeave),
-    "Commission paid " + frequencies[settings.commissionFrequency].toLowerCase(),
-    "Salary paid " + frequencies[settings.salaryFrequency].toLowerCase(),
+    "Monthly pay on the last day of each month",
     decimalText(settings.recoveryBps) + "% maximum recovery",
-    weekdays[settings.weeklyPayday - 1],
-    settings.monthlyPayday ? "Day " + settings.monthlyPayday : "Last day of month",
   ].join(" · ");
 }

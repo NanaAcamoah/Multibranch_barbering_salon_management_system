@@ -23,6 +23,7 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import {
   initialSettings,
+  monthlySchedule,
   dailyLeavePay,
   levelValue,
   field,
@@ -684,6 +685,63 @@ function earningKey(component: string, period: PayPeriod) {
   return [component, period.frequency, dateKey(period.start)].join(":");
 }
 
+// Use the same per-sale rounding and payday allocations as payroll. Opening
+// balances belong to earlier work even when their due date falls this month.
+export function monthlyEarnings(
+  asOf: Date,
+  sales: { date: string; amount: bigint }[],
+  targets: ReturnType<typeof calculatePaydays>,
+  charges: Pick<Charge, "id" | "kind">[],
+  balances: { id: string }[],
+) {
+  const today = dateKey(asOf);
+  const monday = dateKey(payPeriodFor(asOf, "WEEKLY", monthlySchedule).start);
+  const period = payPeriodFor(asOf, "MONTHLY", monthlySchedule);
+  const start = dateKey(period.start);
+  const payday = dateKey(period.last);
+  let dailyCommission = BigInt(0);
+  let weeklyCommission = BigInt(0);
+  let commission = BigInt(0);
+  for (const sale of sales) {
+    if (sale.date > today) continue;
+    if (sale.date === today) dailyCommission += sale.amount;
+    if (sale.date >= monday) weeklyCommission += sale.amount;
+    if (sale.date >= start) commission += sale.amount;
+  }
+  // Earlier schedules can pay for work from another month. Keep gross and
+  // recoveries together on the same payday, independent of the sales figures.
+  const opening = new Set(balances.map((row) => row.id));
+  const included = new Set<string>();
+  let gross = BigInt(0);
+  let salary = BigInt(0);
+  for (const item of targets.periods) {
+    if (item.payday < start || item.payday > payday || opening.has(item.key)) continue;
+    included.add(item.key);
+    gross += item.gross;
+    if (item.component === "Salary") salary += item.gross;
+  }
+  const advances = new Set(charges.filter((c) => c.kind === "ADVANCE").map((c) => c.id));
+  let deductions = BigInt(0);
+  let repayments = BigInt(0);
+  for (const item of targets.recoveries) {
+    if (!included.has(item.key)) continue;
+    if (advances.has(item.chargeId)) repayments += item.amount;
+    else deductions += item.amount;
+  }
+  return {
+    today,
+    payday,
+    dailyCommission,
+    weeklyCommission,
+    commission,
+    salary,
+    gross,
+    deductions,
+    repayments,
+    net: gross - deductions - repayments,
+  };
+}
+
 type EarningsPeriod = PayPeriod & {
   component: "Salary" | "Commission" | "Leave pay";
   key: string;
@@ -1253,7 +1311,15 @@ function calculateWorkerEarnings(
   const estimatedRecovery = calculation.recoveries.reduce((sum, r) => sum + r.amount, BigInt(0));
   const gross = earnings.reduce((sum, e) => sum + e.gross, BigInt(0));
   const net = gross - applied + credit - estimatedRecovery;
+  const current = history[0];
   const preview = {
+    month: {
+      ...monthlyEarnings(asOf, salesHistory, targets, charges, balances),
+      monthEndPay:
+        current.monthlyPayday === 0 &&
+        (current.salaryPesewas === null || current.salaryFrequency === "MONTHLY") &&
+        (current.commissionBps === null || current.commissionFrequency === "MONTHLY"),
+    },
     bonusTotal,
     advances: advanceHistory(advances, recorded),
     bonuses,
@@ -1290,7 +1356,7 @@ function calculateWorkerEarnings(
     charges,
     recorded,
     versions,
-    current: history[0],
+    current,
   };
 }
 
@@ -1955,9 +2021,13 @@ async function workerPaydays(
     .where(inArray(payrollApprovals.workerId, ids))
     .orderBy(desc(payrollApprovals.revision));
   const byWorker = Map.groupBy(history, (r) => r.workerId);
-  return results.flatMap(({ worker, result }) =>
+  const rows = results.flatMap(({ worker, result }) =>
     reviewPaydays(worker, result, byWorker.get(worker.id) ?? [], payments.get(worker.id) ?? []),
   );
+  return {
+    rows,
+    monthly: results.map(({ worker, result }) => ({ worker, ...result.preview.month })),
+  };
 }
 
 type Advance = typeof payrollAdvances.$inferSelect;
@@ -2248,7 +2318,7 @@ export async function getPayrollOverview(workerId?: string) {
         tx,
         staff.map((worker) => worker.id),
       );
-      const rows = await workerPaydays(tx, staff, now, true, history);
+      const { rows, monthly } = await workerPaydays(tx, staff, now, true, history);
       if (!workerId) await payrollReminders(tx, actorId, rows, dateKey(now));
       const { recovered, outstanding } = await advanceSummary(
         tx,
@@ -2257,6 +2327,7 @@ export async function getPayrollOverview(workerId?: string) {
       return {
         staff,
         locations,
+        monthly,
         advanceRecovered: recovered,
         advanceOutstanding: outstanding,
         disputedPayments: history.filter((payment) => payment.status === "Disputed").length,
@@ -2267,7 +2338,7 @@ export async function getPayrollOverview(workerId?: string) {
   );
 }
 
-type Payday = Awaited<ReturnType<typeof workerPaydays>>[number];
+type Payday = Awaited<ReturnType<typeof workerPaydays>>["rows"][number];
 const paymentIdPattern = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 function paymentVersion(items: unknown) {
   return createHash("sha256").update(JSON.stringify(items)).digest("hex");
@@ -2296,7 +2367,7 @@ export async function getPayments(personal = false) {
         tx,
         staff.map((w) => w.id),
       );
-      const rows = await workerPaydays(tx, staff, now, !personal, history);
+      const { rows } = await workerPaydays(tx, staff, now, !personal, history);
       const grouped = Map.groupBy(rows, (r) => r.worker.id);
       const workers = staff.map((worker) => {
         const paydays = grouped.get(worker.id) ?? [];
@@ -2553,7 +2624,8 @@ async function savePayments(
     return;
   }
   const staff = (await payrollStaff(tx)).filter((w) => ids.includes(w.id));
-  const grouped = Map.groupBy(await workerPaydays(tx, staff, new Date()), (r) => r.worker.id);
+  const { rows } = await workerPaydays(tx, staff, new Date());
+  const grouped = Map.groupBy(rows, (r) => r.worker.id);
   for (const { workerId, amount, version } of entries) {
     const current = paymentBalance(grouped.get(workerId) ?? []);
     if (!original && current.version !== version) throw new CompensationError(changedReview);
@@ -2690,7 +2762,7 @@ async function paymentEvent(id: string, kind: EventKind, reason: string, replace
         throw new CompensationError(invalid);
       if (input) {
         const [worker] = await payrollStaff(tx, workerId);
-        const current = paymentBalance(await workerPaydays(tx, [worker], new Date()));
+        const current = paymentBalance((await workerPaydays(tx, [worker], new Date())).rows);
         if (input.entries[0].version !== current.version)
           throw new CompensationError(changedReview);
       }
@@ -2813,7 +2885,8 @@ export async function approvePayroll(workerId: string, payday: string, version: 
         .for("update");
       const [worker] = locked ? await payrollStaff(tx, workerId) : [];
       if (!worker) throw new CompensationError(changedReview);
-      const row = (await workerPaydays(tx, [worker], new Date())).find((r) => r.payday === payday);
+      const { rows } = await workerPaydays(tx, [worker], new Date());
+      const row = rows.find((r) => r.payday === payday);
       if (!row) throw new CompensationError(changedReview);
       if (row.approved) return;
       if (row.version !== version) throw new CompensationError(changedReview);
@@ -2978,7 +3051,11 @@ async function settingsFor(db: Reader) {
 export async function getPayrollSettings() {
   await requireSuperAdmin();
   const { db } = await import("@/db");
-  return { settings: await settingsFor(db), today: new Date().toISOString().slice(0, 10) };
+  const settings = await settingsFor(db);
+  return {
+    settings: { ...settings, ...monthlySchedule },
+    today: new Date().toISOString().slice(0, 10),
+  };
 }
 
 export async function countMissingCompensation() {
@@ -3231,13 +3308,18 @@ async function writeTerms(
 export async function saveCompensation(tx: Transaction, actorId: string, change: Change) {
   await lockOwner(tx, actorId);
   const { level, commissionBps, salaryPesewas } = change.agreement;
+  const defaults = await settingsFor(tx);
   if (level) {
-    const expected = levelValue(level, await settingsFor(tx));
+    const expected = levelValue(level, defaults);
     if (!change.provider || (level === "PROBATIONARY" ? salaryPesewas : commissionBps) !== expected)
       throw new CompensationError(stale);
   }
   const now = new Date();
-  await writeTerms(tx, actorId, [change], now, await loadTerms(tx, [change.id], now, true));
+  const terms = await loadTerms(tx, [change.id], now, true);
+  const saved = terms.get(change.id);
+  const recovery = (saved?.scheduled ?? saved?.current ?? defaults).recoveryBps;
+  if (change.agreement.recoveryBps !== recovery) throw new CompensationError(stale);
+  await writeTerms(tx, actorId, [change], now, terms);
 }
 
 export async function changeCommissionRates(data: FormData) {
@@ -3283,11 +3365,8 @@ export async function changeCommissionRates(data: FormData) {
         provider: true,
         agreement: {
           level,
-          commissionFrequency: schedule.commissionFrequency,
-          salaryFrequency: salary ? ("MONTHLY" as const) : schedule.salaryFrequency,
+          ...monthlySchedule,
           recoveryBps: schedule.recoveryBps,
-          weeklyPayday: schedule.weeklyPayday,
-          monthlyPayday: schedule.monthlyPayday,
           shares: salary ? (previous?.shares ?? {}) : {},
           salaryPesewas: salary ? value : null,
           version: versions.get(w.id)!,

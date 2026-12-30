@@ -16,8 +16,8 @@ The Super Admin manages agreements, approvals, payments, corrections, disputes, 
 Cashiers and managers who do not provide services use individual fixed salaries. Preserve earlier agreements, including salary plus commission, until a new agreement takes effect. Assigning a level replaces both pay components. A pay level grants no access permissions.
 
 - Offer optional **Compensation** fields on enrollment and editing. Show **Setup required** to the owner when absent. Keep POS available and preserve sales until setup. A configured 0% is distinct from missing terms.
-- The Super Admin sets level rates from 0% to 100% and a positive probationary monthly salary with up to two decimal places in Payroll settings. Apply commission to the provider’s services across branches. Default commission payments to weekly. Commission and individual salary schedules may be daily, weekly or monthly.
-- Set a start date, payday, maximum recovery percentage and salary branch shares. Business defaults prefill new agreements. Changing defaults leaves existing agreements intact.
+- The Super Admin sets level rates from 0% to 100% and a positive probationary monthly salary with up to two decimal places in Payroll settings. Apply commission to the provider’s services across branches. New and revised agreements pay salary and commission on the last day of each Ghana calendar month. Existing agreements keep their saved schedules until revised.
+- Set a start date and salary branch shares. Payroll settings supplies the maximum recovery percentage for first-time setup. Individual and bulk revisions retain the worker's saved limit. Changing defaults leaves existing agreements intact.
 - Preview individual and bulk level changes, including the effective date and financial impact. Require a reason, confirm and audit the old and new values per person. Allow future changes. Preserve earlier rates.
 - On first setup, include eligible sales and deductions from the chosen start date. Record dated, explained opening balances for earlier unpaid salaries or commissions, deductions, advances and overpayments. Exclude overlap with calculated history.
 - On deactivation, end new accrual, retain financial history and allow the owner to settle the balance. Access stays blocked.
@@ -50,7 +50,9 @@ Issue interest-free advances separately. Allow repayment in full, equal instalme
 
 ## Periods and payments
 
-The earnings preview treats the first scheduled payday on or after the final earning day as the gross due date. Daily pay is due the same day. By default, a week ending Sunday is due Monday and a month is due on its last day. Clamp a numbered payday to the last day in a shorter month. Gross due is a per-period figure before deductions, approval and payments.
+Salary and commission accrue through the current Ghana day. The dashboard shows commission by service date. Its monthly pay estimate includes accrued earnings with paydays in the current month, including bonuses and leave pay. It excludes opening earnings and shows advance repayments separately from other deductions. Expected net pay is the estimate before payments.
+
+Earlier agreements use the first scheduled payday on or after the final earning day. Daily pay is due the same day. A week ending Sunday can be due the following Monday. Clamp a numbered payday to the last day in a shorter month. Gross due is a per-period figure before deductions, approval and payments.
 
 Owner approval makes the deductions for that payday permanent. Previewing earnings or closing an elapsed period leaves the recovery records unchanged. Record each recovery and audit event in the approval transaction. Preserve completed recoveries and handle later corrections with linked adjustments.
 
