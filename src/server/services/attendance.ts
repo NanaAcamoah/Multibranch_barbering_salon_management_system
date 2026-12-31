@@ -1,4 +1,5 @@
 ﻿import "server-only";
+import { createHash } from "node:crypto";
 import { notifyChange } from "./realtime";
 import {
   and,
@@ -46,6 +47,12 @@ const uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 type TimeOff = typeof absences.$inferSelect;
 type TimeRange = Pick<TimeOff, "kind" | "start" | "end">;
 
+function timeOffVersion(row: Pick<TimeOff, "id" | "status" | "start" | "end" | "reason">) {
+  return createHash("sha256")
+    .update(JSON.stringify([row.id, row.status, row.start, row.end, row.reason]))
+    .digest("hex");
+}
+
 export async function timeOffPage(view: "history" | "pending" | "day", day: string) {
   const account = await requireActiveUser();
   const owner = account.role === "SUPER_ADMIN";
@@ -89,7 +96,13 @@ export async function timeOffPage(view: "history" | "pending" | "day", day: stri
           .orderBy(asc(workerProfiles.fullName))
       : [],
   ]);
-  return { rows, staff };
+  return {
+    rows: rows.map((row) => ({
+      ...row,
+      version: owner && view !== "day" ? timeOffVersion(row) : "",
+    })),
+    staff,
+  };
 }
 
 async function leaveEstimate(
@@ -173,12 +186,17 @@ type TimeOffResult = { error?: string; preview?: string; success?: string; worke
 export async function saveTimeOff(data: FormData): Promise<TimeOffResult> {
   const actor = await requireActiveUser();
   const owner = actor.role === "SUPER_ADMIN";
-  const requestId = field(data, "requestId");
+  const editing = data.has("editId");
+  const requestId = field(data, editing ? "editId" : "requestId");
   const decision = field(data, "decision");
-  const denied = { error: "This request is unavailable or has already been reviewed." };
+  const denied = {
+    error: "This request changed or is unavailable. Refresh the page and try again.",
+  };
   if (
-    requestId &&
-    (!owner || !uuidPattern.test(requestId) || !["APPROVED", "REJECTED"].includes(decision))
+    (editing || data.has("requestId")) &&
+    (!owner ||
+      !uuidPattern.test(requestId) ||
+      (editing ? data.has("requestId") : !["APPROVED", "REJECTED"].includes(decision)))
   )
     return denied;
   const { db } = await import("@/db");
@@ -190,17 +208,19 @@ export async function saveTimeOff(data: FormData): Promise<TimeOffResult> {
         .where(and(eq(users.role, "SUPER_ADMIN"), eq(users.status, "ACTIVE")))
         .for("share");
       if (!admin || (owner && admin.id !== actor.id)) return denied;
-      const pending = requestId
-        ? (
-            await tx
-              .select()
-              .from(absences)
-              .where(and(eq(absences.id, requestId), eq(absences.status, "PENDING")))
-              .for("update")
-          )[0]
+      const original = requestId
+        ? (await tx.select().from(absences).where(eq(absences.id, requestId)).for("update"))[0]
         : undefined;
-      if (requestId && !pending) return denied;
-      const workerId = pending?.workerId ?? (owner ? field(data, "workerId") : actor.id);
+      if (
+        requestId &&
+        (!original ||
+          field(data, "version") !== timeOffVersion(original) ||
+          (editing
+            ? original.kind !== "LEAVE" || original.status === "REJECTED"
+            : original.status !== "PENDING"))
+      )
+        return denied;
+      const workerId = original?.workerId ?? (owner ? field(data, "workerId") : actor.id);
       if (!uuidPattern.test(workerId)) return { error: "Choose a staff member." };
       const [worker] = await tx
         .select({ name: workerProfiles.fullName, status: users.status })
@@ -208,31 +228,44 @@ export async function saveTimeOff(data: FormData): Promise<TimeOffResult> {
         .innerJoin(workerProfiles, eq(workerProfiles.userId, users.id))
         .where(eq(users.id, workerId))
         .for("update", { of: users });
-      const reject = !!pending && decision === "REJECTED";
+      const reject = !!original && !editing && decision === "REJECTED";
       if (!worker || (!reject && worker.status !== "ACTIVE"))
         return { error: "Choose an active staff member." };
-      const start = pending?.start ?? field(data, "start"),
-        end = pending?.end ?? field(data, "end");
-      const kind = pending?.kind ?? field(data, "kind");
-      const reason = pending?.reason ?? field(data, "reason");
+      const reviewing = editing ? undefined : original;
+      const start = reviewing?.start ?? field(data, "start"),
+        end = reviewing?.end ?? field(data, "end");
+      const kind = original?.kind ?? field(data, "kind");
+      const reason = reviewing?.reason ?? field(data, "reason");
       const now = new Date();
+      const today = now.toISOString().slice(0, 10);
       if (kind !== "OFF" && kind !== "LEAVE") return { error: "Choose Leave or Off day." };
-      if (
-        !validDay(start) ||
-        !validDay(end) ||
-        start > end ||
-        (!pending && start < now.toISOString().slice(0, 10))
-      )
+      if (!validDay(start) || !validDay(end) || start > end || (!original && start < today))
         return { error: "Choose today or a future date and an end date on or after the start." };
       if (!reason || reason.length > 500)
         return { error: "Enter a reason of up to 500 characters." };
+      if (editing && original) {
+        if (
+          original.end < today ||
+          end < today ||
+          (start !== original.start && (start < today || original.start < today))
+        )
+          return { error: "Past leave days cannot be changed." };
+        if (start === original.start && end === original.end && reason === original.reason)
+          return { error: "Change the dates or reason before reviewing." };
+        if (original.status === "APPROVED" && original.start === today && start > today) {
+          const { hasPaidLeave } = await import("./payroll");
+          if (await hasPaidLeave(tx, workerId, today))
+            return { error: "Today’s leave pay is included in a recorded payment." };
+        }
+      }
       const label =
         (kind === "LEAVE" ? "Leave" : "Off day") +
         " · " +
         start +
         (end === start ? "" : " to " + end);
       const [settings] = await tx.select().from(payrollDefaults);
-      const { entryLeave, middleLeave, managerLeave } = settings ?? initialSettings;
+      const { entryLeave, middleLeave, managerLeave } =
+        original?.status === "APPROVED" ? original : (settings ?? initialSettings);
       const rates = { entryLeave, middleLeave, managerLeave };
       let preview = "";
       if (!reject) {
@@ -245,7 +278,7 @@ export async function saveTimeOff(data: FormData): Promise<TimeOffResult> {
               ne(absences.status, "REJECTED"),
               lte(absences.start, end),
               gte(absences.end, start),
-              pending ? ne(absences.id, pending.id) : undefined,
+              original ? ne(absences.id, original.id) : undefined,
             ),
           );
         if (matches.some((r) => kind !== "LEAVE" || r.kind !== "OFF" || r.status !== "APPROVED"))
@@ -287,49 +320,69 @@ export async function saveTimeOff(data: FormData): Promise<TimeOffResult> {
         preview = worker.name + " · " + label + " · " + estimate;
         if (field(data, "preview") !== preview) return { preview };
       }
-      const status = reject
-        ? ("REJECTED" as const)
-        : owner
-          ? ("APPROVED" as const)
-          : ("PENDING" as const);
+      const status =
+        editing && original
+          ? original.status
+          : reject
+            ? ("REJECTED" as const)
+            : owner
+              ? ("APPROVED" as const)
+              : ("PENDING" as const);
       const review = {
         status,
         reviewedAt: owner ? now : null,
         reviewedBy: owner ? actor.id : null,
         ...rates,
       };
-      const [saved] = pending
+      const [saved] = original
         ? await tx
             .update(absences)
-            .set(review)
-            .where(eq(absences.id, pending.id))
+            .set(editing ? { start, end, reason } : review)
+            .where(eq(absences.id, original.id))
             .returning({ id: absences.id })
         : await tx
             .insert(absences)
             .values({ ...review, workerId, kind, start, end, reason, requestedBy: actor.id })
             .returning({ id: absences.id });
-      await tx.insert(auditLogs).values({
-        actorId: actor.id,
-        entityType: "TIME_OFF",
-        entityId: saved.id,
-        action: "TIME_OFF_" + status,
-        newValues: { workerId, kind, start, end, status, preview },
-      });
+      const [audit] = await tx
+        .insert(auditLogs)
+        .values({
+          actorId: actor.id,
+          entityType: "TIME_OFF",
+          entityId: saved.id,
+          action: editing ? "TIME_OFF_EDITED" : "TIME_OFF_" + status,
+          previousValues:
+            editing && original
+              ? {
+                  start: original.start,
+                  end: original.end,
+                  reason: original.reason,
+                  status: original.status,
+                }
+              : undefined,
+          newValues: { workerId, kind, start, end, status, preview, ...(editing && { reason }) },
+        })
+        .returning({ id: auditLogs.id });
       await tx.insert(payrollNotifications).values({
         recipientId: owner ? workerId : admin.id,
-        event: "time-off:" + saved.id + ":" + status,
-        message: owner
-          ? label + (reject ? " rejected." : " approved.")
-          : worker.name + " requested " + label + ".",
+        event: "time-off:" + saved.id + ":" + (editing ? audit.id : status),
+        message: editing
+          ? label +
+            (status === "PENDING" ? " updated. Awaiting approval." : " updated. Still approved.")
+          : owner
+            ? label + (reject ? " rejected." : " approved.")
+            : worker.name + " requested " + label + ".",
         href: owner ? "/attendance?view=leave" : "/attendance?view=pending",
       });
       return {
         workerId,
-        success: reject
-          ? "Request rejected."
-          : owner
-            ? "Time off approved."
-            : "Request sent to the Super Admin.",
+        success: editing
+          ? "Leave updated."
+          : reject
+            ? "Request rejected."
+            : owner
+              ? "Time off approved."
+              : "Request sent to the Super Admin.",
       };
     })
     .catch((): TimeOffResult => ({

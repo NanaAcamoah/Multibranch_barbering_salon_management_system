@@ -1785,7 +1785,75 @@ async function verifyTimeOff(manager, cashier) {
       assert.ok((await saveTimeOff(approve)).error);
       assert.ok((await available()).includes(manager.id));
       account = owner;
+      const current = async () =>
+        (await timeOffPage("history", "")).rows.find((r) => r.id === request.id);
+      const edit = (row, changes) =>
+        form({
+          editId: row.id,
+          version: row.version,
+          start: row.start,
+          end: row.end,
+          reason: row.reason,
+          ...changes,
+        });
+      const initial = await current();
+      const shorten = edit(initial, { end: "2026-12-18", reason: "Short break" });
+      account = manager;
+      assert.ok((await saveTimeOff(shorten)).error);
+      account = owner;
+      assert.match(await send(shorten), /120/);
+      assert.ok((await saveTimeOff(shorten)).error);
+      const revised = await current();
+      assert.equal(revised.status, "PENDING");
+      assert.equal(revised.reason, "Short break");
+      approve.set("version", initial.version);
+      assert.ok((await saveTimeOff(approve)).error);
+      approve.set("version", revised.version);
       await send(approve);
+      const approved = await current();
+      assert.equal(approved.status, "APPROVED");
+      assert.match((await saveTimeOff(edit(approved, { start: "2026-12-17" }))).error, /Past/);
+      assert.match(await send(edit(approved, { start: leave.end, end: leave.end })), /120/);
+      assert.ok((await available()).includes(manager.id));
+      const moved = await current();
+      assert.equal(moved.status, "APPROVED");
+      assert.equal(moved.start, leave.end);
+      await query(
+        "insert into attendance (user_id,branch_id,day,arrived_at,status) values ($1,$2,'2026-12-18','2026-12-18T08:00:00Z','CLOCKED_IN')",
+        [manager.id, home],
+      );
+      const extend = edit(moved, { start: leave.start, workerId: cashier.id, kind: "OFF" });
+      assert.match((await saveTimeOff(extend)).error, /arrival/);
+      await query("delete from attendance where user_id=$1", [manager.id]);
+      await query(
+        "insert into haircut_transactions (submission_id,operator_id,branch_id,barber_id,service_time,total_pesewas) values (gen_random_uuid(),$1,$2,$3,'2026-12-18T09:00:00Z',3000)",
+        [owner.id, home, manager.id],
+      );
+      assert.match((await saveTimeOff(extend)).error, /provided services/);
+      await query("delete from haircut_transactions where barber_id=$1", [manager.id]);
+      assert.match(await send(extend), /240/);
+      const updated = await current();
+      assert.equal(updated.workerId, manager.id);
+      assert.equal(updated.kind, "LEAVE");
+      const edits = await query(
+        "select previous_values,new_values from audit_logs where entity_id=$1 and action='TIME_OFF_EDITED'",
+        [request.id],
+      );
+      assert.equal(edits.length, 3);
+      assert.ok(
+        edits.some(
+          (e) => e.previous_values.start === leave.end && e.new_values.start === leave.start,
+        ),
+      );
+      assert.equal(
+        (
+          await query(
+            "select id from payroll_notifications where recipient_id=$1 and message like '%updated.%'",
+            [manager.id],
+          )
+        ).length,
+        3,
+      );
       assert.ok((await saveTimeOff(approve)).error);
       assert.ok((await saveTimeOff(form(leave))).error);
       assert.equal((await available()).includes(manager.id), false);
@@ -1838,13 +1906,24 @@ async function verifyTimeOff(manager, cashier) {
       assert.ok(!salary.some((p) => p.component === "Leave pay"));
       assert.equal(
         (await query("select * from payroll_notifications where event like 'time-off:%'")).length,
-        4,
+        7,
       );
       account = manager;
       await send(form({ ...off, start: "2026-12-22", end: "2026-12-22" }));
       const [next] = (await timeOffPage("pending", "")).rows;
       account = owner;
-      assert.ok((await saveTimeOff(form({ requestId: next.id, decision: "REJECTED" }))).success);
+      const [pendingOff] = (await timeOffPage("pending", "")).rows;
+      assert.ok((await saveTimeOff(edit(pendingOff, { reason: "Updated" }))).error);
+      setSystemTime(new Date("2026-12-19T12:00Z"));
+      assert.match((await saveTimeOff(edit(updated, { end: next.end }))).error, /already covers/);
+      setSystemTime(new Date("2026-12-21T12:00Z"));
+      assert.ok(
+        (
+          await saveTimeOff(
+            form({ requestId: next.id, version: pendingOff.version, decision: "REJECTED" }),
+          )
+        ).success,
+      );
       const { getPayrollOverview, approvePayroll, payrollDocuments } =
         await import("./src/server/services/payroll.ts");
       const { statementLines } = await import("./src/app/(dashboard)/payroll/statement.ts");
@@ -1866,6 +1945,25 @@ async function verifyTimeOff(manager, cashier) {
         ),
       );
       assert.equal((await getPayrollOverview(manager.id)).rows[0].gross, 24000n);
+      const [paid] = await query(
+        "insert into payroll_payments (worker_id,submission_id,request_version,amount_pesewas,method,payment_date,recorded_by) values ($1,gen_random_uuid(),'test',24000,'CASH','2026-12-21',$2) returning id",
+        [manager.id, owner.id],
+      );
+      await query(
+        "insert into payment_allocations (payment_id,approval_id,amount_pesewas) values ($1,$2,24000)",
+        [paid.id, approval.id],
+      );
+      setSystemTime(new Date("2026-12-18T12:00Z"));
+      assert.match(
+        (await saveTimeOff(edit(updated, { start: leave.end }))).error,
+        /recorded payment/,
+      );
+      setSystemTime(new Date("2026-12-19T12:00Z"));
+      assert.match((await saveTimeOff(edit(updated, { start: leave.end }))).error, /Past/);
+      assert.match(await send(edit(updated, { end: "2026-12-21" })), /360/);
+      console.log(
+        "Leave edits, permissions, stale reviews, date conflicts, payment protection, audit and notifications passed",
+      );
       tx.rollback();
     });
   } catch (e) {
