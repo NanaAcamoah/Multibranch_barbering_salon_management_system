@@ -125,6 +125,7 @@ async function leaveEstimate(
   const terms = await tx
     .select({
       level: compensationAgreements.level,
+      locumLeave: compensationAgreements.locumLeave,
       salary: compensationAgreements.salaryPesewas,
       effective: compensationAgreements.effectiveAt,
     })
@@ -159,7 +160,7 @@ async function leaveEstimate(
     count += n;
     const term = terms.find((t) => t.effective.toISOString().slice(0, 10) <= from);
     if (!term || (!term.level && term.salary === null)) return;
-    const rate = dailyLeavePay(term.level, rates);
+    const rate = dailyLeavePay(term.level, rates, term.locumLeave);
     amount += BigInt(n) * BigInt(rate);
     lines.push(
       (term.level ? levelNames[term.level] : "Fixed salary") +

@@ -97,6 +97,8 @@ The [payroll specification](payroll.md) adds a Compensation section to Staff, an
 
 **Staff level** in enrollment, Edit staff and Payroll → Staff compensation previews the selected pay terms. Providers can receive Probationary, Entry Level or Middle Level. Branch Manager requires a manager with **Also works as a barber** enabled. Cashiers and other non-providers retain the fixed salary input. Payroll settings has four level amounts. The staff profile shows the saved and scheduled level, where assigned.
 
+**Barber → Locum Barber** in enrollment and Edit staff shows a **Payment type** selector. Commission shows the percentage and daily leave allowance in GHS. Fixed monthly salary shows the amount in GHS and the existing branch share options. Select Locum Barber again to edit prefilled terms. Confirmation and staff summaries include the individual allowance when applicable.
+
 Phase 1 uses `CompensationFields` and `PayrollForm` under `src/app/(dashboard)/workers/`. The Super Admin can configure optional compensation on enrollment or edit, see current and scheduled terms on staff profiles and open **Payroll** at `/payroll`. Search staff by name or ID, select eligible providers and review individual or bulk rate changes. **Payroll settings** prefills new agreements. The dashboard and Payroll flag missing setup. Existing Select, Label, Input, Textarea, Button and AlertDialog controls handle schedules, exact amounts and confirmation. No new primitives or packages were installed.
 
 ## Maintenance
