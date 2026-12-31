@@ -159,6 +159,8 @@ The Super Admin can review attendance corrections for all branches, and managers
 
 Staff request leave or off days in Attendance. The Super Admin alone approves or rejects requests and can record approved time off directly. Notify the owner on submission and the worker on a decision. Approved days suppress clock-in, lateness and POS provider selection across branches. Normal eligibility resumes the following Ghana day. Off days earn no leave pay. See the [payroll rules](payroll.md#approved-time-off) for leave rates and fixed salaries.
 
+Each worker has 21 leave days per Ghana calendar year across all branches. Approved leave counts immediately, including future dates and weekends. Exclude approved off days, pending requests and rejected requests. Split leave at 1 January and never carry unused days forward. Check the available days for each affected year on submission, approval and editing.
+
 The Super Admin can edit dates and reasons for pending and approved leave. Keep the original worker, approval status and any approved pay rates. Past days and leave already included in a payment are protected. Check for conflicts again, record the previous and new details and notify the worker.
 
 ### 5.14 Staff compensation and payroll
