@@ -38,6 +38,10 @@
 
 ## Documentation updates
 
+- Added annual balances directly below approved leave dates in Request history. A rendered page check confirmed two January 2027 balances were visible with the form still on 31 December 2026 and no staff selected. Browser confirmation is pending.
+
+- Added a 21-day annual leave allowance per worker across branches. Requests, approvals and edits check each calendar year separately. Approved off days are excluded and unused days expire at year-end. Staff and the Super Admin can see balances in Attendance. Temporary-table tests passed for year-end splits, exhausted balances, pending approvals, off days, edits and payroll. Rendered markup checks passed for 0, 1 and 21 days remaining. Browser confirmation is pending.
+
 - Opening a notification from the shared bell marks it as read for the signed-in account and updates the unread count. The bell keeps the manual read controls and respects canceled navigation. The user reported testing this behavior in the browser.
 
 - Removed the Locum Barber daily leave allowance from enrollment, Edit staff and pay summaries. Commission-based leave is unpaid from 31 December 2026. Leave requests, historical earnings, fixed monthly salaries and other staff levels are unchanged. Migration 0036 applied to Neon development.

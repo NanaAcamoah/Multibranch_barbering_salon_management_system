@@ -97,7 +97,7 @@ async function LeaveContent({
 }) {
   const view = pending ? "pending" : "history";
   const today = new Date().toISOString().slice(0, 10);
-  const { rows, staff } = await timeOffPage(view, today);
+  const { rows, staff, ownBalance } = await timeOffPage(view, today);
   const back = pending ? "/attendance?view=pending" : "/attendance?view=leave";
   const canEdit = (row: (typeof rows)[number]) =>
     owner && row.kind === "LEAVE" && row.status !== "REJECTED" && row.end >= today;
@@ -165,7 +165,7 @@ async function LeaveContent({
             {owner && !staff.length ? (
               <p className="text-sm">No active staff.</p>
             ) : (
-              <TimeOffForm owner={owner} today={today} staff={staff} />
+              <TimeOffForm owner={owner} today={today} staff={staff} ownBalance={ownBalance} />
             )}
           </section>
         )}
@@ -201,6 +201,19 @@ async function LeaveContent({
                     {arrivalDate.format(new Date(r.start))}
                     {r.start !== r.end ? " – " + arrivalDate.format(new Date(r.end)) : ""}
                   </p>
+                  {r.balances.map(({ year, used, limit, remaining }) => (
+                    <div
+                      key={year}
+                      className="bg-muted flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg px-3 py-2 tabular-nums"
+                    >
+                      <span>
+                        {year} leave · {used} of {limit} days used
+                      </span>
+                      <strong>
+                        {remaining} {remaining === 1 ? "day" : "days"} remaining
+                      </strong>
+                    </div>
+                  ))}
                   <p className="text-muted-foreground whitespace-pre-wrap">{r.reason}</p>
                   {canEdit(r) && (
                     <Button asChild variant="outline" className="min-h-11">

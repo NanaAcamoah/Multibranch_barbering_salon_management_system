@@ -24,11 +24,13 @@ import {
 } from "./actions";
 
 type BranchOption = { id: string; name: string };
+type LeaveBalance = { limit: number; used: Record<number, number> };
 
 export function TimeOffForm({
   today,
   owner,
   staff,
+  ownBalance,
   requestId,
   version,
   original,
@@ -36,7 +38,8 @@ export function TimeOffForm({
 }: {
   today: string;
   owner: boolean;
-  staff?: { id: string; name: string; initials: string; number: number }[];
+  staff?: { id: string; name: string; initials: string; number: number; balance: LeaveBalance }[];
+  ownBalance?: LeaveBalance;
   requestId?: string;
   version?: string;
   original?: { id: string; start: string; end: string; reason: string; version: string };
@@ -65,6 +68,10 @@ export function TimeOffForm({
     {},
   );
   const preview = changed ? undefined : state.preview;
+  const balance = owner ? staff?.find((w) => w.id === worker)?.balance : ownBalance;
+  const year = Number((start || today).slice(0, 4));
+  const used = balance?.used[year] ?? 0;
+  const remaining = balance && Math.max(0, balance.limit - used);
   return (
     <form
       action={submit}
@@ -131,6 +138,22 @@ export function TimeOffForm({
                 />
               </>
             )}
+            {balance && kind === "LEAVE" && (
+              <div
+                role="status"
+                className="bg-muted space-y-1 rounded-lg p-3 text-sm sm:col-span-2"
+              >
+                <strong>
+                  {year} leave · {remaining} {remaining === 1 ? "day" : "days"} remaining
+                </strong>
+                <p>
+                  {used} of {balance.limit} days used, including approved leave for future dates.
+                </p>
+                <p className="text-muted-foreground">
+                  Leave resets on 1 January. Unused days do not carry over.
+                </p>
+              </div>
+            )}
             <div className="grid gap-2">
               <Label htmlFor="leave-start">Start date</Label>
               <Input
@@ -180,7 +203,7 @@ export function TimeOffForm({
             role="status"
             className="bg-accent text-accent-foreground space-y-1 rounded-lg p-3 text-sm wrap-anywhere sm:col-span-2"
           >
-            <strong>Estimated pay</strong>
+            <strong>Time off review</strong>
             <p>{preview}</p>
             <input type="hidden" name="preview" value={preview} />
           </div>

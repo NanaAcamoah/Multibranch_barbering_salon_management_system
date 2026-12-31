@@ -47,6 +47,36 @@ import {
 const uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 type TimeOff = typeof absences.$inferSelect;
 type TimeRange = Pick<TimeOff, "kind" | "start" | "end">;
+const annualLeaveLimit = 21;
+
+function days(start: string, end: string) {
+  return (Date.parse(end) - Date.parse(start)) / 86400000 + 1;
+}
+
+function leaveDays(start: string, end: string, off: TimeRange[]) {
+  let count = days(start, end);
+  for (const d of off)
+    if (d.start <= end && d.end >= start)
+      count -= days(d.start > start ? d.start : start, d.end < end ? d.end : end);
+  return count;
+}
+
+// Leave ranges cannot overlap each other, but can span approved off days.
+function leaveByYear(leave: TimeRange[], off: TimeRange[], firstYear = 1, lastYear = 9999) {
+  const used: Record<number, number> = {};
+  for (const { start, end } of leave) {
+    const first = Math.max(firstYear, Number(start.slice(0, 4)));
+    const last = Math.min(lastYear, Number(end.slice(0, 4)));
+    for (let year = first; year <= last; year++) {
+      const prefix = String(year).padStart(4, "0");
+      const from = start.startsWith(prefix) ? start : prefix + "-01-01";
+      const to = end.startsWith(prefix) ? end : prefix + "-12-31";
+      const count = leaveDays(from, to, off);
+      if (count) used[year] = (used[year] ?? 0) + count;
+    }
+  }
+  return used;
+}
 
 function timeOffVersion(row: Pick<TimeOff, "id" | "status" | "start" | "end" | "reason">) {
   return createHash("sha256")
@@ -97,12 +127,48 @@ export async function timeOffPage(view: "history" | "pending" | "day", day: stri
           .orderBy(asc(workerProfiles.fullName))
       : [],
   ]);
+  const approved = new Map<string, TimeRange[]>();
+  if (view === "history") {
+    for (const row of rows) {
+      if (row.status !== "APPROVED") continue;
+      const ranges = approved.get(row.workerId) ?? [];
+      ranges.push(row);
+      approved.set(row.workerId, ranges);
+    }
+  }
+  const usage = new Map<string, Record<number, number>>();
+  for (const [workerId, ranges] of approved) {
+    usage.set(
+      workerId,
+      leaveByYear(
+        ranges.filter((r) => r.kind === "LEAVE"),
+        ranges.filter((r) => r.kind === "OFF"),
+      ),
+    );
+  }
+  function balance(workerId: string) {
+    return { limit: annualLeaveLimit, used: usage.get(workerId) ?? {} };
+  }
+  function historyBalances(row: (typeof rows)[number]) {
+    if (view !== "history" || row.kind !== "LEAVE" || row.status !== "APPROVED") return [];
+    const { limit, used } = balance(row.workerId);
+    return Object.entries(used)
+      .filter(([year]) => year >= row.start.slice(0, 4) && year <= row.end.slice(0, 4))
+      .map(([year, count]) => ({
+        year,
+        used: count,
+        limit,
+        remaining: Math.max(0, limit - count),
+      }));
+  }
   return {
     rows: rows.map((row) => ({
       ...row,
+      balances: historyBalances(row),
       version: owner && view !== "day" ? timeOffVersion(row) : "",
     })),
-    staff,
+    staff: staff.map((worker) => ({ ...worker, balance: balance(worker.id) })),
+    ownBalance: !owner && view === "history" ? balance(account.id) : undefined,
   };
 }
 
@@ -114,7 +180,6 @@ async function leaveEstimate(
   off: TimeRange[],
 ) {
   const { start, end, kind } = request;
-  const days = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86400000 + 1;
   const span = days(start, end);
   if (kind === "OFF")
     return (
@@ -158,10 +223,7 @@ async function leaveEstimate(
     const to = boundaries[i + 1]
       ? new Date(Date.parse(boundaries[i + 1]) - 86400000).toISOString().slice(0, 10)
       : end;
-    let n = days(from, to);
-    for (const d of off)
-      if (d.start <= to && d.end >= from)
-        n -= days(d.start > from ? d.start : from, d.end < to ? d.end : to);
+    const n = leaveDays(from, to, off);
     if (!n) continue;
     count += n;
     const term = terms.find((t) => t.effective.toISOString().slice(0, 10) <= from);
@@ -280,20 +342,49 @@ export async function saveTimeOff(data: FormData): Promise<TimeOffResult> {
       const rates = { entryLeave, middleLeave, managerLeave };
       let preview = "";
       if (!reject) {
-        const matches = await tx
-          .select()
+        const firstYear = start.slice(0, 4);
+        const lastYear = end.slice(0, 4);
+        const ranges = await tx
+          .select({
+            kind: absences.kind,
+            start: absences.start,
+            end: absences.end,
+            status: absences.status,
+          })
           .from(absences)
           .where(
             and(
               eq(absences.workerId, workerId),
               ne(absences.status, "REJECTED"),
-              lte(absences.start, end),
-              gte(absences.end, start),
+              lte(absences.start, kind === "LEAVE" ? lastYear + "-12-31" : end),
+              gte(absences.end, kind === "LEAVE" ? firstYear + "-01-01" : start),
               original ? ne(absences.id, original.id) : undefined,
             ),
           );
+        const matches = ranges.filter((r) => r.start <= end && r.end >= start);
         if (matches.some((r) => kind !== "LEAVE" || r.kind !== "OFF" || r.status !== "APPROVED"))
           return { error: "A pending or approved request already covers these dates." };
+        const balances = [];
+        if (kind === "LEAVE") {
+          const approved = ranges.filter((r) => r.status === "APPROVED");
+          const used = leaveByYear(
+            approved.filter((r) => r.kind === "LEAVE"),
+            approved.filter((r) => r.kind === "OFF"),
+            Number(firstYear),
+            Number(lastYear),
+          );
+          const requested = leaveByYear([{ start, end, kind }], matches, Number(firstYear));
+          for (const [year, count] of Object.entries(requested)) {
+            const available = Math.max(0, annualLeaveLimit - (used[Number(year)] ?? 0));
+            if (count > available)
+              return {
+                error: `${year} has ${available} leave day${available === 1 ? "" : "s"} available for this request. You selected ${count}. The yearly limit is ${annualLeaveLimit} days.`,
+              };
+            balances.push(
+              `${year} leave · ${count} requested · ${available - count} of ${annualLeaveLimit} remaining after ${original?.status === "APPROVED" ? "changes" : "approval"}`,
+            );
+          }
+        }
         const [arrival] = await tx
           .select({ id: attendance.id })
           .from(attendance)
@@ -328,7 +419,7 @@ export async function saveTimeOff(data: FormData): Promise<TimeOffResult> {
               "A pay level or fixed salary must be set up for the leave dates. Contact the Super Admin.",
           };
         if (!estimate) return { error: "All selected days are already approved off days." };
-        preview = worker.name + " · " + label + " · " + estimate;
+        preview = [worker.name, label, estimate, ...balances].join(" · ");
         if (field(data, "preview") !== preview) return { preview };
       }
       const status =
