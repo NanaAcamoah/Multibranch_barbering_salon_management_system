@@ -159,6 +159,8 @@ The Super Admin can review attendance corrections for all branches, and managers
 
 Staff request leave or off days in Attendance. The Super Admin alone approves or rejects requests and can record approved time off directly. Notify the owner on submission and the worker on a decision. Approved days suppress clock-in, lateness and POS provider selection across branches. Normal eligibility resumes the following Ghana day. Off days earn no leave pay. See the [payroll rules](payroll.md#approved-time-off) for leave rates and fixed salaries.
 
+The Super Admin can edit dates and reasons for pending and approved leave. Keep the original worker, approval status and any approved pay rates. Past days and leave already included in a payment are protected. Check for conflicts again, record the previous and new details and notify the worker.
+
 ### 5.14 Staff compensation and payroll
 
 New and revised salary and commission agreements pay at month-end. Staff see their own daily and weekly commission and estimated monthly pay on the Dashboard. The Super Admin sees monthly estimates by worker and can review individual schedules, remaining debt and opening balances on each Staff profile. Staff open **My Earnings** for their own current terms, salary accrual, commission by transaction and branch, deductions and recovery details across all branches.

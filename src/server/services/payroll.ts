@@ -1716,6 +1716,25 @@ async function paymentHistory(tx: Transaction, ids: string[]) {
   });
 }
 
+export async function hasPaidLeave(tx: Transaction, workerId: string, day: string) {
+  const approvals = await tx
+    .select({ payday: payrollApprovals.payday, statement: payrollApprovals.statement })
+    .from(payrollApprovals)
+    .where(and(eq(payrollApprovals.workerId, workerId), gte(payrollApprovals.payday, day)));
+  const affected = new Set(
+    approvals
+      .filter(({ statement }) =>
+        statement.earnings.some(
+          (e) => e.component === "Leave pay" && e.sources.some((source) => source.date === day),
+        ),
+      )
+      .map((a) => a.payday),
+  );
+  if (!affected.size) return false;
+  const payments = await paymentHistory(tx, [workerId]);
+  return payments.some((p) => !p.reversed && p.allocations.some((a) => affected.has(a.payday)));
+}
+
 function statementNet(s: PayrollStatement) {
   return (
     s.earnings.reduce((sum, e) => sum + BigInt(e.gross), BigInt(0)) -

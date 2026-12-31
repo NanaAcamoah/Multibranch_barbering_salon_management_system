@@ -1,5 +1,6 @@
 ﻿import { Suspense } from "react";
 import Link from "next/link";
+import { AppNavigationLink } from "@/components/layout/app-navigation-link";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,7 +34,12 @@ const arrivalDate = new Intl.DateTimeFormat("en-GH", {
   dateStyle: "medium",
 });
 
-type SearchParams = Promise<{ day?: string | string[]; view?: string | string[] }>;
+type SearchParams = Promise<{
+  day?: string | string[];
+  view?: string | string[];
+  edit?: string | string[];
+  saved?: string | string[];
+}>;
 
 function AttendanceHeader({
   view,
@@ -78,13 +84,73 @@ function AttendanceHeader({
   );
 }
 
-async function LeaveContent({ owner, pending }: { owner: boolean; pending: boolean }) {
+async function LeaveContent({
+  owner,
+  pending,
+  edit,
+  saved,
+}: {
+  owner: boolean;
+  pending: boolean;
+  edit?: string | string[];
+  saved: boolean;
+}) {
   const view = pending ? "pending" : "history";
   const today = new Date().toISOString().slice(0, 10);
   const { rows, staff } = await timeOffPage(view, today);
+  const back = pending ? "/attendance?view=pending" : "/attendance?view=leave";
+  const canEdit = (row: (typeof rows)[number]) =>
+    owner && row.kind === "LEAVE" && row.status !== "REJECTED" && row.end >= today;
+  if (edit !== undefined) {
+    const row = rows.find((r) => r.id === edit && canEdit(r));
+    if (!row)
+      return (
+        <div className="space-y-4">
+          <PageHeader title="Leave unavailable" />
+          <p>This leave cannot be edited.</p>
+          <Button asChild>
+            <Link href={back}>Back to time off</Link>
+          </Button>
+        </div>
+      );
+    return (
+      <div className="mx-auto max-w-2xl space-y-5">
+        <PageHeader title="Edit leave" />
+        <section className="bg-card border-border space-y-4 rounded-lg border p-5">
+          <h2 className="font-semibold wrap-anywhere">{row.worker}</h2>
+          <p className="text-muted-foreground text-sm">
+            {row.status === "PENDING"
+              ? "This request will stay pending until you approve it."
+              : "This leave will stay approved."}{" "}
+            Saving changes will notify the staff member.
+            {row.start < today &&
+              " This leave has started. You can change the end date and reason."}
+          </p>
+          <TimeOffForm
+            key={row.version}
+            owner={owner}
+            today={today}
+            back={back}
+            original={{
+              id: row.id,
+              start: row.start,
+              end: row.end,
+              reason: row.reason,
+              version: row.version,
+            }}
+          />
+        </section>
+      </div>
+    );
+  }
   return (
     <div className="space-y-6">
       <AttendanceHeader owner={owner} view={view} />
+      {owner && saved && (
+        <p role="status" className="text-sm">
+          Leave updated. The staff member has been notified.
+        </p>
+      )}
       <div className={pending ? "max-w-3xl" : "grid items-start gap-6 lg:grid-cols-2"}>
         {!pending && (
           <section className="bg-card border-border space-y-4 rounded-lg border p-5">
@@ -136,7 +202,25 @@ async function LeaveContent({ owner, pending }: { owner: boolean; pending: boole
                     {r.start !== r.end ? " – " + arrivalDate.format(new Date(r.end)) : ""}
                   </p>
                   <p className="text-muted-foreground whitespace-pre-wrap">{r.reason}</p>
-                  {pending && <TimeOffForm requestId={r.id} owner={owner} today={today} />}
+                  {canEdit(r) && (
+                    <Button asChild variant="outline" className="min-h-11">
+                      <AppNavigationLink
+                        href={back + "&edit=" + r.id}
+                        aria-label={"Edit leave for " + r.worker + " starting " + r.start}
+                      >
+                        Edit leave
+                      </AppNavigationLink>
+                    </Button>
+                  )}
+                  {pending && (
+                    <TimeOffForm
+                      key={r.version}
+                      requestId={r.id}
+                      version={r.version}
+                      owner={owner}
+                      today={today}
+                    />
+                  )}
                 </li>
               ))}
             </ul>
@@ -188,10 +272,20 @@ function AttendanceTimes({ entry, today }: { entry: Entry; today: string }) {
 }
 
 async function AttendanceContent({ searchParams }: { searchParams: SearchParams }) {
-  const [{ day: filter, view }, account] = await Promise.all([searchParams, requireActiveUser()]);
+  const [{ day: filter, view, edit, saved }, account] = await Promise.all([
+    searchParams,
+    requireActiveUser(),
+  ]);
   const owner = account.role === "SUPER_ADMIN";
   if (view === "leave" || (view === "pending" && owner))
-    return <LeaveContent owner={owner} pending={view === "pending"} />;
+    return (
+      <LeaveContent
+        owner={owner}
+        pending={view === "pending"}
+        edit={edit}
+        saved={saved === "edit"}
+      />
+    );
   const { today, day, rows, own, assignments, canReview, isOwner } = await getAttendancePage(
     typeof filter === "string" ? filter : undefined,
   );
