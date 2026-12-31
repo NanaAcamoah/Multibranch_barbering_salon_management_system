@@ -2045,6 +2045,75 @@ async function verifyTimeOff(manager, cashier) {
       console.log(
         "Locum enrollment, unpaid leave, historical leave, monthly salary and commission passed",
       );
+      const history = () => timeOffPage("history", "2026-12-31");
+      const balance = async () => (await history()).staff.find((w) => w.id === manager.id).balance;
+      // The manager's approved four-day range includes one approved off day.
+      assert.deepEqual(await balance(), { limit: 21, used: { 2026: 3 } });
+      const acrossYears = await send(form({ ...leave, start: "2026-12-31", end: "2027-01-05" }));
+      assert.match(acrossYears, /2026 leave.*17 of 21 remaining.*2027 leave.*16 of 21 remaining/);
+      account = manager;
+      const pendingLeave = { ...leave, start: "2027-01-06", end: "2027-01-12" };
+      await send(form(pendingLeave));
+      const personal = await history();
+      assert.deepEqual(personal.staff, []);
+      assert.deepEqual(personal.ownBalance, { limit: 21, used: { 2026: 4, 2027: 5 } });
+      const crossing = personal.rows.find((r) => r.start === "2026-12-31");
+      assert.deepEqual(crossing.balances, [
+        { year: "2026", used: 4, limit: 21, remaining: 17 },
+        { year: "2027", used: 5, limit: 21, remaining: 16 },
+      ]);
+      assert.ok(
+        personal.rows
+          .filter((r) => r.kind === "OFF" || r.status === "PENDING")
+          .every((r) => !r.balances.length),
+      );
+      account = owner;
+      const [waiting] = (await timeOffPage("pending", "")).rows;
+      const decision = form({
+        requestId: waiting.id,
+        version: waiting.version,
+        decision: "APPROVED",
+      });
+      assert.match((await saveTimeOff(decision)).preview, /9 of 21 remaining/);
+      const full = { ...leave, start: "2027-01-13", end: "2027-01-28" };
+      assert.match(await send(form(full)), /0 of 21 remaining/);
+      const ownerHistory = await history();
+      assert.deepEqual(ownerHistory.rows.find((r) => r.id === crossing.id).balances[1], {
+        year: "2027",
+        used: 21,
+        limit: 21,
+        remaining: 0,
+      });
+      assert.deepEqual(ownerHistory.rows.find((r) => r.workerId === cashier.id).balances, [
+        { year: "2026", used: 3, limit: 21, remaining: 18 },
+      ]);
+      assert.match((await saveTimeOff(decision)).error, /2027 has 0 leave days/);
+      decision.set("decision", "REJECTED");
+      assert.ok((await saveTimeOff(decision)).success);
+      const extra = { ...leave, start: "2027-02-01", end: "2027-02-01" };
+      account = manager;
+      assert.match((await saveTimeOff(form(extra))).error, /2027 has 0 leave days/);
+      account = owner;
+      assert.match((await saveTimeOff(form(extra))).error, /2027 has 0 leave days/);
+      await send(form({ ...extra, kind: "OFF" }));
+      const booked = (await history()).rows.find((r) => r.start === full.start);
+      assert.match((await saveTimeOff(edit(booked, { end: "2027-01-29" }))).error, /16 leave days/);
+      await send(edit(booked, { end: "2027-01-27" }));
+      assert.equal((await balance()).used[2027], 20);
+      assert.match(
+        await send(form({ ...pendingLeave, end: pendingLeave.start })),
+        /0 of 21 remaining/,
+      );
+      assert.match(
+        (await saveTimeOff(form({ ...leave, start: "2027-12-31", end: "2028-01-01" }))).error,
+        /2027 has 0 leave days/,
+      );
+      assert.match(
+        await send(form({ ...leave, start: "2028-01-01", end: "2028-01-21" })),
+        /0 of 21 remaining/,
+      );
+      assert.deepEqual((await balance()).used, { 2026: 4, 2027: 21, 2028: 21 });
+      console.log("Annual leave limits, year split, pending approvals, off days and edits passed");
       tx.rollback();
     });
   } catch (e) {
