@@ -196,7 +196,7 @@ Payroll derives leave from approved dates through the reporting day. Apply the l
 
 Migration 0033 adds the four level amounts to `payroll_defaults` and a nullable `level` to each compensation agreement. Null retains existing agreements and individual fixed salaries. Validate the reviewed amount against the selected level while holding the owner lock. Bulk assignments derive amounts from the reviewed settings version. Store the applicable salary or personal commission in the dated agreement. Calculations continue to read those historical terms.
 
-Migration 0035 adds `LOCUM` and `locum_leave_pesewas` to individual compensation agreements. Only a Barber can receive this level. Commission requires a positive daily leave amount. Fixed salary excludes commission and the allowance. Both use month-end schedules. Attendance estimates and payroll use the agreement effective on each leave date, including when a revision takes effect during leave.
+Migration 0035 adds `LOCUM` and `locum_leave_pesewas` to individual compensation agreements. Migration 0036 allows commission without a leave allowance and preserves historical amounts. New and revised agreements store a null allowance. Only a Barber can receive this level. Both payment types use month-end schedules. Attendance estimates and payroll honor a historical allowance only for leave dates before 31 December 2026 in Ghana.
 
 Follow the [payroll specification](payroll.md) and [phased plan](../../plan/feature-payroll-1.md). Phases 1 through 3 implement owner configuration, gross commission and salary accrual. Deductions from earnings and settlement follow in later phases. The existing reporting rules above continue to govern operational results.
 

@@ -851,7 +851,7 @@ function leaveDays(
       if (off.some((d) => d.start <= date && d.end >= date)) continue;
       const terms = history.find((r) => dateKey(r.effectiveAt) <= date);
       if (!terms || (terms.endedAt && dateKey(terms.endedAt) < date)) continue;
-      const amount = dailyLeavePay(terms.level, row, terms.locumLeave);
+      const amount = dailyLeavePay(terms.level, row, terms.locumLeave, date);
       if (amount) days.push({ date, amount: BigInt(amount), terms });
     }
   }
@@ -1463,7 +1463,6 @@ export async function getMyEarnings(range: EarningsRange, requestedPage = 1) {
         recovered,
         terms: {
           level: current.level,
-          locumLeave: current.locumLeave,
           salaryPesewas: current.salaryPesewas,
           salaryFrequency: current.salaryFrequency,
           commissionBps: current.commissionBps,

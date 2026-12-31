@@ -1969,7 +1969,6 @@ async function verifyTimeOff(manager, cashier) {
       pay.set("compensation", "LOCUM");
       pay.set("locumPayment", "commission");
       pay.set("locumCommission", "41.25");
-      pay.set("locumLeave", "76.50");
       pay.set("effectiveDate", "2026-12-19");
       pay.set("recovery", "100");
       const { getWorkerCompensation } = await import("./src/server/services/payroll.ts");
@@ -1987,19 +1986,21 @@ async function verifyTimeOff(manager, cashier) {
       const first = await saveLocum("enroll");
       assert.equal(first.level, "LOCUM");
       assert.equal(first.commissionBps, 4125);
-      assert.equal(first.locumLeave, 7650);
+      assert.equal(first.locumLeave, null);
       await query("update users set status='ACTIVE' where id=$1", [locum.id]);
       await sale("2026-12-19T09:00Z");
       pay.set("agreementVersion", first.version);
-      pay.set("compensationReason", "New allowance");
+      pay.set("compensationReason", "New commission");
+      pay.set("locumCommission", "42");
       pay.set("locumLeave", "85");
       pay.set("effectiveDate", "2026-12-21");
       await saveLocum("edit");
       const revisedTerms = await getWorkerCompensation(locum.id);
-      assert.equal(revisedTerms.current.locumLeave, 7650);
-      assert.equal(revisedTerms.scheduled.locumLeave, 8500);
+      assert.equal(revisedTerms.current.commissionBps, 4125);
+      assert.equal(revisedTerms.scheduled.commissionBps, 4200);
+      assert.equal(revisedTerms.scheduled.locumLeave, null);
       const locumLeave = { ...leave, workerId: locum.id, start: "2026-12-20", end: "2026-12-21" };
-      assert.match(await send(form(locumLeave)), /161\.50/);
+      assert.match(await send(form(locumLeave)), /Unpaid leave.*Leave pay GHS 0\.00/);
       setSystemTime(new Date("2026-12-21T12:00Z"));
       pay.set("agreementVersion", revisedTerms.scheduled.version);
       pay.set("compensationReason", "Switch to fixed pay");
@@ -2015,18 +2016,34 @@ async function verifyTimeOff(manager, cashier) {
       await sale("2026-12-23T09:00Z");
       account = locum;
       const earned = await getMyEarnings({ from: "2026-12-19", to: "2026-12-23" });
-      assert.equal(earned.terms.locumLeave, null);
       assert.equal(earned.terms.commissionBps, null);
       assert.equal(earned.commission, 4125n);
-      assert.equal(earned.leavePay, 16150n);
+      assert.equal(earned.leavePay, 0n);
       assert.equal(earned.salary, 20000n);
       account = owner;
       const locumRows = (await getPayrollOverview(locum.id)).rows;
       assert.equal(locumRows.length, 1);
       assert.equal(locumRows[0].payday, "2026-12-31");
-      assert.equal(locumRows[0].gross, 40275n);
+      assert.equal(locumRows[0].gross, 24125n);
+      // Simulate an agreement saved before migration 0036 spanning the policy change.
+      await query(
+        "update compensation_agreements set salary_pesewas=null,commission_bps=4200,locum_leave_pesewas=7650 where worker_id=$1 and salary_pesewas is not null",
+        [locum.id],
+      );
+      const historical = { start: "2026-12-30", end: "2026-12-31" };
+      assert.match(
+        await send(form({ ...locumLeave, ...historical })),
+        /Unpaid leave.*Leave pay GHS 76\.50/,
+      );
+      setSystemTime(new Date("2026-12-31T12:00Z"));
+      account = locum;
+      assert.equal(
+        (await getMyEarnings({ from: historical.start, to: historical.end })).leavePay,
+        7650n,
+      );
+      account = owner;
       console.log(
-        "Locum enrollment, edited leave allowance, monthly salary and historical commission passed",
+        "Locum enrollment, unpaid leave, historical leave, monthly salary and commission passed",
       );
       tx.rollback();
     });

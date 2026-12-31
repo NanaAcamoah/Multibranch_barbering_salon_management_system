@@ -39,6 +39,7 @@ import {
   field,
   initialSettings,
   levelNames,
+  unpaidLocumLeaveFrom,
   validDay,
   type LeaveRates,
 } from "@/app/(dashboard)/workers/compensation";
@@ -142,6 +143,11 @@ async function leaveEstimate(
   const boundaries = [
     ...new Set([
       start,
+      ...(start < unpaidLocumLeaveFrom &&
+      unpaidLocumLeaveFrom <= end &&
+      terms.some((t) => t.locumLeave)
+        ? [unpaidLocumLeaveFrom]
+        : []),
       ...terms.map((t) => t.effective.toISOString().slice(0, 10)).filter((d) => d > start),
     ]),
   ].sort();
@@ -160,7 +166,7 @@ async function leaveEstimate(
     count += n;
     const term = terms.find((t) => t.effective.toISOString().slice(0, 10) <= from);
     if (!term || (!term.level && term.salary === null)) return;
-    const rate = dailyLeavePay(term.level, rates, term.locumLeave);
+    const rate = dailyLeavePay(term.level, rates, term.locumLeave, from);
     amount += BigInt(n) * BigInt(rate);
     lines.push(
       (term.level ? levelNames[term.level] : "Fixed salary") +
@@ -168,7 +174,11 @@ async function leaveEstimate(
         n +
         " day" +
         (n === 1 ? "" : "s") +
-        (rate ? " × GHS " + decimalText(rate) : " · Salary continues without extra leave pay"),
+        (rate
+          ? " × GHS " + decimalText(rate)
+          : term.salary === null
+            ? " · Unpaid leave"
+            : " · Salary continues without extra leave pay"),
     );
   }
   if (!count) return "";
