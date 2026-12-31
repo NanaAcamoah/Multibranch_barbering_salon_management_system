@@ -1,7 +1,8 @@
 "use client";
 
 import { Bell } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -17,30 +18,45 @@ import { AppNavigationLink } from "./app-navigation-link";
 type Inbox = Awaited<ReturnType<typeof notificationPage>>;
 
 export function PayrollBell({ initial }: { initial: Inbox }) {
+  const router = useRouter();
+  const request = useRef(0);
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState<{ page: number; data: Inbox }>();
   const [error, setError] = useState(false);
   const [pending, startTransition] = useTransition();
   const { items, hasNext, unread } = open && current ? current.data : initial;
   const page = current?.page ?? 1;
-  function load(next: number, read?: string) {
+  function load(next: number, read?: string, destination?: string) {
+    const id = ++request.current;
     setError(false);
     startTransition(async () => {
       try {
         const data = await notificationPage(next, read);
+        // Ignore an earlier page load or a navigation dismissed with the sheet.
+        if (id !== request.current) return;
+        if (destination) {
+          close();
+          router.push(destination);
+          return;
+        }
         setCurrent({ page: next, data });
       } catch {
-        setError(true);
+        if (id === request.current) setError(true);
       }
     });
+  }
+  function close() {
+    request.current++;
+    setOpen(false);
+    setCurrent(undefined);
   }
   return (
     <Sheet
       open={open}
       onOpenChange={(value) => {
-        setOpen(value);
-        if (value) load(1);
-        else setCurrent(undefined);
+        if (!value) return close();
+        setOpen(true);
+        load(1);
       }}
     >
       <SheetTrigger asChild>
@@ -77,7 +93,7 @@ export function PayrollBell({ initial }: { initial: Inbox }) {
         </SheetHeader>
         {error && (
           <p role="alert" className="text-destructive px-4 text-sm">
-            Could not update notifications. Reopen to retry.
+            Could not update notifications. Try again or reopen the list.
           </p>
         )}
         <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm" aria-busy={pending} key={page}>
@@ -95,7 +111,19 @@ export function PayrollBell({ initial }: { initial: Inbox }) {
                 </p>
                 <AppNavigationLink
                   href={n.href}
-                  onNavigate={() => setOpen(false)}
+                  onNavigate={(event) => {
+                    if (n.readAt) return close();
+                    // Finish the read action before navigation can interrupt it.
+                    event.preventDefault();
+                    load(page, n.id, n.href);
+                  }}
+                  onClick={(event) => {
+                    if (!n.readAt && (event.ctrlKey || event.metaKey || event.shiftKey))
+                      load(page, n.id);
+                  }}
+                  onAuxClick={(event) => {
+                    if (!n.readAt && event.button === 1) load(page, n.id);
+                  }}
                   className="inline-flex min-h-11 items-center py-2 font-medium wrap-anywhere underline"
                 >
                   {n.message}
