@@ -50,8 +50,16 @@ export function isStandardLevel(value: string): value is keyof typeof standardLe
   return Object.hasOwn(standardLevelNames, value);
 }
 
-export function dailyLeavePay(level: Level | null, rates: LeaveRates, locumLeave: number | null) {
-  if (level === "LOCUM") return locumLeave ?? 0;
+// Preserve leave earned under older Locum agreements before the Ghana cutover date.
+export const unpaidLocumLeaveFrom = "2026-12-31";
+
+export function dailyLeavePay(
+  level: Level | null,
+  rates: LeaveRates,
+  locumLeave: number | null,
+  day: string,
+) {
+  if (level === "LOCUM") return day < unpaidLocumLeaveFrom ? (locumLeave ?? 0) : 0;
   if (level === "ENTRY") return rates.entryLeave;
   if (level === "MIDDLE") return rates.middleLeave;
   if (level === "BRANCH_MANAGER") return rates.managerLeave;
@@ -99,7 +107,6 @@ export function payLabel(
   terms: Pick<PaySettings, "commissionBps" | "commissionFrequency" | "salaryFrequency"> & {
     salaryPesewas: number | null;
     level?: Level | null;
-    locumLeave?: number | null;
   },
 ) {
   const parts = [];
@@ -116,10 +123,7 @@ export function payLabel(
         "% commission " +
         frequencies[terms.commissionFrequency].toLowerCase(),
     );
-  const leave = terms.locumLeave
-    ? " · GHS " + decimalText(terms.locumLeave) + " per leave day"
-    : "";
-  return (terms.level ? levelNames[terms.level] + " · " : "") + parts.join(" + ") + leave;
+  return (terms.level ? levelNames[terms.level] + " · " : "") + parts.join(" + ");
 }
 
 export type Agreement = PaySettings & {
@@ -208,9 +212,6 @@ export function readAgreement(data: FormData, provider: boolean): Agreement | st
   const settings = readSchedule(data);
   if (typeof settings === "string") return settings;
   const salary = !level || level === "PROBATIONARY" || (locum && payment === "salary");
-  const locumLeave = locum && !salary ? hundredths(field(data, "locumLeave"), 2147483647) : null;
-  if (locum && !salary && !locumLeave)
-    return "Enter a positive daily leave allowance in GHS with up to two decimal places.";
   const value = hundredths(
     field(data, locum && !salary ? "locumCommission" : !level || locum ? "salary" : "levelValue"),
     salary ? Number.MAX_SAFE_INTEGER : 10000,
@@ -242,7 +243,7 @@ export function readAgreement(data: FormData, provider: boolean): Agreement | st
   return {
     ...settings,
     level,
-    locumLeave,
+    locumLeave: null,
     commissionBps: salary ? null : value,
     salaryPesewas: salary ? value : null,
     shares,

@@ -222,18 +222,11 @@ export function CompensationFields({
         <>
           <input type="hidden" name="agreementVersion" value={saved?.version ?? ""} />
           {kind === "LOCUM" && payment === "commission" && (
-            <>
-              <PayInput
-                name="locumCommission"
-                label="Commission on personal services (%)"
-                initial={decimalText(locum?.commissionBps ?? null)}
-              />
-              <PayInput
-                name="locumLeave"
-                label="Daily leave allowance (GHS)"
-                initial={decimalText(locum?.locumLeave ?? null)}
-              />
-            </>
+            <PayInput
+              name="locumCommission"
+              label="Commission on personal services (%)"
+              initial={decimalText(locum?.commissionBps ?? null)}
+            />
           )}
           {kind === "salary" || (kind === "LOCUM" && salary) ? (
             <PayInput
@@ -246,9 +239,8 @@ export function CompensationFields({
           <input type="hidden" name="recovery" value={decimalText(initial.recoveryBps)} />
           <p className="text-muted-foreground text-sm sm:col-span-2">
             Earnings accumulate daily. Pay is due on the last day of each month.
-            {kind === "LOCUM" &&
-              salary &&
-              " Salary continues during leave without an extra allowance."}
+            {kind === "LOCUM" && payment === "commission" && " Leave is unpaid."}
+            {kind === "LOCUM" && salary && " Salary continues during leave."}
           </p>
           {salary ? (
             <>

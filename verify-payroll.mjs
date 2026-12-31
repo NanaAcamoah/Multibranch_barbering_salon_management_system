@@ -100,18 +100,16 @@ locum.set("level", "LOCUM");
 locum.set("role", "BARBER");
 locum.set("locumPayment", "commission");
 locum.set("locumCommission", "41.25");
-locum.set("locumLeave", "76.50");
 const individual = readAgreement(locum, true);
 assert.equal(individual.level, "LOCUM");
 assert.equal(individual.commissionBps, 4125);
 assert.equal(individual.salaryPesewas, null);
-assert.equal(individual.locumLeave, 7650);
+assert.equal(individual.locumLeave, null);
 assert.equal(individual.commissionFrequency, "MONTHLY");
 assert.equal(individual.monthlyPayday, 0);
-assert.match(
-  payLabel(individual),
-  /Locum Barber .*41\.25% commission monthly .*GHS 76\.50 per leave day/,
-);
+assert.equal(payLabel(individual), "Locum Barber · 41.25% commission monthly");
+locum.set("locumLeave", "76.50");
+assert.equal(readAgreement(locum, true).locumLeave, null);
 assert.equal(typeof readAgreement(locum, false), "string");
 for (const [key, value] of [
   ["role", "MANAGER"],
@@ -119,10 +117,6 @@ for (const [key, value] of [
   ["locumPayment", "choose"],
   ["locumCommission", "100.01"],
   ["locumCommission", ""],
-  ["locumLeave", ""],
-  ["locumLeave", "0"],
-  ["locumLeave", "1.001"],
-  ["locumLeave", "-1"],
 ]) {
   const original = locum.get(key);
   locum.set(key, value);
@@ -140,7 +134,7 @@ assert.equal(typeof readAgreement(locum, true), "string");
 locum.set("compensationReason", "Bulk test");
 locum.append("worker", home + ":");
 assert.equal(typeof readRateChange(locum), "string");
-console.log("Locum pay types, individual leave, eligibility, validation and monthly terms passed.");
+console.log("Locum pay types, unpaid leave, eligibility, validation and monthly terms passed.");
 const form = terms();
 form.set("compensationReason", "Quarterly review");
 assert.equal(typeof readRateChange(form), "string");
@@ -749,7 +743,9 @@ if (process.argv.includes("--database")) {
       "--> statement-breakpoint" +
       (await Bun.file("drizzle/0034_attendance_time_off.sql").text()) +
       "--> statement-breakpoint" +
-      (await Bun.file("drizzle/0035_locum_barber_terms.sql").text());
+      (await Bun.file("drizzle/0035_locum_barber_terms.sql").text()) +
+      "--> statement-breakpoint" +
+      (await Bun.file("drizzle/0036_remove_locum_leave_allowance.sql").text());
     for (const sql of migration.split("--> statement-breakpoint")) {
       assert.match(sql.trim(), /^(CREATE TABLE|ALTER TABLE|CREATE (UNIQUE )?INDEX)/);
       await query(

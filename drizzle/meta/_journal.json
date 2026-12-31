@@ -253,6 +253,13 @@
       "when": 1798714809861,
       "tag": "0035_locum_barber_terms",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798723435814,
+      "tag": "0036_remove_locum_leave_allowance",
+      "breakpoints": true
     }
   ]
 }
