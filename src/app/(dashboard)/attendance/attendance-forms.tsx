@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -60,6 +60,13 @@ export function TimeOffForm({
   return (
     <form
       action={submit}
+      onSubmit={(event) => {
+        if (requestId) return;
+        // A form action resets the staff and time-off selects even after a preview.
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        startTransition(() => submit(data));
+      }}
       className="space-y-3"
       data-unsaved-changes={!requestId && (changed || preview || pending) ? "" : undefined}
       onChange={() => setChanged(true)}
