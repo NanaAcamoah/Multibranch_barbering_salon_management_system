@@ -1,6 +1,7 @@
 ﻿"use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import {
   outsideShopError,
   reviewAttendance,
@@ -25,6 +26,10 @@ export async function timeOffAction(
       "/performance",
     ])
       revalidatePath(path);
+    if (data.has("editId")) {
+      const view = data.get("returnView") === "pending" ? "pending" : "leave";
+      redirect("/attendance?view=" + view + "&saved=edit");
+    }
   }
   return result;
 }

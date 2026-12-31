@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { startTransition, useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { AppNavigationLink } from "@/components/layout/app-navigation-link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,17 +30,24 @@ export function TimeOffForm({
   owner,
   staff,
   requestId,
+  version,
+  original,
+  back,
 }: {
   today: string;
   owner: boolean;
   staff?: { id: string; name: string; initials: string; number: number }[];
   requestId?: string;
+  version?: string;
+  original?: { id: string; start: string; end: string; reason: string; version: string };
+  back?: string;
 }) {
   const [kind, setKind] = useState("LEAVE");
-  const [start, setStart] = useState(today);
-  const [end, setEnd] = useState(today);
+  const [start, setStart] = useState(original?.start ?? today);
+  const [end, setEnd] = useState(original?.end ?? today);
   const [worker, setWorker] = useState("choose");
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(original?.reason ?? "");
+  const started = original && original.start < today;
   const [changed, setChanged] = useState(false);
   const [state, submit, pending] = useActionState(
     async (previous: AttendanceState, data: FormData) => {
@@ -73,39 +81,56 @@ export function TimeOffForm({
     >
       <fieldset disabled={pending} className="grid min-w-0 gap-3 sm:grid-cols-2">
         {requestId ? (
-          <input type="hidden" name="requestId" value={requestId} />
+          <>
+            <input type="hidden" name="requestId" value={requestId} />
+            <input type="hidden" name="version" value={version} />
+          </>
         ) : (
           <>
-            {owner && (
-              <Choice
-                name="workerId"
-                label="Staff member"
-                options={{
-                  choose: "Choose staff",
-                  ...Object.fromEntries(
-                    (staff ?? []).map((w) => [
-                      w.id,
-                      w.name + " · " + formatWorkerId(w.initials, w.number),
-                    ]),
-                  ),
-                }}
-                value={worker}
-                onChange={(v) => {
-                  setWorker(v);
-                  setChanged(true);
-                }}
-              />
+            {original ? (
+              <>
+                <input type="hidden" name="editId" value={original.id} />
+                <input type="hidden" name="version" value={original.version} />
+                <input
+                  type="hidden"
+                  name="returnView"
+                  value={back === "/attendance?view=pending" ? "pending" : "leave"}
+                />
+              </>
+            ) : (
+              <>
+                {owner && (
+                  <Choice
+                    name="workerId"
+                    label="Staff member"
+                    options={{
+                      choose: "Choose staff",
+                      ...Object.fromEntries(
+                        (staff ?? []).map((w) => [
+                          w.id,
+                          w.name + " · " + formatWorkerId(w.initials, w.number),
+                        ]),
+                      ),
+                    }}
+                    value={worker}
+                    onChange={(v) => {
+                      setWorker(v);
+                      setChanged(true);
+                    }}
+                  />
+                )}
+                <Choice
+                  name="kind"
+                  label="Time off"
+                  options={{ LEAVE: "Leave", OFF: "Off day" }}
+                  value={kind}
+                  onChange={(v) => {
+                    setKind(v);
+                    setChanged(true);
+                  }}
+                />
+              </>
             )}
-            <Choice
-              name="kind"
-              label="Time off"
-              options={{ LEAVE: "Leave", OFF: "Off day" }}
-              value={kind}
-              onChange={(v) => {
-                setKind(v);
-                setChanged(true);
-              }}
-            />
             <div className="grid gap-2">
               <Label htmlFor="leave-start">Start date</Label>
               <Input
@@ -113,7 +138,8 @@ export function TimeOffForm({
                 className="min-h-11"
                 name="start"
                 type="date"
-                min={today}
+                min={started ? undefined : today}
+                readOnly={started}
                 required
                 value={start}
                 onChange={(e) => {
@@ -130,7 +156,7 @@ export function TimeOffForm({
                 className="min-h-11"
                 name="end"
                 type="date"
-                min={start}
+                min={started ? today : start}
                 required
                 value={end}
                 onChange={(e) => setEnd(e.target.value)}
@@ -164,13 +190,22 @@ export function TimeOffForm({
             {pending
               ? "Checking…"
               : preview
-                ? owner
-                  ? "Approve time off"
-                  : "Send request"
+                ? original
+                  ? "Save changes"
+                  : owner
+                    ? "Approve time off"
+                    : "Send request"
                 : requestId
                   ? "Review for approval"
-                  : "Review time off"}
+                  : original
+                    ? "Review changes"
+                    : "Review time off"}
           </Button>
+          {original && back && !pending && (
+            <Button className="min-h-11" variant="outline" asChild>
+              <AppNavigationLink href={back}>Cancel</AppNavigationLink>
+            </Button>
+          )}
           {requestId && (
             <Button
               className="min-h-11"

@@ -38,6 +38,8 @@
 
 ## Documentation updates
 
+- Added Super Admin leave editing from Request history and Pending Requests. Edits preserve the worker, approval status and approved rates. Saving rechecks the request version, dates, attendance, sales, overlapping requests and recorded leave payments. The edit, audit history and worker notification save together. The user reported testing leave editing in the browser.
+
 - Fixed a reset after **Review time off** that cleared the Super Admin’s staff selection and hid the estimate or error. An isolated Chrome test reproduced the issue and verified that review preserves the selection, edits invalidate the estimate, errors stay visible and a successful save clears the form. Temporary-table time-off tests passed. Confirmation in the signed-in app is pending.
 
 - Restored the 10-metre clock-in radius for all branches. The server, phone location checks and branch map share this setting. The automatic retry and attendance rules are unchanged. Both active development branches have saved pins with no overlap between their 10-metre areas.
