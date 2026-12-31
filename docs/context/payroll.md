@@ -12,6 +12,9 @@ The Super Admin manages agreements, approvals, payments, corrections, disputes, 
 | Entry Level    | Barber or manager enabled as a barber | 30% of personal service sales    |
 | Middle Level   | Barber or manager enabled as a barber | 33% of personal service sales    |
 | Branch Manager | Manager enabled as a barber           | 35% of personal service sales    |
+| Locum Barber   | Barber only                           | Individual commission or salary  |
+
+The Super Admin selects Locum Barber during enrollment or in Edit staff. Choose a custom commission percentage and enter a positive daily leave allowance in GHS, or enter a positive fixed monthly salary. Both pay at month-end. Locum terms are individual and cannot be assigned through bulk settings. Use the allowance effective on each approved leave day. Salary continues during leave without extra leave pay.
 
 Cashiers and managers who do not provide services use individual fixed salaries. Preserve earlier agreements, including salary plus commission, until a new agreement takes effect. Assigning a level replaces both pay components. A pay level grants no access permissions.
 

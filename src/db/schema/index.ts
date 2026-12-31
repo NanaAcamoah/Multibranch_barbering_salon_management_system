@@ -553,7 +553,8 @@ export const compensationAgreements = pgTable(
   "compensation_agreements",
   {
     ...payColumns(),
-    level: text("level", { enum: ["ENTRY", "PROBATIONARY", "MIDDLE", "BRANCH_MANAGER"] }),
+    level: text("level", { enum: ["ENTRY", "PROBATIONARY", "MIDDLE", "BRANCH_MANAGER", "LOCUM"] }),
+    locumLeave: integer("locum_leave_pesewas"),
     workerId: uuid("worker_id")
       .notNull()
       .references(() => workerProfiles.userId),
@@ -567,9 +568,13 @@ export const compensationAgreements = pgTable(
     check("compensation_valid_schedule", validSchedule),
     check(
       "compensation_level_terms",
-      sql`${t.level} is null or
+      sql`case when ${t.level} = 'LOCUM' then
+        ${t.salaryFrequency} = 'MONTHLY' and ${t.commissionFrequency} = 'MONTHLY' and ${t.monthlyPayday} = 0
+        and ((${t.salaryPesewas} is not null and ${t.commissionBps} is null and ${t.locumLeave} is null)
+          or (${t.salaryPesewas} is null and ${t.commissionBps} is not null and ${t.locumLeave} is not null and ${t.locumLeave} > 0))
+      else ${t.locumLeave} is null and (${t.level} is null or
       (${t.level} = 'PROBATIONARY' and ${t.salaryPesewas} is not null and ${t.salaryFrequency} = 'MONTHLY' and ${t.commissionBps} is null)
-      or (${t.level} in ('ENTRY','MIDDLE','BRANCH_MANAGER') and ${t.salaryPesewas} is null and ${t.commissionBps} is not null)`,
+      or (${t.level} in ('ENTRY','MIDDLE','BRANCH_MANAGER') and ${t.salaryPesewas} is null and ${t.commissionBps} is not null)) end`,
     ),
     check(
       "compensation_valid_terms",
