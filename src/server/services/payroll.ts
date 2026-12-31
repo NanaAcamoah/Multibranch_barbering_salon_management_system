@@ -788,6 +788,7 @@ async function agreementHistory(tx: Transaction, asOf: Date, ids?: string[]) {
       effectiveAt: agreements.effectiveAt,
       endedAt: agreements.endedAt,
       level: agreements.level,
+      locumLeave: agreements.locumLeave,
       salaryPesewas: agreements.salaryPesewas,
       salaryFrequency: agreements.salaryFrequency,
       commissionBps: agreements.commissionBps,
@@ -850,7 +851,7 @@ function leaveDays(
       if (off.some((d) => d.start <= date && d.end >= date)) continue;
       const terms = history.find((r) => dateKey(r.effectiveAt) <= date);
       if (!terms || (terms.endedAt && dateKey(terms.endedAt) < date)) continue;
-      const amount = dailyLeavePay(terms.level, row);
+      const amount = dailyLeavePay(terms.level, row, terms.locumLeave);
       if (amount) days.push({ date, amount: BigInt(amount), terms });
     }
   }
@@ -1462,6 +1463,7 @@ export async function getMyEarnings(range: EarningsRange, requestedPage = 1) {
         recovered,
         terms: {
           level: current.level,
+          locumLeave: current.locumLeave,
           salaryPesewas: current.salaryPesewas,
           salaryFrequency: current.salaryFrequency,
           commissionBps: current.commissionBps,
@@ -3136,6 +3138,7 @@ async function latest(db: Reader, ids: string[], now: Date, scheduled: boolean) 
   return db
     .selectDistinctOn([agreements.workerId], {
       level: agreements.level,
+      locumLeave: agreements.locumLeave,
       workerId: agreements.workerId,
       version: agreements.version,
       effectiveAt: agreements.effectiveAt,
@@ -3328,7 +3331,9 @@ export async function saveCompensation(tx: Transaction, actorId: string, change:
   await lockOwner(tx, actorId);
   const { level, commissionBps, salaryPesewas } = change.agreement;
   const defaults = await settingsFor(tx);
-  if (level) {
+  if (level === "LOCUM") {
+    if (!change.provider) throw new CompensationError("Locum Barber requires the Barber role.");
+  } else if (level) {
     const expected = levelValue(level, defaults);
     if (!change.provider || (level === "PROBATIONARY" ? salaryPesewas : commissionBps) !== expected)
       throw new CompensationError(stale);
@@ -3384,6 +3389,7 @@ export async function changeCommissionRates(data: FormData) {
         provider: true,
         agreement: {
           level,
+          locumLeave: null,
           ...monthlySchedule,
           recoveryBps: schedule.recoveryBps,
           shares: salary ? (previous?.shares ?? {}) : {},

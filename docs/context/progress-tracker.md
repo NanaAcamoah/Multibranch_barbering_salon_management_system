@@ -38,6 +38,8 @@
 
 ## Documentation updates
 
+- Added Locum Barber to individual enrollment and Edit staff. Commission and daily leave allowance are editable per barber. Fixed monthly salary continues during leave. Both arrangements pay at month-end. Migration 0035 applied to Neon development. The user reported testing Locum Barber in the browser.
+
 - Added Super Admin leave editing from Request history and Pending Requests. Edits preserve the worker, approval status and approved rates. Saving rechecks the request version, dates, attendance, sales, overlapping requests and recorded leave payments. The edit, audit history and worker notification save together. The user reported testing leave editing in the browser.
 
 - Fixed a reset after **Review time off** that cleared the Super Admin’s staff selection and hid the estimate or error. An isolated Chrome test reproduced the issue and verified that review preserves the selection, edits invalidate the estimate, errors stay visible and a successful save clears the form. Temporary-table time-off tests passed. Confirmation in the signed-in app is pending.

@@ -1964,6 +1964,70 @@ async function verifyTimeOff(manager, cashier) {
       console.log(
         "Leave edits, permissions, stale reviews, date conflicts, payment protection, audit and notifications passed",
       );
+      const locum = { id: crypto.randomUUID(), role: "BARBER" };
+      const pay = workerForm(locum);
+      pay.set("compensation", "LOCUM");
+      pay.set("locumPayment", "commission");
+      pay.set("locumCommission", "41.25");
+      pay.set("locumLeave", "76.50");
+      pay.set("effectiveDate", "2026-12-19");
+      pay.set("recovery", "100");
+      const { getWorkerCompensation } = await import("./src/server/services/payroll.ts");
+      const saveLocum = async (mode) => {
+        await assert.rejects(saveWorker(locum.id, mode, pay), {
+          message: "redirect /workers/" + locum.id + (mode === "enroll" ? "?enrolled=1" : ""),
+        });
+        return (await getWorkerCompensation(locum.id)).current;
+      };
+      const sale = (date) =>
+        query(
+          "insert into haircut_transactions (submission_id,operator_id,branch_id,barber_id,service_time,total_pesewas) values (gen_random_uuid(),$1,$2,$3,$4,10000)",
+          [owner.id, home, locum.id, date],
+        );
+      const first = await saveLocum("enroll");
+      assert.equal(first.level, "LOCUM");
+      assert.equal(first.commissionBps, 4125);
+      assert.equal(first.locumLeave, 7650);
+      await query("update users set status='ACTIVE' where id=$1", [locum.id]);
+      await sale("2026-12-19T09:00Z");
+      pay.set("agreementVersion", first.version);
+      pay.set("compensationReason", "New allowance");
+      pay.set("locumLeave", "85");
+      pay.set("effectiveDate", "2026-12-21");
+      await saveLocum("edit");
+      const revisedTerms = await getWorkerCompensation(locum.id);
+      assert.equal(revisedTerms.current.locumLeave, 7650);
+      assert.equal(revisedTerms.scheduled.locumLeave, 8500);
+      const locumLeave = { ...leave, workerId: locum.id, start: "2026-12-20", end: "2026-12-21" };
+      assert.match(await send(form(locumLeave)), /161\.50/);
+      setSystemTime(new Date("2026-12-21T12:00Z"));
+      pay.set("agreementVersion", revisedTerms.scheduled.version);
+      pay.set("compensationReason", "Switch to fixed pay");
+      pay.set("locumPayment", "salary");
+      pay.set("salary", "3100");
+      pay.set("effectiveDate", "2026-12-22");
+      await saveLocum("edit");
+      assert.match(
+        await send(form({ ...locumLeave, start: "2026-12-22", end: "2026-12-22" })),
+        /Salary continues/,
+      );
+      setSystemTime(new Date("2026-12-23T12:00Z"));
+      await sale("2026-12-23T09:00Z");
+      account = locum;
+      const earned = await getMyEarnings({ from: "2026-12-19", to: "2026-12-23" });
+      assert.equal(earned.terms.locumLeave, null);
+      assert.equal(earned.terms.commissionBps, null);
+      assert.equal(earned.commission, 4125n);
+      assert.equal(earned.leavePay, 16150n);
+      assert.equal(earned.salary, 20000n);
+      account = owner;
+      const locumRows = (await getPayrollOverview(locum.id)).rows;
+      assert.equal(locumRows.length, 1);
+      assert.equal(locumRows[0].payday, "2026-12-31");
+      assert.equal(locumRows[0].gross, 40275n);
+      console.log(
+        "Locum enrollment, edited leave allowance, monthly salary and historical commission passed",
+      );
       tx.rollback();
     });
   } catch (e) {

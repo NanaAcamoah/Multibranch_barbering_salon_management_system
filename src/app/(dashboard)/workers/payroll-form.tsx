@@ -17,8 +17,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { ChangeFields, Choice, PayInput } from "./compensation-fields";
 import {
   decimalText,
-  isLevel,
-  levelNames,
+  isStandardLevel,
+  standardLevelNames,
   levelLabel,
   openingKinds,
   readOpeningBalance,
@@ -204,7 +204,7 @@ export function PayrollForm({
       workers.some((w) => selected.includes(w.id) && !w.manager)
     )
       return "Select only managers who provide barber services for this level.";
-    const rate = levelNames[change.level] + " · " + levelLabel(change.level, settings);
+    const rate = standardLevelNames[change.level] + " · " + levelLabel(change.level, settings);
     return [
       "From " + change.effectiveDate + " · Paid at month-end · " + change.reason,
       ...workers
@@ -321,11 +321,11 @@ export function PayrollForm({
             <Choice
               name="level"
               label="Staff level"
-              options={{ choose: "Choose a level", ...levelNames }}
+              options={{ choose: "Choose a level", ...standardLevelNames }}
               value={level}
               onChange={setLevel}
             />
-            {isLevel(level) && (
+            {isStandardLevel(level) && (
               <p
                 role="status"
                 className="bg-accent text-accent-foreground self-end rounded-lg p-3 text-sm font-medium"

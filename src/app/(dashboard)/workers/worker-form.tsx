@@ -2,7 +2,7 @@
 
 import { Camera, LoaderCircle } from "lucide-react";
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -294,7 +294,11 @@ export function WorkerForm({
       onSubmit={(event) => {
         if (!payroll) return;
         if (review) {
+          // Preserve the selected level and individual rates if saving fails validation.
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
           setReview(undefined);
+          startTransition(() => submit(data));
           return;
         }
         const agreement = readAgreement(new FormData(event.currentTarget), provider);

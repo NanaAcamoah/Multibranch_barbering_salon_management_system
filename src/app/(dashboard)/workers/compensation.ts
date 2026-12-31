@@ -16,12 +16,13 @@ export type PaySettings = {
   monthlyPayday: number;
 };
 
-export const levelNames = {
+export const standardLevelNames = {
   PROBATIONARY: "Probationary",
   ENTRY: "Entry Level",
   MIDDLE: "Middle Level",
   BRANCH_MANAGER: "Branch Manager",
 } as const;
+export const levelNames = { ...standardLevelNames, LOCUM: "Locum Barber" } as const;
 export type Level = keyof typeof levelNames;
 export type LeaveRates = { entryLeave: number; middleLeave: number; managerLeave: number };
 export type PayrollDefaults = PaySettings &
@@ -45,18 +46,19 @@ export const initialSettings: PayrollDefaults = {
   recoveryBps: 10000,
 };
 
-export function isLevel(value: string): value is Level {
-  return Object.hasOwn(levelNames, value);
+export function isStandardLevel(value: string): value is keyof typeof standardLevelNames {
+  return Object.hasOwn(standardLevelNames, value);
 }
 
-export function dailyLeavePay(level: Level | null, rates: LeaveRates) {
+export function dailyLeavePay(level: Level | null, rates: LeaveRates, locumLeave: number | null) {
+  if (level === "LOCUM") return locumLeave ?? 0;
   if (level === "ENTRY") return rates.entryLeave;
   if (level === "MIDDLE") return rates.middleLeave;
   if (level === "BRANCH_MANAGER") return rates.managerLeave;
   return 0;
 }
 
-export function levelValue(level: Level, settings: PayrollDefaults) {
+export function levelValue(level: keyof typeof standardLevelNames, settings: PayrollDefaults) {
   return {
     PROBATIONARY: settings.probationPesewas,
     ENTRY: settings.entryBps,
@@ -65,7 +67,7 @@ export function levelValue(level: Level, settings: PayrollDefaults) {
   }[level];
 }
 
-export function levelLabel(level: Level, settings: PayrollDefaults) {
+export function levelLabel(level: keyof typeof standardLevelNames, settings: PayrollDefaults) {
   const value = decimalText(levelValue(level, settings));
   return level === "PROBATIONARY"
     ? "GHS " + value + " monthly · No commission"
@@ -97,6 +99,7 @@ export function payLabel(
   terms: Pick<PaySettings, "commissionBps" | "commissionFrequency" | "salaryFrequency"> & {
     salaryPesewas: number | null;
     level?: Level | null;
+    locumLeave?: number | null;
   },
 ) {
   const parts = [];
@@ -113,11 +116,15 @@ export function payLabel(
         "% commission " +
         frequencies[terms.commissionFrequency].toLowerCase(),
     );
-  return (terms.level ? levelNames[terms.level] + " · " : "") + parts.join(" + ");
+  const leave = terms.locumLeave
+    ? " · GHS " + decimalText(terms.locumLeave) + " per leave day"
+    : "";
+  return (terms.level ? levelNames[terms.level] + " · " : "") + parts.join(" + ") + leave;
 }
 
 export type Agreement = PaySettings & {
   level: Level | null;
+  locumLeave: number | null;
   salaryPesewas: number | null;
   shares: Record<string, number>;
   effectiveDate: string;
@@ -189,18 +196,28 @@ export function readSettings(data: FormData): PayrollDefaults | string {
 export function readAgreement(data: FormData, provider: boolean): Agreement | string | undefined {
   const kind = field(data, "compensation");
   if (!kind || kind === "keep") return;
-  const level = isLevel(kind) ? kind : null;
+  const level = kind === "LOCUM" || isStandardLevel(kind) ? kind : null;
   if (provider ? !level : kind !== "salary") return "Choose compensation for this role.";
   if (level === "BRANCH_MANAGER" && field(data, "role") !== "MANAGER")
     return "The Branch Manager level requires a manager who provides barber services.";
+  const locum = level === "LOCUM";
+  const payment = field(data, "locumPayment");
+  if (locum && field(data, "role") !== "BARBER") return "Locum Barber requires the Barber role.";
+  if (locum && payment !== "commission" && payment !== "salary")
+    return "Choose commission or fixed monthly salary.";
   const settings = readSchedule(data);
   if (typeof settings === "string") return settings;
-  const salary = !level || level === "PROBATIONARY";
+  const salary = !level || level === "PROBATIONARY" || (locum && payment === "salary");
+  const locumLeave = locum && !salary ? hundredths(field(data, "locumLeave"), 2147483647) : null;
+  if (locum && !salary && !locumLeave)
+    return "Enter a positive daily leave allowance in GHS with up to two decimal places.";
   const value = hundredths(
-    field(data, level ? "levelValue" : "salary"),
+    field(data, locum && !salary ? "locumCommission" : !level || locum ? "salary" : "levelValue"),
     salary ? Number.MAX_SAFE_INTEGER : 10000,
   );
   if (salary && !value) return "Enter a positive salary in GHS with up to two decimal places.";
+  if (locum && value === null)
+    return "Enter a commission from 0 to 100% with up to two decimal places.";
   if (value === null) return "Review the selected staff level.";
   const effectiveDate = field(data, "effectiveDate");
   if (!validDay(effectiveDate)) return "Enter a valid compensation start date.";
@@ -225,6 +242,7 @@ export function readAgreement(data: FormData, provider: boolean): Agreement | st
   return {
     ...settings,
     level,
+    locumLeave,
     commissionBps: salary ? null : value,
     salaryPesewas: salary ? value : null,
     shares,
@@ -238,7 +256,7 @@ export function readRateChange(data: FormData) {
   const level = field(data, "level");
   const reason = field(data, "compensationReason");
   const effectiveDate = field(data, "effectiveDate");
-  if (!isLevel(level)) return "Choose a staff level.";
+  if (!isStandardLevel(level)) return "Choose a standard staff level.";
   if (!reason || reason.length > 500) return "Explain the change in up to 500 characters.";
   if (!validDay(effectiveDate)) return "Choose a valid start date.";
   const workers = [];

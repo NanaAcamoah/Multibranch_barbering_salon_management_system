@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/select";
 import {
   decimalText,
-  isLevel,
+  isStandardLevel,
   levelLabel,
   levelNames,
   levelValue,
@@ -152,15 +152,21 @@ export function CompensationFields({
   pending: boolean;
 }) {
   const [kind, setKind] = useState("keep");
+  const locum = saved?.level === "LOCUM" ? saved : undefined;
+  const [payment, setPayment] = useState(
+    locum ? (locum.salaryPesewas !== null ? "salary" : "commission") : "choose",
+  );
   const [custom, setCustom] = useState(Boolean(saved && Object.keys(saved.shares).length));
   const initial = saved ?? settings;
-  const salary = kind === "salary" || kind === "PROBATIONARY";
+  const salary =
+    kind === "salary" || kind === "PROBATIONARY" || (kind === "LOCUM" && payment === "salary");
   const options: Record<string, string> = {
     keep: saved ? "Keep saved terms" : "Set up later",
   };
   if (provider) {
     Object.assign(options, levelNames);
-    if (!manager) delete options.BRANCH_MANAGER;
+    if (manager) delete options.LOCUM;
+    else delete options.BRANCH_MANAGER;
   } else options.salary = "Fixed salary";
   return (
     <fieldset
@@ -186,7 +192,19 @@ export function CompensationFields({
         options={options}
         onChange={setKind}
       />
-      {isLevel(kind) ? (
+      {kind === "LOCUM" ? (
+        <Choice
+          name="locumPayment"
+          label="Payment type"
+          value={payment}
+          options={{
+            choose: "Choose payment type",
+            commission: "Commission",
+            salary: "Fixed monthly salary",
+          }}
+          onChange={setPayment}
+        />
+      ) : isStandardLevel(kind) ? (
         <p
           role="status"
           className="bg-accent text-accent-foreground self-end rounded-lg p-3 text-sm font-medium"
@@ -203,16 +221,34 @@ export function CompensationFields({
       {kind !== "keep" ? (
         <>
           <input type="hidden" name="agreementVersion" value={saved?.version ?? ""} />
-          {kind === "salary" ? (
+          {kind === "LOCUM" && payment === "commission" && (
+            <>
+              <PayInput
+                name="locumCommission"
+                label="Commission on personal services (%)"
+                initial={decimalText(locum?.commissionBps ?? null)}
+              />
+              <PayInput
+                name="locumLeave"
+                label="Daily leave allowance (GHS)"
+                initial={decimalText(locum?.locumLeave ?? null)}
+              />
+            </>
+          )}
+          {kind === "salary" || (kind === "LOCUM" && salary) ? (
             <PayInput
+              key={kind}
               name="salary"
-              label="Base salary (GHS)"
-              initial={decimalText(saved?.salaryPesewas ?? null)}
+              label={kind === "LOCUM" ? "Fixed monthly salary (GHS)" : "Base salary (GHS)"}
+              initial={decimalText((kind === "LOCUM" ? locum : saved)?.salaryPesewas ?? null)}
             />
           ) : null}
           <input type="hidden" name="recovery" value={decimalText(initial.recoveryBps)} />
           <p className="text-muted-foreground text-sm sm:col-span-2">
             Earnings accumulate daily. Pay is due on the last day of each month.
+            {kind === "LOCUM" &&
+              salary &&
+              " Salary continues during leave without an extra allowance."}
           </p>
           {salary ? (
             <>
