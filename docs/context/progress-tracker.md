@@ -38,6 +38,10 @@
 
 ## Documentation updates
 
+- Removed the Locum Barber daily leave allowance from enrollment, Edit staff and pay summaries. Commission-based leave is unpaid from 31 December 2026. Leave requests, historical earnings, fixed monthly salaries and other staff levels are unchanged. Migration 0036 applied to Neon development.
+
+- Tightened the Cash and Mobile Money spacing in the POS Sales today card. Offline layout checks compared 24 examples across eight card widths, including large amounts and older sales without a payment method. Card heights stayed unchanged and amounts remained aligned. Signed-in browser verification is pending.
+
 - Added Locum Barber to individual enrollment and Edit staff. Commission and daily leave allowance are editable per barber. Fixed monthly salary continues during leave. Both arrangements pay at month-end. Migration 0035 applied to Neon development. The user reported testing Locum Barber in the browser.
 
 - Added Super Admin leave editing from Request history and Pending Requests. Edits preserve the worker, approval status and approved rates. Saving rechecks the request version, dates, attendance, sales, overlapping requests and recorded leave payments. The edit, audit history and worker notification save together. The user reported testing leave editing in the browser.

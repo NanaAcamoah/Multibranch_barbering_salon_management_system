@@ -51,7 +51,7 @@ async function PointOfSale() {
                   {formatPesewas(totals.revenue)}
                 </dd>
               </dl>
-              <dl className="min-w-0 flex-1 basis-56 space-y-1">
+              <dl className="max-w-max min-w-0 flex-1 basis-56 space-y-1">
                 <div className="flex flex-wrap justify-between gap-x-3">
                   <dt className="text-muted-foreground">Cash</dt>
                   <dd className="font-medium wrap-anywhere">{formatPesewas(totals.cash)}</dd>
