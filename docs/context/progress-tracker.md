@@ -38,6 +38,8 @@
 
 ## Documentation updates
 
+- Fixed a reset after **Review time off** that cleared the Super Admin’s staff selection and hid the estimate or error. An isolated Chrome test reproduced the issue and verified that review preserves the selection, edits invalidate the estimate, errors stay visible and a successful save clears the form. Temporary-table time-off tests passed. Confirmation in the signed-in app is pending.
+
 - Restored the 10-metre clock-in radius for all branches. The server, phone location checks and branch map share this setting. The automatic retry and attendance rules are unchanged. Both active development branches have saved pins with no overlap between their 10-metre areas.
 - Simulated phone and temporary-table tests accepted locations 8 and 10 metres from the nearest shop and rejected 10.01 metres. Retry, duplicate prevention, missed check-ins and lateness tests passed. On-site phone verification is pending.
 
