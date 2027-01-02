@@ -31,29 +31,31 @@ function AppBreadcrumbs() {
   const transactions = pathname === "/transactions" || pathname.startsWith("/transactions/");
   const sectionHref = transactions ? "/transactions" : workers ? "/workers" : "/branches";
   const sectionLabel =
-    pathname === "/expenses"
-      ? "Expenses"
-      : pathname === "/performance"
-        ? "My performance"
-        : transactions
-          ? "Transactions"
-          : workers || pathname === "/barbers"
-            ? "Staff"
-            : attendance
-              ? "Attendance"
-              : pathname === "/services"
-                ? "Services"
-                : pathname === "/pos"
-                  ? "POS"
-                  : pathname === "/deductions"
-                    ? "Deductions"
-                    : pathname === "/payroll"
-                      ? "Payroll"
-                      : pathname === "/earnings"
-                        ? "My Earnings"
-                        : pathname === "/cameras"
-                          ? "Live Cameras"
-                          : "Branches";
+    pathname === "/audit-logs"
+      ? "Audit logs"
+      : pathname === "/expenses"
+        ? "Expenses"
+        : pathname === "/performance"
+          ? "My performance"
+          : transactions
+            ? "Transactions"
+            : workers || pathname === "/barbers"
+              ? "Staff"
+              : attendance
+                ? "Attendance"
+                : pathname === "/services"
+                  ? "Services"
+                  : pathname === "/pos"
+                    ? "POS"
+                    : pathname === "/deductions"
+                      ? "Deductions"
+                      : pathname === "/payroll"
+                        ? "Payroll"
+                        : pathname === "/earnings"
+                          ? "My Earnings"
+                          : pathname === "/cameras"
+                            ? "Live Cameras"
+                            : "Branches";
   const detail = pathname.startsWith(`${sectionHref}/`);
   const detailLabel = transactions
     ? "Transaction details"

@@ -1,6 +1,7 @@
 name: PR Checks
 
 on:
+  workflow_dispatch:
   pull_request:
     branches: [development, main]
     types: [opened, synchronize, reopened, edited]
@@ -23,7 +24,28 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run lint
       - run: bun run format:check
+      - run: bun run typecheck
+      - run: bun run verify
       - run: bun run build
         env:
           # Public placeholder for the CI build. It does not connect to Clerk.
           NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2kuZXhhbXBsZS5jb20k
+
+  integration:
+    name: Isolated database checks
+    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/development' || github.ref == 'refs/heads/main')
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun --no-env-file run verify:database
+        env:
+          NODE_ENV: development
+          DATABASE_URL_UNPOOLED: ${{ secrets.TEST_DATABASE_URL_UNPOOLED }}

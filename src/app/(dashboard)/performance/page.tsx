@@ -64,6 +64,7 @@ async function Performance({ searchParams }: Props) {
           <h2 className="text-lg font-semibold">Branches</h2>
           <SalesTable
             label="Branch"
+            filters={filters}
             rows={locations}
             showAttendance
             commissions={hasCommission ? commissions.byBranch : undefined}
@@ -95,10 +96,12 @@ async function Performance({ searchParams }: Props) {
             </p>
             <SalesTable
               label="Day"
+              filters={filters}
               rows={Array.from(daily, ([id, row]) => ({ ...row, id, name: reportDate(id) }))}
             />
             <SalesTable
               label="Week of"
+              filters={filters}
               rows={Array.from(weekly, ([id, row]) => ({ ...row, id, name: reportDate(id) }))}
             />
           </>

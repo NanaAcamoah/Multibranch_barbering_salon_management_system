@@ -1,10 +1,12 @@
 # Project progress tracker
 
-**Current phase:** Phase 5 implementation is complete. Phase 6 covers role-specific dashboards and reporting.
+**Current phase:** Phases 6 and 7 are implemented. The user reported testing both phases.
 
 **Approved extension:** [Staff compensation and payroll](payroll.md) now includes Phase 10 of the [payroll plan](../../plan/feature-payroll-1.md). These phase numbers are local to the payroll plan.
 
-**Pending verification:** The Super Admin overview and Workforce performance report, payroll comparisons and branch selection, deduction voids, the Staff sidebar link and Live Cameras placeholder await browser confirmation.
+**Phase 7 regression checklist** — On mobile and desktop, open Audit logs as the Super Admin. Search a sale reference, change the recorded branch and dates, expand a correction and check paging. Confirm a manager, cashier and barber have no sidebar link and opening `/audit-logs` returns them to their dashboard. Check keyboard access and both themes.
+
+**Other pending checks** include leave balances, deduction voids, POS payment spacing, the Staff sidebar link, the Live Cameras placeholder and on-site verification of the 10-metre clock-in radius.
 
 ## Setup
 
@@ -32,11 +34,19 @@
 | [Phase 4 POS, service catalogue, sales and reports](../../plan/feature-pos-1.md) | Slices 4.1 through 4.6 implemented. The user verified live Pusher updates.                                |
 | Revenue, expenses and operational profit/loss                                    | Approved revenue, expenses, profit or loss and margin on the owner and manager dashboards.                |
 | Staff deductions and personal history                                            | The Super Admin can record, correct and void deductions. Workers see their own history and active totals. |
-| Role-specific dashboards and reporting                                           | The user confirmed the sales dashboard and My performance work.                                           |
-| Audit logging, security verification and automated tests                         | Branch, worker and attendance changes audited. Full review and automated suite pending.                   |
+| Role-specific dashboards and reporting                                           | Phase 6 implemented. The user reported testing the update.                                                |
+| Audit logging, security verification and automated tests                         | Phase 7 implemented. Local and database checks passed. The user reported testing the update.              |
 | Production release                                                               | Not started                                                                                               |
 
 ## Documentation updates
+
+- Added Super Admin Audit logs and recorded staff activation, password reset and the affected worker on attendance reviews. Staff and branch form actions now authorize before validation. No schema migration or historical backfill was required.
+- Reviewed authorization across staff, branches, catalogue, attendance, sales, expenses, deductions, reporting, payroll, exports and live subscriptions. The audit checks exercise real account guards with simulated Clerk identities, including denied account states, non-owner direct requests, code reuse, failed reset rollback and sensitive field exclusion. Two database connections verified duplicate sales, competing voids and stale assignments.
+- The isolated attendance, POS, audit and payroll suites passed, including independent payment submissions, financial reconciliation, audit rollback, PDF and Excel checks. Pull requests run type checks and account, live-update and payroll tests. The database job is manually triggered on trusted branches with a dedicated test secret. See [verification instructions](../../README.md#database-checks). Hosted CI and signed-in browser tests were not run here.
+
+- Phase 6 adds direct dashboard links for authorized staff, sortable Sales by barber and 20-row sales tables. The selected dates and business comparison survive paging. The personal branch, day and week tables have independent pages. Sorting and paging leave the full report totals and highlights unchanged.
+- Rendered checks passed for seven role and assignment combinations, role-specific sales sections, activity map links, workforce paging, empty results and five review links. The live-update suite covers sorting, comparison links and a 41-row report shrinking to two pages. TypeScript, lint, formatting and the production build passed.
+- The full temporary-table POS suite passed, including role and branch scope, Ghana period boundaries, workforce attendance, expense totals and profit after payroll. The script restarts the empty temporary sales table’s identity before testing reference numbers to isolate them from rolled-back leave fixtures.
 
 - Added annual balances directly below approved leave dates in Request history. A rendered page check confirmed two January 2027 balances were visible with the form still on 31 December 2026 and no staff selected. Browser confirmation is pending.
 

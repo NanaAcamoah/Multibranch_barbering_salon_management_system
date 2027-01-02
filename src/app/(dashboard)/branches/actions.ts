@@ -113,6 +113,7 @@ export async function saveBranchDetails(
   _previousState: BranchFormState,
   data: FormData,
 ): Promise<BranchFormState> {
+  await requireSuperAdmin();
   function readText(field: string) {
     const entry = data.get(field);
     return typeof entry === "string" ? entry.trim() : "";
@@ -159,6 +160,7 @@ export async function changeBranchStatus(
   branchId: string,
   status: string,
 ): Promise<BranchFormState> {
+  await requireSuperAdmin();
   if (status !== "ACTIVE" && status !== "INACTIVE") {
     return { error: "Choose a valid branch status." };
   }

@@ -770,6 +770,10 @@ async function verifySales(manager, cashier, visitor) {
   await fail(another());
   await query("update service_branch_settings set available=true where service_id=$1", [trim]);
   assert.equal((await query("select * from haircut_transactions")).length, 0);
+  // Rolling back the leave fixtures does not roll back their generated sale numbers.
+  await query(
+    "alter table pg_temp.haircut_transactions alter column reference_number restart with 1",
+  );
 
   // Temporary tables are private to one connection. Interleave two requests inside
   // one outer transaction so both can reach the unique submission constraint.
