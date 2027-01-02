@@ -238,12 +238,13 @@ const rows = [
 ];
 const branchTable = render(SalesTable, {
   label: "Branch",
+  filters: {},
   rows,
   commissions: new Map([[home, 0n]]),
 });
 assert.ok(branchTable.includes(formatPesewas(0n)));
 assert.match(branchTable, /—/);
-assert.doesNotMatch(render(SalesTable, { label: "Branch", rows }), /Gross commission/);
+assert.doesNotMatch(render(SalesTable, { label: "Branch", filters: {}, rows }), /Gross commission/);
 console.log(
   "Personal commission display, zero rates and branch rows without eligible sales passed.",
 );

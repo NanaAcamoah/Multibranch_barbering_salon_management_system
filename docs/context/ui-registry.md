@@ -37,6 +37,14 @@ Component inventory for the Multi-Branch Barbering Management System. Maintain t
 
 ## Reusable application patterns
 
+**Audit logs** opens `/audit-logs` from the Super Admin sidebar. The read-only history reuses PageHeader, the payroll Selector, date inputs, search, buttons and disclosure controls. Search by staff name, Staff ID, sale reference, action or record ID. Filter by action, recorded branch and inclusive Ghana dates. **No single branch** includes assignment changes and business-wide events. Sort by newest or oldest and page through 20 results at a time. Expand an event for the record ID and available before and after values. The route has loading, empty, invalid-date and retry states.
+
+The staff dashboard header links assigned cashiers and managers to **Record sale**. Barbers and managers enabled as barbers can open **My performance** for the selected period across all branches.
+
+The shared `SalesTable` shows 20 rows per page. Owners and managers can sort **Sales by barber** by revenue, customers, services or name. Sorting returns to page one. The owner’s **Business performance** comparison stays selected. In **My performance**, the branch, daily and weekly tables have independent Previous and Next links. After a live refresh, an unavailable page falls back to the last available page.
+
+Selecting a day on the **Customer activity** map opens the hourly report with the current comparison and barber sort. Changing the reporting period also preserves the sort.
+
 The Super Admin dashboard shows **Sales overview** before **Business overview**, which includes business-wide branch and staff counts. Today’s attendance and the missed check-in link follow the header branch selector. The other review links open all pending time off, staff activations, payroll approvals and payment disputes. The review list and payroll card share one payroll read per request.
 
 **Workforce performance** opens `/dashboard?view=workforce` for the Super Admin. It uses the header branch selector, period links, custom dates, role and staff filters, sorting and 20 staff per page. Current distribution counts active staff by primary role at each assigned branch. Attendance follows the check-in branch and approved time off follows assignments. **No check-in** counts past assigned days without a confirmed or pending arrival at any branch, approved leave or an off day. It has no effect on pay. Service totals use approved sales at the service branch and commission earned at the time of each sale.

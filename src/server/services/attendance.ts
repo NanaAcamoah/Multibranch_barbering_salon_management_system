@@ -857,7 +857,7 @@ export async function reviewAttendance(id: string, decision: "APPROVED" | "REJEC
         branchId: record.branchId,
         action: "ATTENDANCE_CORRECTION_REVIEWED",
         previousValues: { status: "PENDING" },
-        newValues: { status: decision, departedAt },
+        newValues: { workerId: record.userId, status: decision, departedAt },
       });
       if (decision === "APPROVED") {
         await recordLateness(tx, record, account.id);

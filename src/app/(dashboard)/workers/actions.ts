@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { requireSuperAdmin } from "@/server/auth/require-active-user";
 import { issueWorkerAccessCode } from "@/server/services/worker-access";
 import {
   deactivateWorker,
@@ -54,6 +55,8 @@ export async function saveWorker(
   mode: "enroll" | "edit",
   data: FormData,
 ): Promise<WorkerFormState> {
+  await requireSuperAdmin();
+  if (mode !== "enroll" && mode !== "edit") return { error: "Choose a valid staff action." };
   const fullName = readText(data, "fullName");
   const phoneNumber = readText(data, "phoneNumber");
   const guarantorName = readText(data, "guarantorName") || null;
