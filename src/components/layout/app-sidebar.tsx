@@ -5,6 +5,7 @@ import {
   Banknote,
   Cctv,
   ChartNoAxesCombined,
+  ClipboardList,
   Clock,
   FileMinus,
   LayoutDashboard,
@@ -41,6 +42,7 @@ const destinations = [
   { href: "/branches", label: "Branches", icon: Building2, ownerOnly: true },
   { href: "/workers", label: "Staff", icon: Users },
   { href: "/payroll", label: "Payroll", icon: Banknote, ownerOnly: true },
+  { href: "/audit-logs", label: "Audit logs", icon: ClipboardList, ownerOnly: true },
   { href: "/cameras", label: "Live Cameras", icon: Cctv, ownerOnly: true },
 ] as const;
 

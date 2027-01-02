@@ -213,8 +213,62 @@ console.log(
 const timerWindow = globalThis.window;
 delete globalThis.window;
 delete globalThis.document;
-// Re-render the client form with the same hook state, as a router refresh does.
 const React = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+mock.module("@/server/services/reports", () => ({
+  periods: {},
+  getSalesSummary: () => assert.fail("Use the supplied sales rows"),
+  percentageHundredths: () => assert.fail("No financial calculations in the sales table"),
+}));
+const { SalesTable } = await import("./src/app/(dashboard)/dashboard/sales-report.tsx");
+{
+  const rows = Array.from({ length: 41 }, (_, index) => ({
+    id: String(index),
+    name: "Worker" + String(index).padStart(2, "0"),
+    transactions: 41 - index,
+    services: index === 17 ? 100 : 1,
+    revenue: BigInt(index),
+    voids: 0,
+  }));
+  const table = (label, filters, data = rows) =>
+    renderToStaticMarkup(React.createElement(SalesTable, { label, filters, rows: data }));
+  const filters = {
+    view: "performance",
+    period: "custom",
+    from: "2026-01-01",
+    to: "2026-12-31",
+    compare: "custom",
+    compareFrom: "2025-01-01",
+    compareTo: "2025-12-31",
+    page: "3",
+  };
+  const last = table("Barber", filters);
+  assert.deepEqual(last.match(/Worker\d+/g), ["Worker00"]);
+  assert.match(
+    last,
+    /compareFrom=2025-01-01.*compareTo=2025-12-31.*from=2026-01-01.*to=2026-12-31/,
+  );
+  assert.match(last, /sort=services&amp;page=1/);
+  // A live refresh can remove the last page. Keep the nearest available page visible.
+  const refreshed = table("Barber", filters, rows.slice(0, 40));
+  assert.match(refreshed, /Page 2 of 2/);
+  assert.equal(refreshed.match(/Worker\d+/g).length, 20);
+  for (const [sort, first] of [
+    ["transactions", "Worker00"],
+    ["services", "Worker17"],
+    ["name", "Worker00"],
+    ["revenue", "Worker40"],
+  ]) {
+    assert.equal(table("Barber", { sort }).match(/Worker\d+/)[0], first);
+  }
+  const day = table("Day", { period: "month", dayPage: "2", weekPage: "3" });
+  assert.match(day, /period=month.*dayPage=3.*weekPage=3/);
+  assert.equal(day.match(/Worker\d+/)[0], "Worker20");
+  assert.doesNotMatch(day, /Highest revenue/);
+  console.log("Report sorting, comparison links, independent pages and live page changes passed");
+}
+
+// Re-render the client form with the same hook state, as a router refresh does.
 const hooks = [];
 let cursor;
 let cleanup;

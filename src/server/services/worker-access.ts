@@ -116,6 +116,16 @@ export async function redeemWorkerAccessCode(workerId: string, code: string, pas
         .returning({ id: workerProfiles.userId });
       if (!consumed) return false;
 
+      // Fail before contacting Clerk if the audit cannot be recorded. A Clerk error
+      // rolls this entry and the code consumption back together.
+      await tx.insert(auditLogs).values({
+        actorId: worker.id,
+        action: worker.clerkUserId ? "WORKER_PASSWORD_RESET" : "WORKER_ACTIVATED",
+        entityType: "WORKER",
+        entityId: worker.id,
+        previousValues: worker.clerkUserId ? null : { status: "PENDING" },
+        newValues: worker.clerkUserId ? null : { status: "ACTIVE" },
+      });
       const clerk = await clerkClient();
       if (worker.clerkUserId) {
         await clerk.users.updateUser(worker.clerkUserId, {

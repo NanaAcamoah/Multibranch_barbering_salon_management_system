@@ -22,10 +22,27 @@ Use the Bun version listed in `package.json` and a compatible Node.js release wi
 ```sh
 bun run lint
 bun run format:check
+bun run typecheck
+bun run verify
 bun run build
 ```
 
 When you change the database schema, run `bun run db:generate --name=<change>` and review the generated SQL before applying it.
+
+### Database checks
+
+Pull requests run the checks above without database credentials. The verification scripts exercise account restrictions, live updates, report controls and payroll calculations. No development server is needed.
+
+Run the integration suite only with the direct `DATABASE_URL_UNPOOLED` of a migrated, isolated Neon development database. Never use production credentials. With the encrypted development environment in place, use PowerShell from the repository root.
+
+```powershell
+$env:NODE_ENV = "development"
+bun --no-env-file run dotenvx run --strict -f .env -- bun --no-env-file run verify:database
+```
+
+Attendance and POS checks use temporary tables. The audit and payroll concurrency checks need permission to create schemas. They copy table definitions into unique test schemas, use synthetic records and remove their own schemas in cleanup. If a run is interrupted, check the test database for that run’s `audit_test_` or `payroll_test_` schema before retrying. Clerk and live delivery are simulated.
+
+To run the same database checks on GitHub, configure the Actions secret `TEST_DATABASE_URL_UNPOOLED` for an isolated test database and manually run **PR Checks** from `development` or `main`. Only the integration step receives it.
 
 ## Initialize the development Super Admin
 

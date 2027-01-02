@@ -117,13 +117,18 @@ function compareParams(filters: ReportFilters) {
   return params;
 }
 
-function ComparisonFilter({ filters }: { filters: ReportFilters }) {
-  const params = new URLSearchParams({ view: "performance" });
+function periodParams(filters: ReportFilters, params = new URLSearchParams()) {
   if (typeof filters.period === "string") params.set("period", filters.period);
   if (filters.period === "custom") {
     if (typeof filters.from === "string") params.set("from", filters.from);
     if (typeof filters.to === "string") params.set("to", filters.to);
   }
+  return params;
+}
+
+function ComparisonFilter({ filters }: { filters: ReportFilters }) {
+  const params = periodParams(filters, new URLSearchParams({ view: "performance" }));
+  if (typeof filters.sort === "string") params.set("sort", filters.sort);
   const enabled = filters.compare !== undefined;
   const periodFields = Array.from(params, ([name, value]) => (
     <input key={name} type="hidden" name={name} value={value} />
@@ -234,7 +239,11 @@ export function PeriodFilter({
       const value = filters[key];
       if (typeof value === "string" && value !== "all") comparison.set(key, value);
     }
-  } else if (owner) comparison.set("view", "performance");
+  } else {
+    if (owner) comparison.set("view", "performance");
+    if (path === "/dashboard" && typeof filters.sort === "string")
+      comparison.set("sort", filters.sort);
+  }
   return (
     <div className="space-y-3">
       <nav aria-label="Reporting period" className="flex flex-wrap gap-2">
@@ -373,19 +382,114 @@ export function SalesTotals({
   );
 }
 
-export function SalesTable({
-  label,
-  rows,
-  showAttendance = false,
-  commissions,
-}: {
-  label: string;
+const pageKeys = {
+  Barber: "page",
+  Branch: "branchPage",
+  Day: "dayPage",
+  "Week of": "weekPage",
+} as const;
+const barberSorts = {
+  revenue: "Highest revenue",
+  transactions: "Most customers",
+  services: "Most services",
+  name: "Barber name",
+};
+
+type SalesTableProps = {
+  label: keyof typeof pageKeys;
   rows: (Totals & { name: string; id: string; present?: number })[];
   showAttendance?: boolean;
   commissions?: Map<string, bigint>;
-}) {
+};
+
+export function SalesTable({ filters, ...table }: SalesTableProps & { filters: ReportFilters }) {
+  const { label, rows } = table;
   if (!rows.length)
     return <p className="text-muted-foreground text-sm">No activity for this period.</p>;
+  const barber = label === "Barber";
+  const key = pageKeys[label];
+  const pages = Math.ceil(rows.length / 20);
+  const requested = filters[key];
+  const page =
+    typeof requested === "string" && /^\d+$/.test(requested)
+      ? Math.min(pages, Math.max(1, Number(requested)))
+      : 1;
+  const sort =
+    filters.sort === "name" || filters.sort === "transactions" || filters.sort === "services"
+      ? filters.sort
+      : "revenue";
+  // Sort the complete authorized result before paging. Totals and highlights use every row.
+  const ordered = barber
+    ? rows.toSorted((a, b) => {
+        if (sort !== "name" && a[sort] !== b[sort]) return a[sort] > b[sort] ? -1 : 1;
+        return a.name.localeCompare(b.name, "en-GH") || a.id.localeCompare(b.id);
+      })
+    : rows;
+  const anchor = "sales-" + key;
+  function href(next: number, order: string = sort) {
+    const business = barber && filters.view === "performance";
+    const params = periodParams(filters, business ? compareParams(filters) : undefined);
+    if (business) params.set("view", "performance");
+    if (barber) params.set("sort", order);
+    else {
+      for (const other of ["branchPage", "dayPage", "weekPage"] as const) {
+        const value = filters[other];
+        if (typeof value === "string") params.set(other, value);
+      }
+    }
+    params.set(key, String(next));
+    return (barber ? "/dashboard?" : "/performance?") + params + "#" + anchor;
+  }
+  return (
+    <div id={anchor} className="scroll-mt-32 space-y-3">
+      {barber && rows.length > 1 && (
+        <nav aria-label="Sort sales by barber" className="flex flex-wrap gap-2">
+          {Object.entries(barberSorts).map(([value, text]) => (
+            <Button
+              key={value}
+              asChild
+              variant={sort === value ? "secondary" : "outline"}
+              className="min-h-11 sm:min-h-9"
+            >
+              <Link
+                href={href(1, value)}
+                prefetch={false}
+                aria-current={sort === value ? "true" : undefined}
+              >
+                {text}
+              </Link>
+            </Button>
+          ))}
+        </nav>
+      )}
+      <SalesRows key={sort + page} {...table} rows={ordered.slice((page - 1) * 20, page * 20)} />
+      {pages > 1 && (
+        <nav
+          aria-label={"Sales by " + label + " pages"}
+          className="flex flex-wrap items-center gap-3 text-sm"
+        >
+          {page > 1 && (
+            <Button variant="outline" asChild className="min-h-11 sm:min-h-9">
+              <Link href={href(page - 1)} prefetch={false}>
+                Previous
+              </Link>
+            </Button>
+          )}
+          Page {page} of {pages}
+          {page < pages && (
+            <Button variant="outline" asChild className="min-h-11 sm:min-h-9">
+              <Link href={href(page + 1)} prefetch={false}>
+                Next
+              </Link>
+            </Button>
+          )}
+        </nav>
+      )}
+    </div>
+  );
+}
+
+function SalesRows({ label, rows, showAttendance = false, commissions }: SalesTableProps) {
   return (
     <div className="bg-card border-border max-h-96 overflow-auto rounded-lg border">
       <Table aria-label={"Sales by " + label} className="tabular-nums [&_tr>*]:px-3">
@@ -544,8 +648,19 @@ function Highlights({
   );
 }
 
-function ActivityMap({ performance }: { performance: Performance }) {
+function ActivityMap({
+  performance,
+  filters,
+}: {
+  performance: Performance;
+  filters: ReportFilters;
+}) {
   const { heat, hourly, byWeekday } = performance;
+  const params = compareParams(filters);
+  params.set("view", "performance");
+  params.set("period", "custom");
+  if (typeof filters.sort === "string") params.set("sort", filters.sort);
+  const dayLink = "/dashboard?" + params + "&from=";
   const peak = Math.max(...heat.map((item) => item.customers));
   const offset =
     hourly || byWeekday ? 0 : (new Date(heat[0].key + "T00:00:00Z").getUTCDay() + 6) % 7;
@@ -610,7 +725,7 @@ function ActivityMap({ performance }: { performance: Performance }) {
                   <Link
                     key={key}
                     prefetch={false}
-                    href={"/dashboard?view=performance&period=custom&from=" + key}
+                    href={dayLink + key}
                     className={
                       className +
                       " hover:ring-ring focus-visible:ring-ring hover:ring-2 hover:ring-inset focus-visible:ring-2 focus-visible:ring-inset"
@@ -802,7 +917,13 @@ function PayrollSummary({ performance }: { performance: Performance }) {
   );
 }
 
-function BusinessReport({ summary }: { summary: BusinessSummary }) {
+function BusinessReport({
+  summary,
+  filters,
+}: {
+  summary: BusinessSummary;
+  filters: ReportFilters;
+}) {
   const { branch, range, performance, totals, operations, barbers } = summary;
   const { trend, unit, locations, hourly, comparison } = performance;
   const trendRows = trend.map((row) => ({ ...row, id: row.key, name: trendLabel(row.key) }));
@@ -915,7 +1036,7 @@ function BusinessReport({ summary }: { summary: BusinessSummary }) {
       </Card>
       <PayrollSummary performance={performance} />
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <ActivityMap performance={performance} />
+        <ActivityMap performance={performance} filters={filters} />
         <Highlights performance={performance} barbers={barbers} totals={totals} />
       </div>
       {locations.length > 0 && (
@@ -973,7 +1094,7 @@ export async function DashboardSales({ searchParams }: { searchParams: Promise<R
         owner={!!summary.performance}
       />
       {summary.performance ? (
-        <BusinessReport summary={summary} />
+        <BusinessReport summary={summary} filters={filters} />
       ) : (
         <SalesTotals {...summary} showTransactions />
       )}
@@ -1034,7 +1155,7 @@ export async function DashboardSales({ searchParams }: { searchParams: Promise<R
       {summary.barbers ? (
         <section className="space-y-3">
           <h3 className="font-semibold">Sales by barber</h3>
-          <SalesTable label="Barber" rows={summary.barbers} />
+          <SalesTable label="Barber" rows={summary.barbers} filters={filters} />
         </section>
       ) : null}
     </section>

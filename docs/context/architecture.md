@@ -240,6 +240,10 @@ Authorize payroll separately from branch reports. Only the Super Admin can admin
 
 ## 9. Security and operational controls
 
+The read-only `/audit-logs` report uses `listAuditLogs` in `src/server/services/audit-logs.ts`. It requires an active Super Admin before loading rows or filter choices. It searches event and staff identifiers, staff names, actions and sale references. Dates include the final Ghana day. The recorded branch filter uses the event’s branch ID, including inactive locations. Multi-branch assignment changes and business-wide events have no single branch. Results use event time and ID for stable ordering and a server-side page size of 20.
+
+The report returns an explicit selection of snapshot fields. Access codes, hashes, bank account values, phone numbers, coordinates, file keys and internal payment notes are excluded. Staff and branch labels use current directory names. New activations and password resets record the worker as actor in the same transaction as code consumption. As with other audit actors, a referenced worker is retained and can be deactivated. Earlier redemptions are not backfilled. Clerk changes and database commits remain separate operations.
+
 Validate all inputs on the server using the proposed Zod library. Use parameterized Drizzle queries, least-privilege database credentials, secure transport, verified Clerk webhook signatures and replay-safe processing. Do not expose secrets in client bundles or logs. Audit administrative and financial mutations in the same transaction as the change. Restrict audit access and avoid logging credentials or unnecessary personal data. Rate-limit sensitive public endpoints as appropriate. Provide accessible error, loading and empty states without leaking internal details.
 
 ## 10. Environment and deployment

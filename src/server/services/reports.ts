@@ -35,6 +35,9 @@ export type ReportFilters = {
   role?: string | string[];
   sort?: string | string[];
   page?: string | string[];
+  branchPage?: string | string[];
+  dayPage?: string | string[];
+  weekPage?: string | string[];
   view?: string | string[];
   period?: string | string[];
   from?: string | string[];

@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ArrowLeft, ChartNoAxesCombined, Users } from "lucide-react";
+import { ArrowLeft, ChartNoAxesCombined, ShoppingCart, Users } from "lucide-react";
 import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
+import { requireActiveUser } from "@/server/auth/require-active-user";
 import { getBarberProfiles } from "@/server/services/barbers";
 import { getBranchContext } from "@/server/services/branches";
 import { countMissingCompensation } from "@/server/services/payroll";
@@ -34,12 +35,15 @@ async function OwnProfile() {
 }
 
 async function DashboardContent({ searchParams }: Props) {
-  const { role, selected, owner } = await getBranchContext();
-  const filters = await searchParams;
+  const [{ role, selected, owner }, { canViewPerformance }, filters] = await Promise.all([
+    getBranchContext(),
+    requireActiveUser(),
+    searchParams,
+  ]);
   const workforce = owner && filters.view === "workforce";
   const detailed = workforce || (owner && filters.view === "performance");
   const params = new URLSearchParams();
-  if (!detailed) params.set("view", "performance");
+  if (owner && !detailed) params.set("view", "performance");
   if (typeof filters.period === "string" && filters.period !== "last-year") {
     params.set("period", filters.period);
     if (filters.period === "custom" && typeof filters.from === "string") {
@@ -61,7 +65,7 @@ async function DashboardContent({ searchParams }: Props) {
                 : "Dashboard"
         }
         actions={
-          owner && (
+          owner ? (
             <div className="flex flex-wrap gap-2">
               <Button
                 asChild
@@ -93,6 +97,28 @@ async function DashboardContent({ searchParams }: Props) {
                   >
                     <Users aria-hidden="true" />
                     Workforce performance
+                  </Link>
+                </Button>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {selected && role !== "BARBER" && (
+                <Button asChild className="min-h-11 sm:min-h-9">
+                  <Link href="/pos" prefetch={false}>
+                    <ShoppingCart aria-hidden="true" />
+                    Record sale
+                  </Link>
+                </Button>
+              )}
+              {canViewPerformance && (
+                <Button asChild variant="outline" className="min-h-11 sm:min-h-9">
+                  <Link
+                    href={params.size ? "/performance?" + params : "/performance"}
+                    prefetch={false}
+                  >
+                    <ChartNoAxesCombined aria-hidden="true" />
+                    My performance
                   </Link>
                 </Button>
               )}
@@ -134,7 +160,7 @@ async function DashboardContent({ searchParams }: Props) {
           <Suspense fallback={null}>
             <PeriodEarnings />
           </Suspense>
-          {role === "BARBER" || role === "MANAGER" ? (
+          {canViewPerformance ? (
             <Suspense
               fallback={
                 <p role="status" className="text-muted-foreground text-sm">
